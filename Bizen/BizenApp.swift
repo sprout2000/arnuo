@@ -1,0 +1,35 @@
+import SwiftUI
+
+@main
+struct BizenApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    private let model = ViewerModel.shared
+
+    var body: some Scene {
+        // 単一ウィンドウ。Finder から開いても新しいウィンドウは増えない
+        Window("Bizen", id: "main") {
+            ContentView(model: model)
+        }
+        .defaultSize(width: 960, height: 640)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("Open…") { model.openPanel() }
+                    .keyboardShortcut("o", modifiers: .command)
+            }
+            CommandGroup(after: .newItem) {
+                Button("Move to Trash") { model.moveToTrash() }
+                    .keyboardShortcut(.delete, modifiers: .command)
+            }
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    // Finder（ファイル関連付け）や Dock へのドロップで開かれたとき
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let url = urls.first else { return }
+        ViewerModel.shared.open(url: url)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
