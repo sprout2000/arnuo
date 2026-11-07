@@ -195,6 +195,16 @@ final class CanvasView: NSView {
         if isPannable { addCursorRect(bounds, cursor: .openHand) }
     }
 
+    /// キーボード用のパン。ビュー座標での移動量（正の dx は画像が右へ、正の dy は画像が下へ動く）
+    func pan(dx: CGFloat, dy: CGFloat) {
+        guard image != nil else { return }
+        cancelResetAnimation()
+        offset.x += dx
+        offset.y += dy
+        clampOffset()
+        needsDisplay = true
+    }
+
     /// パンはウィンドウ境界まで（画像の端がウィンドウの内側に入らない）
     private func clampOffset() {
         let s = currentScale

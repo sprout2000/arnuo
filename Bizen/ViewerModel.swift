@@ -104,6 +104,24 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - ゴミ箱
 
+    /// 再生中の NSSound を保持しておく（解放されると途中で止まる）
+    private var trashSound: NSSound?
+
+    private static let trashSoundPaths = [
+        "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/finder/move to trash.aif",
+        "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/dock/drag to trash.aif"
+    ]
+
+    private func playTrashSound() {
+        for path in Self.trashSoundPaths where FileManager.default.fileExists(atPath: path) {
+            if let sound = NSSound(contentsOfFile: path, byReference: true) {
+                trashSound = sound
+                sound.play()
+                return
+            }
+        }
+    }
+
     func moveToTrash() {
         guard let current = index, let url = currentURL else { return }
         do {
@@ -112,6 +130,7 @@ final class ViewerModel: ObservableObject {
             NSAlert(error: error).runModal()
             return
         }
+        playTrashSound()
         files.remove(at: current)
         if files.isEmpty {
             index = nil
@@ -126,6 +145,14 @@ final class ViewerModel: ObservableObject {
     func zoomIn() { guard !showGrid else { return }; canvas?.zoom(by: 1.25) }
     func zoomOut() { guard !showGrid else { return }; canvas?.zoom(by: 1 / 1.25) }
     func resetZoom() { guard !showGrid else { return }; canvas?.resetZoom() }
+
+    /// 矢印キーによるパン。表示ビューへの操作なので、グリッド表示中は何もしない
+    @discardableResult
+    private func pan(dx: CGFloat, dy: CGFloat) -> Bool {
+        guard !showGrid, let canvas else { return false }
+        canvas.pan(dx: dx, dy: dy)
+        return true
+    }
 
     // MARK: - キーボード
 
@@ -142,8 +169,19 @@ final class ViewerModel: ObservableObject {
         guard let window = event.window,
               !(window is NSPanel),
               !(window.firstResponder is NSText) else { return false }
-        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
-              let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
+        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+
+        // 矢印キー: ビューポートが動く向きにスクロール（→ なら右側が見える = 画像は左へ）
+        let step: CGFloat = event.modifierFlags.contains(.shift) ? 200 : 60
+        switch event.keyCode {
+        case 123: return pan(dx: step, dy: 0)    // ←
+        case 124: return pan(dx: -step, dy: 0)   // →
+        case 125: return pan(dx: 0, dy: -step)   // ↓
+        case 126: return pan(dx: 0, dy: step)    // ↑
+        default: break
+        }
+
+        guard let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
 
         switch key {
         case "j": next()
