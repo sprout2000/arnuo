@@ -25,14 +25,15 @@ You can download the latest version of _Bizen_ from the releases page here:
 
 ### :keyboard: Keyboard Shortcuts
 
-|     Key      | Function         |
-| :----------: | :--------------- |
-| <kbd>J</kbd> | Next Image       |
-| <kbd>K</kbd> | Previous Image   |
-| <kbd>+</kbd> | Zoom In          |
-| <kbd>-</kbd> | Zoom Out         |
-| <kbd>0</kbd> | Reset Zoom       |
-| <kbd>H</kbd> | Toggle Grid View |
+|                         Key                         | Function         |
+| :-------------------------------------------------: | :--------------- |
+|                    <kbd>J</kbd>                     | Next Image       |
+|                    <kbd>K</kbd>                     | Previous Image   |
+|                    <kbd>+</kbd>                     | Zoom In          |
+|                    <kbd>-</kbd>                     | Zoom Out         |
+|                    <kbd>0</kbd>                     | Reset Zoom       |
+| <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> | Pan              |
+|                    <kbd>H</kbd>                     | Toggle Grid View |
 
 ### :computer_mouse: Mouse Operations
 
