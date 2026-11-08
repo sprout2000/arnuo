@@ -13,6 +13,9 @@ final class ViewerModel: ObservableObject {
     @Published private(set) var files: [URL] = []
     @Published private(set) var index: Int?
     @Published var showGrid = false
+    /// 右下にポップアップ表示する縮尺（%）。nil なら非表示
+    @Published private(set) var scalePopup: Int?
+    private var scaleHideWork: DispatchWorkItem?
 
     /// 現在表示中のキャンバス（ズーム操作用）
     weak var canvas: CanvasView?
@@ -118,6 +121,20 @@ final class ViewerModel: ObservableObject {
             showGrid = false
         } else {
             index = min(current, files.count - 1)
+        }
+    }
+
+    // MARK: - 縮尺ポップアップ
+
+    func showScale(_ percent: Int) {
+        // SwiftUI のビュー更新中に呼ばれることがあるので、次のループで反映する
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.scalePopup = percent
+            self.scaleHideWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.scalePopup = nil }
+            self.scaleHideWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
         }
     }
 

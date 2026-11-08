@@ -17,6 +17,10 @@ final class CanvasView: NSView {
     private var animationTimer: Timer?
     private var resetTimer: Timer?
     private var isPanning = false
+    private var notifyOnNextLayout = false
+
+    /// 縮尺（%・小数点以下切り捨て）が変わったときに呼ばれる
+    var onScaleChange: ((Int) -> Void)?
     private let maxScale: CGFloat = 16
 
     override var isFlipped: Bool { true }
@@ -77,6 +81,16 @@ final class CanvasView: NSView {
         startAnimationIfNeeded()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
+        notifyScale()
+    }
+
+    /// 現在の縮尺を % で通知（小数点以下切り捨て。1e-6 は浮動小数点誤差の補正）
+    private func notifyScale() {
+        guard image != nil, bounds.width > 0, bounds.height > 0 else {
+            notifyOnNextLayout = true   // まだレイアウト前なら、サイズが決まってから通知
+            return
+        }
+        onScaleChange?(Int(floor(currentScale * 100 + 1e-6)))
     }
 
     // MARK: - アニメーション GIF
@@ -126,6 +140,7 @@ final class CanvasView: NSView {
         clampOffset()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
+        notifyScale()
     }
 
     /// フィット表示へリセット（既定ではアニメーション付き）
@@ -140,6 +155,7 @@ final class CanvasView: NSView {
             offset = .zero
             needsDisplay = true
             window?.invalidateCursorRects(for: self)
+            notifyScale()
             return
         }
 
@@ -153,6 +169,7 @@ final class CanvasView: NSView {
             self.zoomFactor = exp(log(startZoom) * (1 - eased))
             self.offset = CGPoint(x: startOffset.x * (1 - eased), y: startOffset.y * (1 - eased))
             self.needsDisplay = true
+            self.notifyScale()
             if progress >= 1 {
                 self.zoomFactor = 1
                 self.offset = .zero
@@ -213,6 +230,10 @@ final class CanvasView: NSView {
         super.setFrameSize(newSize)
         clampOffset()
         needsDisplay = true
+        if notifyOnNextLayout, image != nil, newSize.width > 0, newSize.height > 0 {
+            notifyOnNextLayout = false
+            notifyScale()
+        }
         window?.invalidateCursorRects(for: self)
     }
 
@@ -298,6 +319,7 @@ struct ImageCanvas: NSViewRepresentable {
 
     func makeNSView(context: Context) -> CanvasView {
         let view = CanvasView()
+        view.onScaleChange = { [weak model] percent in model?.showScale(percent) }
         view.url = url
         model.canvas = view
         return view

@@ -14,6 +14,21 @@ struct ContentView: View {
                 ImageCanvas(url: model.currentURL, model: model)
             }
         }
+        .overlay(alignment: .bottomTrailing) {
+            Group {
+                if !model.showGrid, let percent = model.scalePopup {
+                    Text("\(percent)%")
+                        .font(.system(size: 13, weight: .medium, design: .monospaced))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(16)
+                        .transition(.opacity)
+                }
+            }
+            .allowsHitTesting(false)
+            .animation(.easeOut(duration: 0.2), value: model.scalePopup)
+        }
         .frame(minWidth: 480, minHeight: 320)
         .navigationTitle(model.currentURL?.lastPathComponent ?? "Bizen")
         .toolbar {
