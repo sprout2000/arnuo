@@ -9,7 +9,6 @@ final class CanvasView: NSView {
 
     private var image: NSImage?
     private var baseSize: CGSize = .zero
-    private var isPixelBased = false
 
     /// フィット縮尺に対する倍率（1 = フィット表示 / 最小）
     private var zoomFactor: CGFloat = 1
@@ -32,16 +31,8 @@ final class CanvasView: NSView {
 
     // MARK: - 寸法
 
-    private var backingScale: CGFloat {
-        window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-    }
-
-    /// 実寸（1 画像ピクセル = 1 物理ピクセル）をポイントで表したサイズ
-    private var pointSize: CGSize {
-        isPixelBased
-            ? CGSize(width: baseSize.width / backingScale, height: baseSize.height / backingScale)
-            : baseSize
-    }
+    /// 実寸（1 画像ピクセル = 1 ポイント）で表したサイズ
+    private var pointSize: CGSize { baseSize }
 
     /// ウィンドウに収まる縮尺。ただし実寸より大きくはしない
     private var fitScale: CGFloat {
@@ -81,13 +72,8 @@ final class CanvasView: NSView {
             w = max(w, rep.pixelsWide)
             h = max(h, rep.pixelsHigh)
         }
-        if w > 0, h > 0 {
-            baseSize = CGSize(width: w, height: h)
-            isPixelBased = true
-        } else {
-            baseSize = img.size
-            isPixelBased = false
-        }
+        // ピクセル数をそのまま実寸とする（ベクター画像などはポイントサイズ）
+        baseSize = (w > 0 && h > 0) ? CGSize(width: w, height: h) : img.size
         startAnimationIfNeeded()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
