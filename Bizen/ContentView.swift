@@ -75,17 +75,64 @@ struct ContentView: View {
 }
 
 /// ウィンドウの位置とサイズを記憶・復元する
+///
+/// SwiftUI の Window シーンは生成直後に defaultSize を適用するため、
+/// NSWindow の frame autosave だけだと復元した値が上書きされ、
+/// 保存値までそのサイズに更新されてしまう。そこで保存と復元を自前で行い、
+/// 復元が落ち着くまでは保存しない。
 struct WindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { WindowObserverView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class WindowObserverView: NSView {
+        private static let key = "BizenWindowFrame"
+        private var canSave = false
+        private var observers: [NSObjectProtocol] = []
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window else { return }
-            let name = "BizenMainWindow"
-            window.setFrameUsingName(name)
-            window.setFrameAutosaveName(name)
+            guard let window, observers.isEmpty else { return }
+
+            let center = NotificationCenter.default
+            let names: [Notification.Name] = [
+                NSWindow.didResizeNotification,
+                NSWindow.didMoveNotification,
+                NSWindow.willCloseNotification
+            ]
+            for name in names {
+                observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    self?.saveFrame()
+                })
+            }
+            observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.saveFrame()
+            })
+
+            // SwiftUI の初期サイズ適用より後に復元し、その後で保存を有効にする
+            DispatchQueue.main.async { [weak self] in self?.restoreFrame() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.restoreFrame() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.canSave = true }
+        }
+
+        deinit {
+            observers.forEach { NotificationCenter.default.removeObserver($0) }
+        }
+
+        private func saveFrame() {
+            guard canSave, let window, !window.styleMask.contains(.fullScreen) else { return }
+            UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: Self.key)
+        }
+
+        private func restoreFrame() {
+            guard let window, !window.styleMask.contains(.fullScreen),
+                  let saved = UserDefaults.standard.string(forKey: Self.key) else { return }
+            let rect = NSRectFromString(saved)
+            // 外したモニターなどで画面外になった場合は復元しない
+            guard rect.width >= 200, rect.height >= 200,
+                  NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) else { return }
+            if window.frame != rect {
+                window.setFrame(rect, display: true)
+            }
         }
     }
 }
