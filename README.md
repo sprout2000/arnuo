@@ -13,6 +13,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Pan & Wheel Zoom
 - Browse the images in a folder
 - Grid view
+- Supports `jpg`, `png`, `gif`, `ico`, `svg`, `tiff` and `heic`
 
 <img width="480" alt="Image" src="./docs/20261107-172318.png" />
 
