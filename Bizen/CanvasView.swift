@@ -227,10 +227,13 @@ final class CanvasView: NSView {
     }
 
     override func setFrameSize(_ newSize: NSSize) {
+        let oldSize = frame.size
         super.setFrameSize(newSize)
         clampOffset()
         needsDisplay = true
-        if notifyOnNextLayout, image != nil, newSize.width > 0, newSize.height > 0 {
+        // ウィンドウのリサイズ（と、レイアウト確定前に保留した通知）で縮尺を通知
+        if image != nil, newSize.width > 0, newSize.height > 0,
+           newSize != oldSize || notifyOnNextLayout {
             notifyOnNextLayout = false
             notifyScale()
         }
