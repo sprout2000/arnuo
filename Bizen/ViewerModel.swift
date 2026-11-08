@@ -6,9 +6,9 @@ final class ViewerModel: ObservableObject {
     static let shared = ViewerModel()
 
     static let supportedExtensions: Set<String> = [
-        "gif", "jpg", "jpeg", "png", "svg", "ico", "webp", "heic", "tif", "tiff"
+        "gif", "jpg", "jpeg", "png", "svg", "ico", "webp", "heic", "tif", "tiff", "bmp"
     ]
-    static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .webP, .heic, .tiff]
+    static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .webP, .heic, .tiff, .bmp]
 
     @Published private(set) var files: [URL] = []
     @Published private(set) var index: Int?
@@ -77,7 +77,7 @@ final class ViewerModel: ObservableObject {
     private func showUnsupportedAlert(for url: URL) {
         let alert = NSAlert()
         alert.messageText = "This file can’t be opened"
-        alert.informativeText = "“\(url.lastPathComponent)” is not a supported format.\nSupported formats: GIF, JPEG, PNG, SVG, ICO, WebP, HEIC, TIFF"
+        alert.informativeText = "“\(url.lastPathComponent)” is not a supported format.\nSupported formats: GIF, JPEG, PNG, SVG, ICO, WebP, HEIC, TIFF, BMP"
         alert.runModal()
     }
 
