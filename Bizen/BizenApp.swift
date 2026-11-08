@@ -20,6 +20,14 @@ struct BizenApp: App {
                 Button("Move to Trash") { model.moveToTrash() }
                     .keyboardShortcut(.delete, modifiers: .command)
             }
+            // Help メニューの "Bizen Help" でブラウザを開く
+            CommandGroup(replacing: .help) {
+                Button("Bizen Help") {
+                    if let url = URL(string: "https://github.com/sprout2000/Bizen#readme") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+            }
         }
     }
 }
