@@ -16,10 +16,10 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 
 <img width="480" alt="Image" src="./docs/20261107-172318.png" />
 
-<!-- ## :inbox_tray: Download
+## :inbox_tray: Download
 
 You can download the latest version of _Bizen_ from the releases page here:
-[https://github.com/sprout2000/Bizen/releases](https://github.com/sprout2000/Bizen/releases) -->
+[https://github.com/sprout2000/Bizen/releases](https://github.com/sprout2000/Bizen/releases)
 
 ## :green_book: Usage
 
