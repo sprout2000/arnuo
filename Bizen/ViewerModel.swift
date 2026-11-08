@@ -104,24 +104,6 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - ゴミ箱
 
-    /// 再生中の NSSound を保持しておく（解放されると途中で止まる）
-    private var trashSound: NSSound?
-
-    private static let trashSoundPaths = [
-        "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/finder/move to trash.aif",
-        "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/dock/drag to trash.aif"
-    ]
-
-    private func playTrashSound() {
-        for path in Self.trashSoundPaths where FileManager.default.fileExists(atPath: path) {
-            if let sound = NSSound(contentsOfFile: path, byReference: true) {
-                trashSound = sound
-                sound.play()
-                return
-            }
-        }
-    }
-
     func moveToTrash() {
         guard let current = index, let url = currentURL else { return }
         do {
@@ -130,7 +112,6 @@ final class ViewerModel: ObservableObject {
             NSAlert(error: error).runModal()
             return
         }
-        playTrashSound()
         files.remove(at: current)
         if files.isEmpty {
             index = nil
