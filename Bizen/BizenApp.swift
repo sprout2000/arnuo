@@ -20,6 +20,16 @@ struct BizenApp: App {
                 Button("Move to Trash") { model.moveToTrash() }
                     .keyboardShortcut(.delete, modifiers: .command)
             }
+            CommandGroup(after: .toolbar) {
+                Menu("Appearance") {
+                    Button("Light") { model.setAppearance(.light) }
+                    Button("Dark") { model.setAppearance(.dark) }
+                    Button("Match System") { model.setAppearance(nil) }
+                    Divider()
+                    Button("Toggle Light/Dark") { model.toggleAppearance() }
+                        .keyboardShortcut("d", modifiers: .control)
+                }
+            }
             CommandMenu("Image") {
                 Button("Next Image") { model.next() }
                     .keyboardShortcut("n", modifiers: .control)
@@ -46,6 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first else { return }
         ViewerModel.shared.open(url: url)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        ViewerModel.shared.applyStoredAppearance()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

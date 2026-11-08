@@ -154,6 +154,36 @@ final class ViewerModel: ObservableObject {
         return true
     }
 
+    // MARK: - 外観（システム設定に依存しないライト／ダーク切り替え）
+
+    enum AppearanceChoice: String { case light, dark }
+    private static let appearanceKey = "appearance"
+
+    /// 保存済みの設定を適用する。未設定（nil）ならシステムに従う
+    func applyStoredAppearance() {
+        switch UserDefaults.standard.string(forKey: Self.appearanceKey) {
+        case AppearanceChoice.light.rawValue: NSApp.appearance = NSAppearance(named: .aqua)
+        case AppearanceChoice.dark.rawValue: NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+    }
+
+    /// nil を渡すとシステム設定に戻す
+    func setAppearance(_ choice: AppearanceChoice?) {
+        if let choice {
+            UserDefaults.standard.set(choice.rawValue, forKey: Self.appearanceKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.appearanceKey)
+        }
+        applyStoredAppearance()
+    }
+
+    /// 現在の見た目の反対側へ切り替える
+    func toggleAppearance() {
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        setAppearance(isDark ? .light : .dark)
+    }
+
     // MARK: - キーボード
 
     func installKeyMonitor() {

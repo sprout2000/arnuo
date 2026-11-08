@@ -90,6 +90,7 @@ final class CanvasView: NSView {
         }
         startAnimationIfNeeded()
         needsDisplay = true
+        window?.invalidateCursorRects(for: self)
     }
 
     // MARK: - アニメーション GIF
@@ -184,15 +185,10 @@ final class CanvasView: NSView {
 
     // MARK: - カーソル
 
-    /// 画像がウィンドウより大きく、パンできる状態か
-    private var isPannable: Bool {
-        let s = currentScale
-        return pointSize.width * s > bounds.width + 0.5 || pointSize.height * s > bounds.height + 0.5
-    }
-
+    /// 画像を表示している間は常に手のひらカーソル
     override func resetCursorRects() {
         super.resetCursorRects()
-        if isPannable { addCursorRect(bounds, cursor: .openHand) }
+        if image != nil { addCursorRect(bounds, cursor: .openHand) }
     }
 
     /// キーボード用のパン。ビュー座標での移動量（正の dx は画像が右へ、正の dy は画像が下へ動く）
@@ -232,6 +228,11 @@ final class CanvasView: NSView {
         clampOffset()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true   // 背景色（動的カラー）を再描画
     }
 
     override func viewDidChangeBackingProperties() {
@@ -279,7 +280,7 @@ final class CanvasView: NSView {
         cancelResetAnimation()
         lastDragPoint = convert(event.locationInWindow, from: nil)
         // パン中は握った手のカーソル
-        if isPannable, !isPanning {
+        if image != nil, !isPanning {
             NSCursor.closedHand.push()
             isPanning = true
         }
