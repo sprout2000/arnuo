@@ -1,10 +1,10 @@
+<img width="84" alt="bizen-yaki" src="./docs/Bizen-icon-256.png" />
+
 # Bizen
 
 Simple image viewer for macOS.
 
-<p align="center">
 <img width="640" alt="Image" src="./docs/20261107-172022.png" />
-</p>
 
 _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Joe</a> from <a href="https://pixabay.com//?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Pixabay</a>._
 
