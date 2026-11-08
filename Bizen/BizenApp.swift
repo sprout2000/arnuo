@@ -25,6 +25,9 @@ struct BizenApp: App {
                     .keyboardShortcut("n", modifiers: .control)
                 Button("Previous Image") { model.previous() }
                     .keyboardShortcut("p", modifiers: .control)
+                Divider()
+                Button("Toggle Grid View") { model.toggleGrid() }
+                    .keyboardShortcut("g", modifiers: .control)
             }
             // Help メニューの "Bizen Help" でブラウザを開く
             CommandGroup(replacing: .help) {
