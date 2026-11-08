@@ -20,6 +20,12 @@ struct BizenApp: App {
                 Button("Move to Trash") { model.moveToTrash() }
                     .keyboardShortcut(.delete, modifiers: .command)
             }
+            CommandMenu("Image") {
+                Button("Next Image") { model.next() }
+                    .keyboardShortcut("n", modifiers: .control)
+                Button("Previous Image") { model.previous() }
+                    .keyboardShortcut("p", modifiers: .control)
+            }
             // Help メニューの "Bizen Help" でブラウザを開く
             CommandGroup(replacing: .help) {
                 Button("Bizen Help") {
