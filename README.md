@@ -35,6 +35,7 @@ You can download the latest version of _Bizen_ from the releases page here:
 | <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> | Pan              |
 |          <kbd>Cmd</kbd>+<kbd>Delete</kbd>           | Move to Trash    |
 |     <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>      | Toggle Grid View |
+|            <kbd>Ctrl</kbd>+<kbd>D</kbd>             | Toggle Darkmode  |
 
 ### :computer_mouse: Mouse Operations
 
