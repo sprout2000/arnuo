@@ -1,4 +1,4 @@
-<img width="84" alt="bizen-yaki" src="./docs/Bizen-icon-256.png" />
+<img width="84" alt="bizen-yaki" src="./docs/icon_128x128.png" />
 
 # Bizen
 
