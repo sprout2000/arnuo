@@ -55,6 +55,8 @@ final class ViewerModel: ObservableObject {
         files = list
         index = i
         showGrid = false
+        // Dock アイコンの右クリックメニューに「最近開いたファイル」として並ぶ
+        NSDocumentController.shared.noteNewRecentDocumentURL(url)
         return true
     }
 
