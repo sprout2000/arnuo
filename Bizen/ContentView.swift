@@ -9,8 +9,8 @@ struct ContentView: View {
     @State private var barHovering = false
     @State private var hideWork: DispatchWorkItem?
 
-    /// 画像がないときとグリッド表示中は、常に表示する
-    private var isBarShown: Bool { barVisible || model.files.isEmpty || model.showGrid }
+    /// グリッド表示中は表示しない。画像がないときは常に表示する
+    private var isBarShown: Bool { !model.showGrid && (barVisible || model.files.isEmpty) }
 
     var body: some View {
         ZStack {
@@ -22,7 +22,7 @@ struct ContentView: View {
                 ImageCanvas(url: model.currentURL, rotation: model.currentRotation, model: model)
             }
         }
-        .overlay(alignment: .bottom) {
+        .overlay(alignment: .top) {
             Group {
                 if !model.showGrid, let percent = model.scalePopup {
                     Text("\(percent)%")
@@ -31,7 +31,7 @@ struct ContentView: View {
                         .padding(.vertical, 6)
                         .background(.ultraThinMaterial, in: Capsule())
                         .padding(.horizontal, 16)
-                        .padding(.bottom, isBarShown ? 72 : 16)   // バーが下にあるときは、その上に表示
+                        .padding(.top, 16)
                         .transition(.opacity)
                 }
             }
