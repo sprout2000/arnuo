@@ -4,7 +4,7 @@
 
 Simple image viewer for macOS.
 
-<img width="640" alt="Image" src="./docs/20261107-172022.png" />
+<img width="640" alt="Image" src="./docs/20261111145748.png" />
 
 _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Joe</a> from <a href="https://pixabay.com//?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Pixabay</a>._
 
@@ -15,7 +15,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Grid view
 - Supports `jpg`, `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp` and `heic`
 
-<img width="480" alt="Image" src="./docs/20261107-172318.png" />
+<img width="480" alt="Image" src="./docs/20261111145820.png" />
 
 ## :inbox_tray: Download
 
