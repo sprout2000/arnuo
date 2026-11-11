@@ -18,6 +18,10 @@ struct GridView: View {
                 }
                 .padding(16)
             }
+            // サムネイル以外の場所（余白や、下の空きスペース）がクリックされたらグリッドを終了する。
+            // サムネイル自身のタップが先に処理されるので、画像を選んだときの動作は変わらない
+            .contentShape(Rectangle())
+            .onTapGesture { model.showGrid = false }
             .onAppear {
                 DispatchQueue.main.async { scrollToSelection(proxy, animated: false) }
             }
