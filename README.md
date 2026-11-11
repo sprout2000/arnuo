@@ -44,3 +44,7 @@ You can download the latest version of _Bizen_ from the releases page here:
 |     Drag     | Pan         |
 |    Wheel     | Zoom in/out |
 | Double click | Reset zoom  |
+
+## :copyright: Copyright
+
+Copyright (c) 2026-present sprout2000
