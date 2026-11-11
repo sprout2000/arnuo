@@ -11,10 +11,10 @@ struct ContentView: View {
             } else if model.showGrid {
                 GridView(model: model)
             } else {
-                ImageCanvas(url: model.currentURL, model: model)
+                ImageCanvas(url: model.currentURL, rotation: model.currentRotation, model: model)
             }
         }
-        .overlay(alignment: .bottomTrailing) {
+        .overlay(alignment: .bottom) {
             Group {
                 if !model.showGrid, let percent = model.scalePopup {
                     Text("\(percent)%")
@@ -57,12 +57,54 @@ struct ContentView: View {
                 .help("Toggle Grid View (H)")
                 .disabled(model.files.isEmpty)
             }
+            // 前のグループとの区切り
+            ToolbarItem(placement: .navigation) {
+                Divider().frame(height: 16).padding(.horizontal, 6)
+            }
+            // ズーム操作（ファイル名の左側、前のグループとは別）
+            ToolbarItemGroup(placement: .navigation) {
+                Button { model.zoomOut() } label: {
+                    Label("Zoom Out", systemImage: "minus.magnifyingglass")
+                }
+                .help("Zoom Out (- / O)")
+                .disabled(model.currentURL == nil || model.showGrid)
+
+                Button { model.actualSize() } label: {
+                    Label("Actual Size", systemImage: "1.magnifyingglass")
+                }
+                .help("Actual Size (1:1)")
+                .disabled(model.currentURL == nil || model.showGrid)
+
+                Button { model.zoomIn() } label: {
+                    Label("Zoom In", systemImage: "plus.magnifyingglass")
+                }
+                .help("Zoom In (+ / I)")
+                .disabled(model.currentURL == nil || model.showGrid)
+            }
+            // ズームとの区切り
+            ToolbarItem(placement: .navigation) {
+                Divider().frame(height: 16).padding(.horizontal, 6)
+            }
+            // 回転（表示のみ・ファイルは変更しない）
+            ToolbarItemGroup(placement: .navigation) {
+                Button { model.rotateLeft() } label: {
+                    Label("Rotate Left", systemImage: "rotate.left")
+                }
+                .help("Rotate Left 90° (view only)")
+                .disabled(model.currentURL == nil || model.showGrid)
+
+                Button { model.rotateRight() } label: {
+                    Label("Rotate Right", systemImage: "rotate.right")
+                }
+                .help("Rotate Right 90° (view only)")
+                .disabled(model.currentURL == nil || model.showGrid)
+            }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button { model.moveToTrash() } label: {
                     Label("Move to Trash", systemImage: "trash")
                 }
                 .help("Move the Current File to the Trash")
-                .disabled(model.currentURL == nil)
+                .disabled(model.currentURL == nil || model.showGrid)
             }
         }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in

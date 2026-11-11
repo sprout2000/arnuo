@@ -20,16 +20,6 @@ struct BizenApp: App {
                 Button("Move to Trash") { model.moveToTrash() }
                     .keyboardShortcut(.delete, modifiers: .command)
             }
-            CommandGroup(after: .toolbar) {
-                Menu("Appearance") {
-                    Button("Light") { model.setAppearance(.light) }
-                    Button("Dark") { model.setAppearance(.dark) }
-                    Button("Match System") { model.setAppearance(nil) }
-                    Divider()
-                    Button("Toggle Light/Dark") { model.toggleAppearance() }
-                        .keyboardShortcut("d", modifiers: .control)
-                }
-            }
             CommandMenu("Image") {
                 Button("Next Image") { model.next() }
                     .keyboardShortcut("n", modifiers: .control)
@@ -59,7 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        ViewerModel.shared.applyStoredAppearance()
+        // システムの設定にかかわらず、常にダークモードで起動する
+        NSApp.appearance = NSAppearance(named: .darkAqua)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

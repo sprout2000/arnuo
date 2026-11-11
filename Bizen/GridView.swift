@@ -66,7 +66,7 @@ private struct GridCell: View {
             }
             .background(Color.secondary.opacity(0.08))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected ? 3 : 2))
+            .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected ? 4 : 3))
             .contentShape(shape)
             .onHover { isHovering = $0 }
             .onTapGesture(perform: action)

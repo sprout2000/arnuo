@@ -16,8 +16,16 @@ final class CanvasView: NSView {
     private var lastDragPoint: CGPoint = .zero
     private var animationTimer: Timer?
     private var resetTimer: Timer?
+    private var zoomTimer: Timer?
+    private var targetZoom: CGFloat = 1
+    private var targetOffset: CGPoint = .zero
     private var isPanning = false
     private var notifyOnNextLayout = false
+
+    /// 表示上の回転（90° 単位・時計回りが正）。ファイルは変更しない
+    var quarterTurns: Int = 0 {
+        didSet { if quarterTurns != oldValue { applyRotation() } }
+    }
 
     /// 縮尺（%・小数点以下切り捨て）が変わったときに呼ばれる
     var onScaleChange: ((Int) -> Void)?
@@ -31,12 +39,24 @@ final class CanvasView: NSView {
     deinit {
         animationTimer?.invalidate()
         resetTimer?.invalidate()
+        zoomTimer?.invalidate()
     }
 
     // MARK: - 寸法
 
-    /// 実寸（1 画像ピクセル = 1 ポイント）で表したサイズ
-    private var pointSize: CGSize { baseSize }
+    /// 実寸（1 画像ピクセル = 1 ポイント）で表したサイズ。90°/270° 回転時は縦横が入れ替わる
+    private var pointSize: CGSize {
+        quarterTurns % 2 == 0 ? baseSize : CGSize(width: baseSize.height, height: baseSize.width)
+    }
+
+    private func applyRotation() {
+        cancelZoomAnimation()
+        zoomFactor = 1
+        offset = .zero
+        needsDisplay = true
+        window?.invalidateCursorRects(for: self)
+        notifyScale()
+    }
 
     /// ウィンドウに収まる縮尺。ただし実寸より大きくはしない
     private var fitScale: CGFloat {
@@ -61,6 +81,7 @@ final class CanvasView: NSView {
     private func loadImage() {
         stopAnimation()
         cancelResetAnimation()
+        cancelZoomAnimation()
         zoomFactor = 1
         offset = .zero
         window?.invalidateCursorRects(for: self)
@@ -122,30 +143,92 @@ final class CanvasView: NSView {
 
     // MARK: - ズーム・パン
 
-    func zoom(by factor: CGFloat, anchor: CGPoint? = nil) {
+    /// ズーム。animated が true のときは、目標値に向かって滑らかに近づける
+    /// （連続して呼ばれた場合は目標値を積み重ね、現在の表示位置から追従する）
+    func zoom(by factor: CGFloat, anchor: CGPoint? = nil, animated: Bool = true) {
         guard image != nil, pointSize.width > 0 else { return }
         cancelResetAnimation()
         let anchor = anchor ?? CGPoint(x: bounds.midX, y: bounds.midY)
         let fit = fitScale
-        let oldScale = currentScale
-        // 下限 = フィット（ウィンドウ or 実寸）、上限 = 絶対縮尺 maxScale
-        let newZoom = min(max(zoomFactor * factor, 1), max(1, maxScale / fit))
-        let ratio = (fit * newZoom) / oldScale
+        let animating = zoomTimer != nil
+        let baseZoom = animating ? targetZoom : zoomFactor
+        let baseOffset = animating ? targetOffset : offset
 
-        let center = CGPoint(x: bounds.midX + offset.x, y: bounds.midY + offset.y)
+        // 下限 = フィット（ウィンドウ or 実寸）、上限 = 絶対縮尺 maxScale
+        let newZoom = min(max(baseZoom * factor, 1), max(1, maxScale / fit))
+        let ratio = newZoom / baseZoom
+        let center = CGPoint(x: bounds.midX + baseOffset.x, y: bounds.midY + baseOffset.y)
         let newCenter = CGPoint(x: anchor.x - (anchor.x - center.x) * ratio,
                                 y: anchor.y - (anchor.y - center.y) * ratio)
-        zoomFactor = newZoom
-        offset = CGPoint(x: newCenter.x - bounds.midX, y: newCenter.y - bounds.midY)
-        clampOffset()
-        needsDisplay = true
-        window?.invalidateCursorRects(for: self)
-        notifyScale()
+        let newOffset = clamped(CGPoint(x: newCenter.x - bounds.midX, y: newCenter.y - bounds.midY),
+                                scale: fit * newZoom)
+
+        if animated {
+            targetZoom = newZoom
+            targetOffset = newOffset
+            startZoomAnimation()
+        } else {
+            cancelZoomAnimation()
+            zoomFactor = newZoom
+            offset = newOffset
+            needsDisplay = true
+            window?.invalidateCursorRects(for: self)
+            notifyScale()
+        }
+    }
+
+    private func startZoomAnimation() {
+        guard zoomTimer == nil else { return }
+        var last = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let now = ProcessInfo.processInfo.systemUptime
+            let dt = min(now - last, 0.05)
+            last = now
+            let k = CGFloat(1 - exp(-dt / 0.06))      // 時定数 60ms の指数的な追従
+            // 倍率は対数空間で補間（拡大も縮小も速度感が揃う）
+            self.zoomFactor = exp(log(self.zoomFactor) + (log(self.targetZoom) - log(self.zoomFactor)) * k)
+            self.offset.x += (self.targetOffset.x - self.offset.x) * k
+            self.offset.y += (self.targetOffset.y - self.offset.y) * k
+            self.clampOffset()
+            self.needsDisplay = true
+            self.notifyScale()
+
+            let done = abs(log(self.targetZoom / self.zoomFactor)) < 0.002
+                && abs(self.targetOffset.x - self.offset.x) < 0.3
+                && abs(self.targetOffset.y - self.offset.y) < 0.3
+            if done {
+                self.zoomFactor = self.targetZoom
+                self.offset = self.targetOffset
+                self.cancelZoomAnimation()
+                self.needsDisplay = true
+                self.window?.invalidateCursorRects(for: self)
+                self.notifyScale()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        zoomTimer = timer
+    }
+
+    /// 進行中のズームアニメーションをその場で止める
+    private func cancelZoomAnimation() {
+        zoomTimer?.invalidate()
+        zoomTimer = nil
+    }
+
+    /// 実寸（1:1 = 100%）で表示。現在の表示中心を保つ
+    func actualSize() {
+        guard image != nil else { return }
+        let baseZoom = zoomTimer != nil ? targetZoom : zoomFactor
+        let scale = fitScale * baseZoom
+        guard scale > 0 else { return }
+        zoom(by: 1 / scale)
     }
 
     /// フィット表示へリセット（既定ではアニメーション付き）
     func resetZoom(animated: Bool = true) {
         cancelResetAnimation()
+        cancelZoomAnimation()
         let startZoom = zoomFactor
         let startOffset = offset
         guard startZoom != 1 || startOffset != .zero else { return }
@@ -198,10 +281,18 @@ final class CanvasView: NSView {
     func pan(dx: CGFloat, dy: CGFloat) {
         guard image != nil else { return }
         cancelResetAnimation()
+        cancelZoomAnimation()
         offset.x += dx
         offset.y += dy
         clampOffset()
         needsDisplay = true
+    }
+
+    /// 指定した縮尺でのオフセットを、ウィンドウ境界内に収めた値で返す
+    private func clamped(_ o: CGPoint, scale s: CGFloat) -> CGPoint {
+        let maxX = max(0, (pointSize.width * s - bounds.width) / 2)
+        let maxY = max(0, (pointSize.height * s - bounds.height) / 2)
+        return CGPoint(x: min(max(o.x, -maxX), maxX), y: min(max(o.y, -maxY), maxY))
     }
 
     /// パンはウィンドウ境界まで（画像の端がウィンドウの内側に入らない）
@@ -222,8 +313,19 @@ final class CanvasView: NSView {
         let rect = imageRect
         guard rect.intersects(dirtyRect) else { return }
         NSGraphicsContext.current?.imageInterpolation = currentScale > 4 ? .none : .high
-        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1,
+        // 表示矩形の中心を原点に回転してから描く（フリップ座標系では正の角度が時計回り）
+        let s = currentScale
+        let w = baseSize.width * s
+        let h = baseSize.height * s
+        NSGraphicsContext.saveGraphicsState()
+        let transform = NSAffineTransform()
+        transform.translateX(by: rect.midX, yBy: rect.midY)
+        transform.rotate(byDegrees: CGFloat(quarterTurns) * 90)
+        transform.concat()
+        image.draw(in: CGRect(x: -w / 2, y: -h / 2, width: w, height: h),
+                   from: .zero, operation: .sourceOver, fraction: 1,
                    respectFlipped: true, hints: nil)
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -256,6 +358,7 @@ final class CanvasView: NSView {
         if window == nil {
             stopAnimation()
             cancelResetAnimation()
+            cancelZoomAnimation()
             endPanning()
         } else {
             startAnimationIfNeeded()
@@ -275,11 +378,13 @@ final class CanvasView: NSView {
             k = 0.1
         }
         guard delta != 0 else { return }
-        zoom(by: exp(delta * k), anchor: convert(event.locationInWindow, from: nil))
+        // トラックパッドの連続スクロールは即時に反映し、刻みのあるホイールは滑らかに動かす
+        zoom(by: exp(delta * k), anchor: convert(event.locationInWindow, from: nil),
+             animated: !event.hasPreciseScrollingDeltas)
     }
 
     override func magnify(with event: NSEvent) {
-        zoom(by: 1 + event.magnification, anchor: convert(event.locationInWindow, from: nil))
+        zoom(by: 1 + event.magnification, anchor: convert(event.locationInWindow, from: nil), animated: false)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -288,6 +393,7 @@ final class CanvasView: NSView {
             return
         }
         cancelResetAnimation()
+        cancelZoomAnimation()
         lastDragPoint = convert(event.locationInWindow, from: nil)
         // パン中は握った手のカーソル
         if image != nil, !isPanning {
@@ -318,17 +424,20 @@ final class CanvasView: NSView {
 
 struct ImageCanvas: NSViewRepresentable {
     let url: URL?
+    let rotation: Int
     let model: ViewerModel
 
     func makeNSView(context: Context) -> CanvasView {
         let view = CanvasView()
         view.onScaleChange = { [weak model] percent in model?.showScale(percent) }
+        view.quarterTurns = rotation
         view.url = url
         model.canvas = view
         return view
     }
 
     func updateNSView(_ view: CanvasView, context: Context) {
+        view.quarterTurns = rotation
         view.url = url
         model.canvas = view
     }

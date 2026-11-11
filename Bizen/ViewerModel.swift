@@ -16,6 +16,8 @@ final class ViewerModel: ObservableObject {
     /// 右下にポップアップ表示する縮尺（%）。nil なら非表示
     @Published private(set) var scalePopup: Int?
     private var scaleHideWork: DispatchWorkItem?
+    /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
+    @Published private var rotations: [URL: Int] = [:]
 
     /// 現在表示中のキャンバス（ズーム操作用）
     weak var canvas: CanvasView?
@@ -90,8 +92,12 @@ final class ViewerModel: ObservableObject {
     func previous() { step(-1) }
 
     private func step(_ delta: Int) {
-        guard files.count > 1, let current = index else { return }
-        index = (current + delta + files.count) % files.count
+        guard let current = index else { return }
+        if files.count > 1 {
+            index = (current + delta + files.count) % files.count
+        }
+        // グリッド表示中に「次へ」「前へ」が選ばれたら、その画像の表示へ遷移する
+        if showGrid { showGrid = false }
     }
 
     func select(_ i: Int) {
@@ -108,13 +114,15 @@ final class ViewerModel: ObservableObject {
     // MARK: - ゴミ箱
 
     func moveToTrash() {
-        guard let current = index, let url = currentURL else { return }
+        // グリッド表示中はゴミ箱への移動を無効にする
+        guard !showGrid, let current = index, let url = currentURL else { return }
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
         } catch {
             NSAlert(error: error).runModal()
             return
         }
+        rotations[url] = nil
         files.remove(at: current)
         if files.isEmpty {
             index = nil
@@ -122,6 +130,21 @@ final class ViewerModel: ObservableObject {
         } else {
             index = min(current, files.count - 1)
         }
+    }
+
+    // MARK: - 回転（表示のみ）
+
+    var currentRotation: Int {
+        guard let url = currentURL else { return 0 }
+        return rotations[url] ?? 0
+    }
+
+    func rotateLeft() { rotate(by: -1) }
+    func rotateRight() { rotate(by: 1) }
+
+    private func rotate(by delta: Int) {
+        guard let url = currentURL, !showGrid else { return }
+        rotations[url] = (((rotations[url] ?? 0) + delta) % 4 + 4) % 4
     }
 
     // MARK: - 縮尺ポップアップ
@@ -140,9 +163,12 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - ズーム（キャンバスへ委譲）
 
-    func zoomIn() { guard !showGrid else { return }; canvas?.zoom(by: 1.25) }
-    func zoomOut() { guard !showGrid else { return }; canvas?.zoom(by: 1 / 1.25) }
+    /// キーボード／ボタンでの 1 回あたりの倍率
+    private static let zoomStep: CGFloat = 1.15
+    func zoomIn() { guard !showGrid else { return }; canvas?.zoom(by: Self.zoomStep) }
+    func zoomOut() { guard !showGrid else { return }; canvas?.zoom(by: 1 / Self.zoomStep) }
     func resetZoom() { guard !showGrid else { return }; canvas?.resetZoom() }
+    func actualSize() { guard !showGrid else { return }; canvas?.actualSize() }
 
     /// 矢印キーによるパン。表示ビューへの操作なので、グリッド表示中は何もしない
     @discardableResult
@@ -150,36 +176,6 @@ final class ViewerModel: ObservableObject {
         guard !showGrid, let canvas else { return false }
         canvas.pan(dx: dx, dy: dy)
         return true
-    }
-
-    // MARK: - 外観（システム設定に依存しないライト／ダーク切り替え）
-
-    enum AppearanceChoice: String { case light, dark }
-    private static let appearanceKey = "appearance"
-
-    /// 保存済みの設定を適用する。未設定（nil）ならシステムに従う
-    func applyStoredAppearance() {
-        switch UserDefaults.standard.string(forKey: Self.appearanceKey) {
-        case AppearanceChoice.light.rawValue: NSApp.appearance = NSAppearance(named: .aqua)
-        case AppearanceChoice.dark.rawValue: NSApp.appearance = NSAppearance(named: .darkAqua)
-        default: NSApp.appearance = nil
-        }
-    }
-
-    /// nil を渡すとシステム設定に戻す
-    func setAppearance(_ choice: AppearanceChoice?) {
-        if let choice {
-            UserDefaults.standard.set(choice.rawValue, forKey: Self.appearanceKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: Self.appearanceKey)
-        }
-        applyStoredAppearance()
-    }
-
-    /// 現在の見た目の反対側へ切り替える
-    func toggleAppearance() {
-        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        setAppearance(isDark ? .light : .dark)
     }
 
     // MARK: - キーボード
@@ -215,8 +211,8 @@ final class ViewerModel: ObservableObject {
         case "j": next()
         case "k": previous()
         case "h": toggleGrid()
-        case "+", "=": zoomIn()
-        case "-": zoomOut()
+        case "+", "=", "i": zoomIn()
+        case "-", "o": zoomOut()
         case "0": resetZoom()
         default: return false
         }
