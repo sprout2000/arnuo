@@ -114,8 +114,7 @@ final class ViewerModel: ObservableObject {
     // MARK: - ゴミ箱
 
     func moveToTrash() {
-        // グリッド表示中はゴミ箱への移動を無効にする
-        guard !showGrid, let current = index, let url = currentURL else { return }
+        guard let current = index, let url = currentURL else { return }
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
         } catch {

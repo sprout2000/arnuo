@@ -104,7 +104,7 @@ struct ContentView: View {
                     Label("Move to Trash", systemImage: "trash")
                 }
                 .help("Move the Current File to the Trash")
-                .disabled(model.currentURL == nil || model.showGrid)
+                .disabled(model.currentURL == nil)
             }
         }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
