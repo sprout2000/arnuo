@@ -81,8 +81,9 @@ final class ViewerModel: ObservableObject {
 
     private func showUnsupportedAlert(for url: URL) {
         let alert = NSAlert()
-        alert.messageText = "This file can’t be opened"
-        alert.informativeText = "“\(url.lastPathComponent)” is not a supported format.\nSupported formats: GIF, JPEG, PNG, SVG, ICO, WebP, HEIC, TIFF, BMP"
+        alert.messageText = String(localized: "This file can’t be opened")
+        alert.informativeText = String(localized: "“\(url.lastPathComponent)” is not a supported format.")
+            + "\n" + String(localized: "Supported formats: GIF, JPEG, PNG, SVG, ICO, WebP, HEIC, TIFF, BMP")
         alert.runModal()
     }
 

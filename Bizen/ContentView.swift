@@ -128,12 +128,12 @@ private struct FloatingBar: View {
 
 private struct BarButton: View {
     let systemImage: String
-    let help: String
+    let help: LocalizedStringKey
     let disabled: Bool
     let action: () -> Void
     @State private var hovering = false
 
-    init(_ systemImage: String, help: String, disabled: Bool = false, action: @escaping () -> Void) {
+    init(_ systemImage: String, help: LocalizedStringKey, disabled: Bool = false, action: @escaping () -> Void) {
         self.systemImage = systemImage
         self.help = help
         self.disabled = disabled

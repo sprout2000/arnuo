@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		2B05044530A458AE007AF7A6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2B05044430A458AE007AF7A6 /* Localizable.xcstrings */; };
 		3911752FBAD644F90D620D0A /* CanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10B4624B62BFF753017364E /* CanvasView.swift */; };
 		3A1F91107832C9A5AA86644D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7CB692576AEA9FF748A0569E /* Assets.xcassets */; };
 		4F2F256FF2E5E618D88824A0 /* GridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57280F9259596CCFA775435C /* GridView.swift */; };
@@ -17,6 +18,7 @@
 
 /* Begin PBXFileReference section */
 		18C32F9A10586FA1633CAF70 /* BizenApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BizenApp.swift; sourceTree = "<group>"; };
+		2B05044430A458AE007AF7A6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		57280F9259596CCFA775435C /* GridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridView.swift; sourceTree = "<group>"; };
 		76A6E1999D791C3B6C6A8BC1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		7CB692576AEA9FF748A0569E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -51,6 +53,7 @@
 				76A6E1999D791C3B6C6A8BC1 /* ContentView.swift */,
 				57280F9259596CCFA775435C /* GridView.swift */,
 				BE7149C582BAFFD4FF7DD6E3 /* ViewerModel.swift */,
+				2B05044430A458AE007AF7A6 /* Localizable.xcstrings */,
 			);
 			path = Bizen;
 			sourceTree = "<group>";
@@ -114,6 +117,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2B05044530A458AE007AF7A6 /* Localizable.xcstrings in Resources */,
 				3A1F91107832C9A5AA86644D /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
