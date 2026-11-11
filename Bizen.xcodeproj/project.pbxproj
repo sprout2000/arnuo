@@ -7,19 +7,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		2B05044530A458AE007AF7A6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2B05044430A458AE007AF7A6 /* Localizable.xcstrings */; };
 		3911752FBAD644F90D620D0A /* CanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10B4624B62BFF753017364E /* CanvasView.swift */; };
 		3A1F91107832C9A5AA86644D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7CB692576AEA9FF748A0569E /* Assets.xcassets */; };
 		4F2F256FF2E5E618D88824A0 /* GridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57280F9259596CCFA775435C /* GridView.swift */; };
 		B4C053C7BBDB64AC61C14F5B /* ViewerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7149C582BAFFD4FF7DD6E3 /* ViewerModel.swift */; };
 		C34C009CE1C158F1A914274B /* BizenApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18C32F9A10586FA1633CAF70 /* BizenApp.swift */; };
+		D493AA0B4F49F42945DA8540 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 757A6E2DE45A868803F88AB2 /* Localizable.xcstrings */; };
 		FA352F8C59B84C343C9BC771 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76A6E1999D791C3B6C6A8BC1 /* ContentView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		18C32F9A10586FA1633CAF70 /* BizenApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BizenApp.swift; sourceTree = "<group>"; };
-		2B05044430A458AE007AF7A6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		57280F9259596CCFA775435C /* GridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridView.swift; sourceTree = "<group>"; };
+		757A6E2DE45A868803F88AB2 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		76A6E1999D791C3B6C6A8BC1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		7CB692576AEA9FF748A0569E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9168B892D08F0CEDCC9AA269 /* Bizen.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bizen.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -52,8 +52,8 @@
 				C10B4624B62BFF753017364E /* CanvasView.swift */,
 				76A6E1999D791C3B6C6A8BC1 /* ContentView.swift */,
 				57280F9259596CCFA775435C /* GridView.swift */,
+				757A6E2DE45A868803F88AB2 /* Localizable.xcstrings */,
 				BE7149C582BAFFD4FF7DD6E3 /* ViewerModel.swift */,
-				2B05044430A458AE007AF7A6 /* Localizable.xcstrings */,
 			);
 			path = Bizen;
 			sourceTree = "<group>";
@@ -98,7 +98,13 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
+				de,
 				en,
+				es,
+				fr,
+				ja,
+				pt,
+				"zh-Hans",
 			);
 			mainGroup = 6F708A269FAEB0AB5FA4C482;
 			minimizedProjectReferenceProxies = 1;
@@ -117,8 +123,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2B05044530A458AE007AF7A6 /* Localizable.xcstrings in Resources */,
 				3A1F91107832C9A5AA86644D /* Assets.xcassets in Resources */,
+				D493AA0B4F49F42945DA8540 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -207,33 +213,22 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				AUTOMATION_APPLE_EVENTS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 20261109;
+				CURRENT_PROJECT_VERSION = 20261111;
 				DEVELOPMENT_TEAM = 285FKU3L4F;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
-				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
-				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
-				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
-				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
-				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
-				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Support/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Bizen;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.0.9;
+				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.sprout2000.Bizen;
-				RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES = NO;
-				RUNTIME_EXCEPTION_ALLOW_JIT = NO;
-				RUNTIME_EXCEPTION_ALLOW_UNSIGNED_EXECUTABLE_MEMORY = NO;
-				RUNTIME_EXCEPTION_DEBUGGING_TOOL = NO;
-				RUNTIME_EXCEPTION_DISABLE_EXECUTABLE_PAGE_PROTECTION = NO;
-				RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION = NO;
 				SDKROOT = macosx;
 			};
 			name = Debug;
@@ -298,33 +293,22 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				AUTOMATION_APPLE_EVENTS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 20261109;
+				CURRENT_PROJECT_VERSION = 20261111;
 				DEVELOPMENT_TEAM = 285FKU3L4F;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
-				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
-				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
-				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
-				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
-				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
-				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Support/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Bizen;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.0.9;
+				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = jp.sprout2000.Bizen;
-				RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES = NO;
-				RUNTIME_EXCEPTION_ALLOW_JIT = NO;
-				RUNTIME_EXCEPTION_ALLOW_UNSIGNED_EXECUTABLE_MEMORY = NO;
-				RUNTIME_EXCEPTION_DEBUGGING_TOOL = NO;
-				RUNTIME_EXCEPTION_DISABLE_EXECUTABLE_PAGE_PROTECTION = NO;
-				RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION = NO;
 				SDKROOT = macosx;
 			};
 			name = Release;
