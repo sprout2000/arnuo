@@ -74,7 +74,7 @@ struct ContentView: View {
         guard !barHovering else { return }
         let work = DispatchWorkItem { if !barHovering { barVisible = false } }
         hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
     private var placeholder: some View {
