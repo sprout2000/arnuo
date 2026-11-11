@@ -11,6 +11,7 @@ struct BizenApp: App {
             ContentView(model: model)
         }
         .defaultSize(width: 960, height: 640)
+        .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { model.openPanel() }

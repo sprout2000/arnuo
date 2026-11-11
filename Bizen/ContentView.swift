@@ -29,7 +29,7 @@ struct ContentView: View {
             .allowsHitTesting(false)
             .animation(.easeOut(duration: 0.2), value: model.scalePopup)
         }
-        .frame(minWidth: 480, minHeight: 320)
+        .frame(minWidth: 960, minHeight: 640)
         .navigationTitle(model.currentURL?.lastPathComponent ?? "Bizen")
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
@@ -149,6 +149,7 @@ struct WindowConfigurator: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window, observers.isEmpty else { return }
+            window.contentMinSize = NSSize(width: 960, height: 640)
 
             let center = NotificationCenter.default
             let names: [Notification.Name] = [
@@ -183,10 +184,16 @@ struct WindowConfigurator: NSViewRepresentable {
         private func restoreFrame() {
             guard let window, !window.styleMask.contains(.fullScreen),
                   let saved = UserDefaults.standard.string(forKey: Self.key) else { return }
-            let rect = NSRectFromString(saved)
+            var rect = NSRectFromString(saved)
             // 外したモニターなどで画面外になった場合は復元しない
-            guard rect.width >= 200, rect.height >= 200,
-                  NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) else { return }
+            guard NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) else { return }
+            // 以前の保存値が最小サイズ（960×640）より小さい場合は、上端を保ったまま引き上げる
+            let minSize = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 960, height: 640)).size
+            if rect.width < minSize.width { rect.size.width = minSize.width }
+            if rect.height < minSize.height {
+                rect.origin.y -= minSize.height - rect.height
+                rect.size.height = minSize.height
+            }
             if window.frame != rect {
                 window.setFrame(rect, display: true)
             }
