@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -15,7 +16,7 @@ final class ViewerModel: ObservableObject {
     @Published private(set) var modificationDates: [URL: Date] = [:]
     @Published private(set) var index: Int? {
         // 表示する画像が変わったら、そのファイルがまだあるか確かめる（変更の処理が終わってから）
-        didSet { DispatchQueue.main.async { [weak self] in self?.checkCurrentFileExists() } }
+        didSet { DispatchQueue.main.async { [weak self] in self?.checkCurrentFile() } }
     }
     /// ウィンドウ下部のサムネイル一覧（横並び）を表示するか
     @Published var showThumbnails = false
@@ -73,6 +74,16 @@ final class ViewerModel: ObservableObject {
             showUnsupportedAlert(for: url)
             return false
         }
+        // iCloud Drive などで Mac に実体がないファイルは開かない
+        guard Self.isDownloaded(url) else {
+            showNotDownloadedAlert(for: url, removedFromList: false)
+            return false
+        }
+        // 拡張子が対応形式でも、中身が読めない画像は開かない
+        guard Self.isReadableImage(url) else {
+            showUnreadableAlert(for: url, removedFromList: false)
+            return false
+        }
         let name = url.lastPathComponent
         var list = Self.imageFiles(in: url.deletingLastPathComponent()) ?? []
         var i = list.firstIndex { $0.lastPathComponent == name }
@@ -83,8 +94,10 @@ final class ViewerModel: ObservableObject {
         }
         files = list
         modificationDates = Self.modificationDates(of: list)
+        validatedFiles = [url: modificationDates[url] ?? .distantPast]   // 開いたファイルは確認済み
         index = i
         watchFolder(url.deletingLastPathComponent())
+        validateFilesInBackground()
         // Dock アイコンの右クリックメニューに「最近開いたファイル」として並ぶ
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         return true
@@ -115,10 +128,11 @@ final class ViewerModel: ObservableObject {
     private static func imageFiles(in folder: URL) -> [URL]? {
         guard let urls = try? FileManager.default.contentsOfDirectory(
             at: folder,
-            includingPropertiesForKeys: [.isRegularFileKey],
+            includingPropertiesForKeys: [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey],
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
         return urls
             .filter { supportedExtensions.contains($0.pathExtension.lowercased()) }
+            .filter(isDownloaded)   // Mac に実体がないファイルは一覧に入れない
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
@@ -269,6 +283,8 @@ final class ViewerModel: ObservableObject {
         let dates = Self.modificationDates(of: list)
         guard list != files || dates != modificationDates else { return }
         modificationDates = dates
+        // 一覧が変わったら（上書きを含む）、新しいファイルの中身を裏で確かめる
+        defer { validateFilesInBackground() }
         // 上書きだけで、並びが変わっていなければここまで（サムネイルは更新日時の変化で作り直される）
         guard list != files else { return }
 
@@ -288,9 +304,33 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// 選んだ画像がファイルシステムにもうない場合は、警告して一覧から外す
-    private func checkCurrentFileExists() {
-        guard let url = currentURL, !FileManager.default.fileExists(atPath: url.path) else { return }
+    /// 表示する画像を確かめる。ファイルがもうない場合や、中身が読めない場合は、警告して一覧から外す
+    private func checkCurrentFile() {
+        guard let url = currentURL else { return }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            showMissingAlert(for: url)
+            return
+        }
+        // 一覧に入ったあとで iCloud だけに戻された（Mac から実体が消えた）場合
+        guard Self.isDownloaded(url) else {
+            stopSlideshow()
+            removeFromList(url)
+            showNotDownloadedAlert(for: url, removedFromList: true)
+            return
+        }
+        // 裏の確認ですでに読めると分かっている（上書きされていない）なら、確かめ直さない
+        let modified = modificationDates[url] ?? .distantPast
+        if validatedFiles[url] == modified { return }
+        if Self.isReadableImage(url) {
+            validatedFiles[url] = modified
+            return
+        }
+        stopSlideshow()
+        removeFromList(url)
+        showUnreadableAlert(for: url, removedFromList: true)
+    }
+
+    private func showMissingAlert(for url: URL) {
         stopSlideshow()   // 警告が次々に出ないよう、スライドショーは止める
         removeFromList(url)
 
@@ -306,10 +346,115 @@ final class ViewerModel: ObservableObject {
         }
     }
 
+    /// 中身が画像として読めないことを警告する
+    private func showUnreadableAlert(for url: URL, removedFromList: Bool) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be opened.")
+        alert.informativeText = removedFromList
+            ? String(localized: "The file may be damaged, or it may not be an image. The image has been removed from the list.")
+            : String(localized: "The file may be damaged, or it may not be an image.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
+    }
+
+    /// Mac に実体がない（ダウンロードされていない）ことを警告する
+    private func showNotDownloadedAlert(for url: URL, removedFromList: Bool) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be opened because it isn’t downloaded to this Mac.")
+        alert.informativeText = removedFromList
+            ? String(localized: "Download it in the Finder, then open it again. The image has been removed from the list.")
+            : String(localized: "Download it in the Finder, then open it again.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
+    }
+
+    /// Mac に実体があるか。iCloud Drive などのファイルで、ダウンロードされていなければ false
+    /// （ファイルの中身は読まないので、確かめてもダウンロードは始まらない）
+    static func isDownloaded(_ url: URL) -> Bool {
+        // URL は読み取った値を覚えているので、最新の状態を読み直す
+        var url = url
+        url.removeAllCachedResourceValues()
+        guard let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?
+            .ubiquitousItemDownloadingStatus else { return true }   // iCloud のファイルではない
+        return status != .notDownloaded
+    }
+
+    // MARK: - 中身の確認（ImageIO）
+
+    /// 中身を確かめて、読める画像だったファイルと、確かめたときの更新日時
+    private var validatedFiles: [URL: Date] = [:]
+    /// フォルダを開き直すなどで古くなった裏の確認を打ち切るための番号
+    private var validationGeneration = 0
+
+    /// 一覧の画像の中身を裏で少しずつ確かめ、読めないものを一覧から外す（警告は出さない）
+    private func validateFilesInBackground() {
+        validationGeneration += 1
+        let generation = validationGeneration
+        let dates = modificationDates
+        let targets = files.filter { validatedFiles[$0] != (dates[$0] ?? .distantPast) }
+        guard !targets.isEmpty else { return }
+
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let batchSize = 20
+            for start in stride(from: 0, to: targets.count, by: batchSize) {
+                // 新しい確認が始まっていたら、ここで打ち切る
+                var isStale = false
+                DispatchQueue.main.sync { isStale = self == nil || generation != self?.validationGeneration }
+                if isStale { return }
+
+                let batch = targets[start..<min(start + batchSize, targets.count)]
+                let results = batch.map { ($0, ViewerModel.isReadableImage($0)) }
+                DispatchQueue.main.async {
+                    guard let self, generation == self.validationGeneration else { return }
+                    for (url, readable) in results {
+                        if readable {
+                            self.validatedFiles[url] = dates[url] ?? .distantPast
+                        } else if url != self.currentURL {
+                            // 表示中の画像は、表示の前の確認（警告あり）に任せる
+                            self.removeFromList(url)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// ImageIO で実際に読める画像か。ファイル全体ではなく、先頭部分だけを読んで形式を見分ける
+    static func isReadableImage(_ url: URL) -> Bool {
+        // 確認の途中で Mac から実体が消えたファイルは、読むとダウンロードが始まるので確かめない
+        // （一覧からは、表示の前の確認で外れる）
+        if let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?
+            .ubiquitousItemDownloadingStatus, status == .notDownloaded {
+            return true
+        }
+        // SVG は ImageIO で扱えないので、先頭に <svg があるかで見分ける
+        if url.pathExtension.lowercased() == "svg" {
+            guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+            defer { try? handle.close() }
+            let head = (try? handle.read(upToCount: 4096)) ?? Data()
+            return String(decoding: head, as: UTF8.self).range(of: "<svg", options: .caseInsensitive) != nil
+        }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetType(source) != nil,
+              CGImageSourceGetCount(source) > 0 else { return false }
+        return true
+    }
+
     /// 画像を一覧（サムネイル一覧と前後の移動先）から外し、表示中の画像を選び直す
     private func removeFromList(_ url: URL) {
         rotations[url] = nil
         modificationDates[url] = nil
+        validatedFiles[url] = nil
         guard let removed = files.firstIndex(of: url) else { return }
         files.remove(at: removed)
         if files.count < 2 { stopSlideshow() }
