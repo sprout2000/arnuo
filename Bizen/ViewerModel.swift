@@ -19,13 +19,25 @@ final class ViewerModel: ObservableObject {
     }
     /// ウィンドウ下部のサムネイル一覧（横並び）を表示するか
     @Published var showThumbnails = false
+    /// 「設定」パネル（シート）を表示しているか
+    @Published var showSettings = false
     /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
     @Published private var rotations: [URL: Int] = [:]
     /// スライドショーの実行中か
     @Published private(set) var isSlideshowRunning = false
     private var slideshowTimer: Timer?
-    /// スライドショーで次の画像へ進むまでの秒数
-    private static let slideshowInterval: TimeInterval = 3
+    /// スライドショーで次の画像へ進むまでの秒数（「設定」で変更できる）
+    static let slideshowIntervalKey = "BizenSlideshowInterval"
+    static let defaultSlideshowInterval: TimeInterval = 3
+    static let slideshowIntervalRange: ClosedRange<TimeInterval> = 1...30
+    private var slideshowInterval: TimeInterval {
+        let value = UserDefaults.standard.object(forKey: Self.slideshowIntervalKey) as? Double
+            ?? Self.defaultSlideshowInterval
+        return min(max(value, Self.slideshowIntervalRange.lowerBound), Self.slideshowIntervalRange.upperBound)
+    }
+
+    /// 画像を表示するメインウィンドウ（キー操作をこのウィンドウだけに効かせるため）
+    weak var viewerWindow: NSWindow?
 
     /// 現在の縮尺（1 = 100%）と、その最小（フィット）・最大値。下部のズームスライダーが使う
     @Published private(set) var zoomScale: CGFloat = 1
@@ -161,7 +173,8 @@ final class ViewerModel: ObservableObject {
     // MARK: - ゴミ箱
 
     /// 「今後、この警告を表示しない」がチェックされたら true を保存する
-    private static let skipTrashConfirmationKey = "BizenSkipTrashConfirmation"
+    /// 「設定」の「ゴミ箱に移動する前に確認する」と共通（true なら確認しない）
+    static let skipTrashConfirmationKey = "BizenSkipTrashConfirmation"
 
     /// 確認ダイアログを表示してからゴミ箱へ移動する
     func moveToTrash() {
@@ -192,11 +205,6 @@ final class ViewerModel: ObservableObject {
         } else {
             completion(alert.runModal())
         }
-    }
-
-    /// 「今後、この警告を表示しない」を取り消し、確認ダイアログを再び表示するようにする
-    func resetWarnings() {
-        UserDefaults.standard.removeObject(forKey: Self.skipTrashConfirmationKey)
     }
 
     private func trash(_ url: URL) {
@@ -333,13 +341,18 @@ final class ViewerModel: ObservableObject {
     private func restartSlideshowTimer() {
         guard isSlideshowRunning else { return }
         slideshowTimer?.invalidate()
-        let timer = Timer(timeInterval: Self.slideshowInterval, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: slideshowInterval, repeats: true) { [weak self] _ in
             guard let self, let current = self.index, !self.files.isEmpty else { return }
             // スライドショーだけは、最後の画像の次は最初の画像に戻って繰り返す
             self.index = (current + 1) % self.files.count
         }
         RunLoop.main.add(timer, forMode: .common)   // メニュー表示中なども止まらないようにする
         slideshowTimer = timer
+    }
+
+    /// 「設定」で間隔が変わったら、実行中のスライドショーにもすぐ反映する
+    func slideshowIntervalDidChange() {
+        restartSlideshowTimer()
     }
 
     // MARK: - 印刷
@@ -448,7 +461,9 @@ final class ViewerModel: ObservableObject {
 
     private func handle(_ event: NSEvent) -> Bool {
         // 開くダイアログや文字入力中は無視
+        // 「設定」パネルなど、画像のウィンドウ以外では無視
         guard let window = event.window,
+              viewerWindow == nil || window === viewerWindow,
               !(window is NSPanel),
               !(window.firstResponder is NSText) else { return false }
         // ⌘← / ⌘→: 前・次の画像へ移動（J / K と同じ）

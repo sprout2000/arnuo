@@ -13,9 +13,10 @@ struct BizenApp: App {
         .defaultSize(width: 960, height: 640)
         .windowResizability(.contentMinSize)
         .commands {
-            // アプリケーションメニュー（Settings の後）: 非表示にした警告を元に戻す
-            CommandGroup(after: .appSettings) {
-                Button("Reset Warnings") { model.resetWarnings() }
+            // アプリケーションメニューの「設定…」（⌘,）。別ウィンドウではなく、シートで表示する
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { model.showSettings = true }
+                    .keyboardShortcut(",", modifiers: .command)
             }
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { model.openPanel() }
@@ -47,6 +48,64 @@ struct BizenApp: App {
                 }
             }
         }
+    }
+}
+
+/// 「設定」パネル。画像のウィンドウにシートとして表示する（閉じるまでウィンドウを操作できないモーダル）
+///
+/// スクロールが出ないよう Form は使わず、中身の大きさに合わせて縦に並べる
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(ViewerModel.slideshowIntervalKey)
+    private var interval: Double = ViewerModel.defaultSlideshowInterval
+    @AppStorage(ViewerModel.skipTrashConfirmationKey)
+    private var skipTrashConfirmation = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Settings")
+                .font(.title2.weight(.semibold))
+
+            GroupBox {
+                HStack(spacing: 10) {
+                    Text("Interval")
+                    Spacer(minLength: 12)
+                    Slider(value: $interval, in: ViewerModel.slideshowIntervalRange, step: 1)
+                        .frame(width: 180)
+                    // 秒数はシステムの言語に合わせた単位で表示する（例: 3 秒）
+                    Text(verbatim: Duration.seconds(Int(interval))
+                        .formatted(.units(allowed: [.seconds], width: .abbreviated)))
+                        .monospacedDigit()
+                        .frame(minWidth: 48, alignment: .trailing)
+                }
+                .padding(6)
+            } label: {
+                Text("Slideshow").font(.headline)
+            }
+
+            GroupBox {
+                // 保存している値は「確認しない」なので、反転して表示する
+                Toggle("Ask before moving files to the Trash", isOn: Binding(
+                    get: { !skipTrashConfirmation },
+                    set: { skipTrashConfirmation = !$0 }
+                ))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
+            } label: {
+                Text("Trash").font(.headline)
+            }
+
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)   // Return でも閉じる
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        .onExitCommand { dismiss() }   // Esc でも閉じる
+        .onChange(of: interval) { ViewerModel.shared.slideshowIntervalDidChange() }
     }
 }
 

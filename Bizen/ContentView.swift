@@ -114,6 +114,7 @@ struct ContentView: View {
         .onOpenURL { url in model.open(url: url) }
         .background(WindowConfigurator())
         .onAppear { model.installKeyMonitor() }
+        .sheet(isPresented: $model.showSettings) { SettingsView() }
     }
 
     /// ボタンを表示し、マウスが動かなくなって一定時間たったらフェードアウトさせる
@@ -556,6 +557,7 @@ struct WindowConfigurator: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window, observers.isEmpty else { return }
+            ViewerModel.shared.viewerWindow = window
             window.contentMinSize = NSSize(width: 960, height: 640)
 
             let center = NotificationCenter.default
