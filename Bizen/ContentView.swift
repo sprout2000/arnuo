@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 struct ContentView: View {
@@ -158,10 +159,18 @@ private struct BottomToolbar: View {
     var body: some View {
         let noImage = model.currentURL == nil
         ZStack {
-            // サムネイル一覧のボタンは左端に寄せる
-            HStack {
+            // 左端: サムネイル一覧・スライドショー ｜ 画像の種類・実際のサイズ
+            HStack(spacing: 4) {
                 BarButton(model.showThumbnails ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
                           help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty) { model.toggleThumbnails() }
+                BarButton(model.isSlideshowRunning ? "pause.rectangle" : "play.rectangle",
+                          help: model.isSlideshowRunning ? "Stop Slideshow (Esc)" : "Start Slideshow",
+                          disabled: model.files.count < 2) { model.toggleSlideshow() }
+
+                if let url = model.currentURL {
+                    BarDivider()
+                    ImageInfoLabel(url: url)
+                }
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
@@ -181,6 +190,69 @@ private struct BottomToolbar: View {
             BarButton("1.magnifyingglass", help: "Actual Size (1:1)", disabled: noImage) { model.actualSize() }
             BarButton("plus.magnifyingglass", help: "Zoom In (+ / I)", disabled: noImage) { model.zoomIn() }
         }
+    }
+}
+
+/// 表示中の画像の種類と実際のサイズ（ピクセル数）
+private struct ImageInfoLabel: View {
+    let url: URL
+    @State private var info: ImageInfo?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let info {
+                Text(info.kind)
+                    .help(info.kind)
+                if let size = info.pixelSize {
+                    Text(verbatim: "\(size.width) × \(size.height)")
+                        .monospacedDigit()
+                }
+            }
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .task(id: url) { info = await ImageInfo.load(url) }
+    }
+}
+
+private struct ImageInfo {
+    /// Finder の「種類」と同じ表記（例: PNG イメージ）。システムの言語に合わせて表示される
+    let kind: String
+    let pixelSize: (width: Int, height: Int)?
+
+    static func load(_ url: URL) async -> ImageInfo {
+        await Task.detached(priority: .utility) {
+            let kind = (try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey]))?.localizedTypeDescription
+                ?? url.pathExtension.uppercased()
+            return ImageInfo(kind: kind, pixelSize: pixelSize(of: url))
+        }.value
+    }
+
+    private static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let w = props[kCGImagePropertyPixelWidth] as? Int,
+           let h = props[kCGImagePropertyPixelHeight] as? Int {
+            // EXIF の向きが 90° 回転（5〜8）なら、見た目どおりに幅と高さを入れ替える
+            let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+            return (5...8).contains(orientation) ? (h, w) : (w, h)
+        }
+        // SVG など ImageIO で扱えない形式
+        if let image = NSImage(contentsOf: url) {
+            if let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
+                return (rep.pixelsWide, rep.pixelsHigh)
+            }
+            return (Int(image.size.width.rounded()), Int(image.size.height.rounded()))
+        }
+        return nil
+    }
+}
+
+private struct BarDivider: View {
+    var body: some View {
+        Divider().frame(height: 18).padding(.horizontal, 6)
     }
 }
 

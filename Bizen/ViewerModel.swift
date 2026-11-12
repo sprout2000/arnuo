@@ -19,6 +19,11 @@ final class ViewerModel: ObservableObject {
     private var scaleHideWork: DispatchWorkItem?
     /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
     @Published private var rotations: [URL: Int] = [:]
+    /// スライドショーの実行中か
+    @Published private(set) var isSlideshowRunning = false
+    private var slideshowTimer: Timer?
+    /// スライドショーで次の画像へ進むまでの秒数
+    private static let slideshowInterval: TimeInterval = 3
 
     /// 現在表示中のキャンバス（ズーム操作用）
     weak var canvas: CanvasView?
@@ -91,8 +96,8 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - 移動・選択
 
-    func next() { step(1) }
-    func previous() { step(-1) }
+    func next() { step(1); restartSlideshowTimer() }
+    func previous() { step(-1); restartSlideshowTimer() }
 
     private func step(_ delta: Int) {
         guard let current = index else { return }
@@ -163,12 +168,42 @@ final class ViewerModel: ObservableObject {
         rotations[url] = nil
         guard let removed = files.firstIndex(of: url) else { return }
         files.remove(at: removed)
+        if files.count < 2 { stopSlideshow() }
         if files.isEmpty {
             index = nil
             showThumbnails = false
         } else if let current = index {
             index = min(current > removed ? current - 1 : current, files.count - 1)
         }
+    }
+
+    // MARK: - スライドショー
+
+    func toggleSlideshow() {
+        isSlideshowRunning ? stopSlideshow() : startSlideshow()
+    }
+
+    func startSlideshow() {
+        guard files.count > 1 else { return }
+        isSlideshowRunning = true
+        restartSlideshowTimer()
+    }
+
+    func stopSlideshow() {
+        slideshowTimer?.invalidate()
+        slideshowTimer = nil
+        isSlideshowRunning = false
+    }
+
+    /// 手動で前後に移動したときも、表示した画像を一定時間見られるようにタイマーをかけ直す
+    private func restartSlideshowTimer() {
+        guard isSlideshowRunning else { return }
+        slideshowTimer?.invalidate()
+        let timer = Timer(timeInterval: Self.slideshowInterval, repeats: true) { [weak self] _ in
+            self?.step(1)
+        }
+        RunLoop.main.add(timer, forMode: .common)   // メニュー表示中なども止まらないようにする
+        slideshowTimer = timer
     }
 
     // MARK: - 印刷
@@ -287,6 +322,12 @@ final class ViewerModel: ObservableObject {
             }
         }
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+
+        // Esc: スライドショーを止める
+        if event.keyCode == 53, isSlideshowRunning {
+            stopSlideshow()
+            return true
+        }
 
         // 矢印キー: ビューポートが動く向きにスクロール（→ なら右側が見える = 画像は左へ）
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 80 : 20
