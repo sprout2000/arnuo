@@ -9,6 +9,8 @@ struct ContentView: View {
     @State private var navVisible = true
     @State private var navHovering = false
     @State private var navHideWork: DispatchWorkItem?
+    /// Exif 情報のポップオーバーを表示しているか
+    @State private var showExif = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,7 +58,7 @@ struct ContentView: View {
         .frame(minWidth: 960, minHeight: 640)
         // ウィンドウ上部（タイトルバー）のツールバー
         .toolbar {
-            // 左寄せ: 開く・右に回転・印刷
+            // 左寄せ: 開く・右に回転・Exif 情報・印刷
             ToolbarItemGroup(placement: .navigation) {
                 Button { model.openPanel() } label: {
                     Label("Open File", systemImage: "folder")
@@ -69,6 +71,17 @@ struct ContentView: View {
                 }
                 .help("Rotate Right 90° (view only)")
                 .disabled(model.currentURL == nil)
+
+                Button { showExif.toggle() } label: {
+                    Label("Exif Information", systemImage: "info.circle")
+                }
+                .help("Show Exif Information")
+                .disabled(model.currentURL == nil)
+                .popover(isPresented: $showExif, arrowEdge: .bottom) {
+                    if let url = model.currentURL {
+                        ExifPanel(url: url)
+                    }
+                }
 
                 Button { model.printCurrent() } label: {
                     Label("Print", systemImage: "printer")
@@ -133,6 +146,125 @@ struct ContentView: View {
         }
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// 表示中の画像の Exif 情報を一覧にするパネル（ポップオーバーの中身）
+private struct ExifPanel: View {
+    let url: URL
+    @State private var rows: [ExifRow]?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Exif Information")
+                .font(.headline)
+            Text(verbatim: url.lastPathComponent)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Divider()
+
+            if let rows {
+                if rows.isEmpty {
+                    Text("No Exif information")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 6) {
+                        ForEach(rows.indices, id: \.self) { i in
+                            GridRow {
+                                Text(rows[i].label)
+                                    .foregroundStyle(.secondary)
+                                    .gridColumnAlignment(.trailing)
+                                Text(verbatim: rows[i].value)
+                                    .textSelection(.enabled)   // 値はコピーできる
+                            }
+                        }
+                    }
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .font(.system(size: 12))
+        .padding(16)
+        .frame(minWidth: 280, alignment: .leading)
+        .task(id: url) { rows = await ExifRow.load(url) }
+    }
+}
+
+private struct ExifRow {
+    let label: LocalizedStringKey
+    let value: String
+
+    static func load(_ url: URL) async -> [ExifRow] {
+        await Task.detached(priority: .userInitiated) { read(url) }.value
+    }
+
+    private static func read(_ url: URL) -> [ExifRow] {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return [] }
+        let exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+        let tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
+        let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
+        let aux = props[kCGImagePropertyExifAuxDictionary] as? [CFString: Any] ?? [:]
+
+        var rows: [ExifRow] = []
+        func add(_ label: LocalizedStringKey, _ value: String?) {
+            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return }
+            rows.append(ExifRow(label: label, value: value))
+        }
+
+        add("Camera Maker", tiff[kCGImagePropertyTIFFMake] as? String)
+        add("Camera Model", tiff[kCGImagePropertyTIFFModel] as? String)
+        add("Lens", (exif[kCGImagePropertyExifLensModel] as? String) ?? (aux[kCGImagePropertyExifAuxLensModel] as? String))
+        add("Date Taken", dateTaken(exif[kCGImagePropertyExifDateTimeOriginal] as? String
+                                    ?? tiff[kCGImagePropertyTIFFDateTime] as? String))
+        add("Exposure Time", (exif[kCGImagePropertyExifExposureTime] as? Double).map(exposure))
+        add("F-Number", (exif[kCGImagePropertyExifFNumber] as? Double).map { "f/" + number($0, digits: 1) })
+        add("ISO", (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first.map { "ISO \($0)" })
+        add("Focal Length", (exif[kCGImagePropertyExifFocalLength] as? Double).map { number($0, digits: 1) + " mm" })
+        if let flash = exif[kCGImagePropertyExifFlash] as? Int {
+            // ビット 0 が 1 ならフラッシュが発光した
+            add("Flash", flash & 1 == 1 ? String(localized: "Fired") : String(localized: "Did not fire"))
+        }
+        add("Software", tiff[kCGImagePropertyTIFFSoftware] as? String)
+        add("Location", location(gps))
+        if let altitude = gps[kCGImagePropertyGPSAltitude] as? Double {
+            let below = (gps[kCGImagePropertyGPSAltitudeRef] as? Int) == 1   // 1 = 海面より下
+            add("Altitude", number(below ? -altitude : altitude, digits: 1) + " m")
+        }
+        return rows
+    }
+
+    /// "2024:05:01 12:34:56" 形式の日時を、システムの言語に合わせた表記にする
+    private static func dateTaken(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        guard let date = parser.date(from: raw) else { return raw }
+        return date.formatted(date: .long, time: .standard)
+    }
+
+    /// 1 秒未満は「1/250 s」のような分数で表す
+    private static func exposure(_ seconds: Double) -> String {
+        guard seconds > 0 else { return "" }
+        if seconds < 1 { return "1/\(Int((1 / seconds).rounded())) s" }
+        return number(seconds, digits: 1) + " s"
+    }
+
+    private static func location(_ gps: [CFString: Any]) -> String? {
+        guard let lat = gps[kCGImagePropertyGPSLatitude] as? Double,
+              let lon = gps[kCGImagePropertyGPSLongitude] as? Double else { return nil }
+        let latRef = gps[kCGImagePropertyGPSLatitudeRef] as? String ?? "N"
+        let lonRef = gps[kCGImagePropertyGPSLongitudeRef] as? String ?? "E"
+        return String(format: "%.5f° %@, %.5f° %@", lat, latRef, lon, lonRef)
+    }
+
+    /// 小数点以下の不要な 0 を省いた数値（例: 2.0 → "2"、2.80 → "2.8"）
+    private static func number(_ value: Double, digits: Int) -> String {
+        value.formatted(.number.precision(.fractionLength(0...digits)))
     }
 }
 
