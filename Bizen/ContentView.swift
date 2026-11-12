@@ -157,8 +157,9 @@ private struct BottomToolbar: View {
 
             Spacer(minLength: 16)
 
-            // 右端: 縮尺率のプルダウン・ズームスライダー
+            // 右端: 等倍表示・縮尺率のプルダウン・ズームスライダー
             Group {
+                BarButton("1.magnifyingglass", help: "Actual Size (1:1)") { model.actualSize() }
                 ZoomLevelMenu(model: model)
                 ZoomSlider(model: model)
             }
@@ -244,7 +245,7 @@ private struct ZoomSlider: View {
     }
 }
 
-/// 表示中の画像の種類と実際のサイズ（ピクセル数）
+/// 表示中の画像の種類・実際のサイズ（ピクセル数）・ファイルのディスク容量
 private struct ImageInfoLabel: View {
     let url: URL
     @State private var info: ImageInfo?
@@ -255,8 +256,20 @@ private struct ImageInfoLabel: View {
                 Text(info.kind)
                     .help(info.kind)
                 if let size = info.pixelSize {
-                    Text(verbatim: "\(size.width) × \(size.height)")
-                        .monospacedDigit()
+                    HStack(spacing: 4) {
+                        Image(systemName: "photo")
+                        Text(verbatim: "\(size.width) × \(size.height)")
+                            .monospacedDigit()
+                    }
+                    .help("Dimensions")
+                }
+                if let bytes = info.fileSize {
+                    HStack(spacing: 4) {
+                        Image(systemName: "internaldrive")
+                        Text(verbatim: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                            .monospacedDigit()
+                    }
+                    .help("File Size")
                 }
             }
         }
@@ -271,13 +284,16 @@ private struct ImageInfoLabel: View {
 private struct ImageInfo {
     /// Finder の「種類」と同じ表記（例: PNG イメージ）。システムの言語に合わせて表示される
     let kind: String
+    /// ファイルの容量（バイト）。Finder と同じく 1000 バイト = 1 KB の表記で表示する
+    let fileSize: Int64?
     let pixelSize: (width: Int, height: Int)?
 
     static func load(_ url: URL) async -> ImageInfo {
         await Task.detached(priority: .utility) {
-            let kind = (try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey]))?.localizedTypeDescription
-                ?? url.pathExtension.uppercased()
-            return ImageInfo(kind: kind, pixelSize: pixelSize(of: url))
+            let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey])
+            let kind = values?.localizedTypeDescription ?? url.pathExtension.uppercased()
+            let fileSize = values?.fileSize.map(Int64.init)
+            return ImageInfo(kind: kind, fileSize: fileSize, pixelSize: pixelSize(of: url))
         }.value
     }
 
