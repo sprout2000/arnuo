@@ -4,53 +4,64 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var model: ViewerModel
 
-    // 画像の上に浮かぶボタンバーの表示状態（マウスを動かすと現れ、しばらく動かさないと消える）
-    @State private var barVisible = true
-    @State private var barHovering = false
-    @State private var hideWork: DispatchWorkItem?
-
-    /// グリッド表示中は表示しない。画像がないときは常に表示する
-    private var isBarShown: Bool { !model.showGrid && (barVisible || model.files.isEmpty) }
+    // 左右の「前へ」「次へ」ボタンの表示状態（マウスを動かすと現れ、しばらく動かさないとフェードアウトする）
+    @State private var navVisible = true
+    @State private var navHovering = false
+    @State private var navHideWork: DispatchWorkItem?
 
     var body: some View {
-        ZStack {
-            if model.files.isEmpty {
-                placeholder
-            } else if model.showGrid {
-                GridView(model: model)
-            } else {
-                ImageCanvas(url: model.currentURL, rotation: model.currentRotation, model: model)
-            }
-        }
-        .overlay(alignment: .top) {
-            Group {
-                if !model.showGrid, let percent = model.scalePopup {
-                    Text("\(percent)%")
-                        .font(.system(size: 13, weight: .medium, design: .monospaced))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(.ultraThinMaterial, in: Capsule())
-                        .padding(.horizontal, 16)
-                        .padding(.top, 16)
-                        .transition(.opacity)
+        VStack(spacing: 0) {
+            ZStack {
+                if model.files.isEmpty {
+                    placeholder
+                } else if model.showGrid {
+                    GridView(model: model)
+                } else {
+                    ImageCanvas(url: model.currentURL, rotation: model.currentRotation, model: model)
                 }
             }
-            .allowsHitTesting(false)
-            .animation(.easeOut(duration: 0.2), value: model.scalePopup)
-        }
-        .overlay(alignment: .bottom) {
-            FloatingBar(model: model)
-                .padding(.bottom, 12)
-                .opacity(isBarShown ? 1 : 0)
-                .allowsHitTesting(isBarShown)
-                .animation(.easeInOut(duration: 0.25), value: isBarShown)
-                .onHover { hovering in
-                    barHovering = hovering
-                    if hovering { revealBar() }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .overlay(alignment: .top) {
+                Group {
+                    if !model.showGrid, let percent = model.scalePopup {
+                        Text("\(percent)%")
+                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .padding(.horizontal, 16)
+                            .padding(.top, 16)
+                            .transition(.opacity)
+                    }
                 }
-        }
-        .onContinuousHover { phase in
-            if case .active = phase { revealBar() }
+                .allowsHitTesting(false)
+                .animation(.easeOut(duration: 0.2), value: model.scalePopup)
+            }
+            // 前後の画像へ移動するボタンは、画像の左右にフローティング表示する
+            .overlay {
+                if !model.showGrid, model.files.count > 1 {
+                    HStack {
+                        SideNavButton("chevron.left", help: "Previous Image (K)", onHoverChange: navHover) { model.previous() }
+                        Spacer(minLength: 0)
+                        SideNavButton("chevron.right", help: "Next Image (J)", onHoverChange: navHover) { model.next() }
+                    }
+                    .padding(.horizontal, 16)
+                    .opacity(navVisible ? 1 : 0)
+                    .allowsHitTesting(navVisible)
+                    .animation(.easeInOut(duration: 0.3), value: navVisible)
+                }
+            }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active: revealNav()
+                case .ended: scheduleNavHide()
+                }
+            }
+
+            // ウィンドウ下端に固定したツールバー（常に表示）
+            Divider()
+            BottomToolbar(model: model)
         }
         .frame(minWidth: 960, minHeight: 640)
         .navigationTitle(model.currentURL?.lastPathComponent ?? "Bizen")
@@ -67,14 +78,29 @@ struct ContentView: View {
         .onAppear { model.installKeyMonitor() }
     }
 
-    /// バーを表示し、マウスが動かなくなって一定時間たったら隠す
-    private func revealBar() {
-        barVisible = true
-        hideWork?.cancel()
-        guard !barHovering else { return }
-        let work = DispatchWorkItem { if !barHovering { barVisible = false } }
-        hideWork = work
+    /// ボタンを表示し、マウスが動かなくなって一定時間たったらフェードアウトさせる
+    private func revealNav() {
+        navVisible = true
+        scheduleNavHide()
+    }
+
+    private func scheduleNavHide() {
+        navHideWork?.cancel()
+        guard !navHovering else { return }
+        let work = DispatchWorkItem { if !navHovering { navVisible = false } }
+        navHideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
+    }
+
+    /// ボタンの上にマウスがある間は表示したままにする
+    private func navHover(_ hovering: Bool) {
+        navHovering = hovering
+        if hovering {
+            navHideWork?.cancel()
+            navVisible = true
+        } else {
+            scheduleNavHide()
+        }
     }
 
     private var placeholder: some View {
@@ -88,16 +114,14 @@ struct ContentView: View {
     }
 }
 
-/// 画像の上に浮かべるボタンバー（ツールバーの代わり）
-private struct FloatingBar: View {
+/// ウィンドウ下端に固定するツールバー
+private struct BottomToolbar: View {
     @ObservedObject var model: ViewerModel
 
     var body: some View {
         let noImage = model.currentURL == nil
         HStack(spacing: 4) {
             BarButton("folder", help: "Open File (⌘O)") { model.openPanel() }
-            BarButton("chevron.left", help: "Previous Image (K)", disabled: model.files.count < 2) { model.previous() }
-            BarButton("chevron.right", help: "Next Image (J)", disabled: model.files.count < 2) { model.next() }
             BarButton(model.showGrid ? "square.grid.2x2.fill" : "square.grid.2x2",
                       help: "Toggle Grid View (H)", disabled: model.files.isEmpty) { model.toggleGrid() }
 
@@ -117,12 +141,10 @@ private struct FloatingBar: View {
 
             BarButton("trash", help: "Move the Current File to the Trash", disabled: noImage) { model.moveToTrash() }
         }
-        .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
-        .shadow(color: .black.opacity(0.25), radius: 10, y: 3)
-        .contentShape(Capsule())   // バーの上のクリックやダブルクリックが画像に届かないようにする
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .contentShape(Rectangle())   // バーの上のクリックやダブルクリックが画像に届かないようにする
     }
 }
 
@@ -153,6 +175,42 @@ private struct BarButton: View {
         .disabled(disabled)
         .opacity(disabled ? 0.35 : 1)
         .onHover { hovering = $0 }
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// 画像の左右に浮かべる「前へ」「次へ」ボタン
+private struct SideNavButton: View {
+    let systemImage: String
+    let help: LocalizedStringKey
+    let onHoverChange: (Bool) -> Void
+    let action: () -> Void
+    @State private var hovering = false
+
+    init(_ systemImage: String, help: LocalizedStringKey,
+         onHoverChange: @escaping (Bool) -> Void = { _ in }, action: @escaping () -> Void) {
+        self.systemImage = systemImage
+        self.help = help
+        self.onHoverChange = onHoverChange
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 18, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                .contentShape(Circle())   // ボタン上のクリックやドラッグが画像に届かないようにする
+        }
+        .buttonStyle(.plain)
+        .opacity(hovering ? 1 : 0.6)
+        .scaleEffect(hovering ? 1.06 : 1)
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .onHover { hovering = $0; onHoverChange($0) }
         .help(help)
         .accessibilityLabel(help)
     }
