@@ -14,9 +14,6 @@ final class ViewerModel: ObservableObject {
     @Published private(set) var index: Int?
     /// ウィンドウ下部のサムネイル一覧（横並び）を表示するか
     @Published var showThumbnails = false
-    /// 右下にポップアップ表示する縮尺（%）。nil なら非表示
-    @Published private(set) var scalePopup: Int?
-    private var scaleHideWork: DispatchWorkItem?
     /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
     @Published private var rotations: [URL: Int] = [:]
     /// スライドショーの実行中か
@@ -24,6 +21,11 @@ final class ViewerModel: ObservableObject {
     private var slideshowTimer: Timer?
     /// スライドショーで次の画像へ進むまでの秒数
     private static let slideshowInterval: TimeInterval = 3
+
+    /// 現在の縮尺（1 = 100%）と、その最小（フィット）・最大値。下部のズームスライダーが使う
+    @Published private(set) var zoomScale: CGFloat = 1
+    @Published private(set) var zoomMinScale: CGFloat = 1
+    @Published private(set) var zoomMaxScale: CGFloat = 4
 
     /// 現在表示中のキャンバス（ズーム操作用）
     weak var canvas: CanvasView?
@@ -267,20 +269,6 @@ final class ViewerModel: ObservableObject {
         rotations[url] = (((rotations[url] ?? 0) + delta) % 4 + 4) % 4
     }
 
-    // MARK: - 縮尺ポップアップ
-
-    func showScale(_ percent: Int) {
-        // SwiftUI のビュー更新中に呼ばれることがあるので、次のループで反映する
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.scalePopup = percent
-            self.scaleHideWork?.cancel()
-            let work = DispatchWorkItem { [weak self] in self?.scalePopup = nil }
-            self.scaleHideWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
-        }
-    }
-
     // MARK: - ズーム（キャンバスへ委譲）
 
     /// キーボード／ボタンでの 1 回あたりの倍率
@@ -289,6 +277,22 @@ final class ViewerModel: ObservableObject {
     func zoomOut() { canvas?.zoom(by: 1 / Self.zoomStep) }
     func resetZoom() { canvas?.resetZoom() }
     func actualSize() { canvas?.actualSize() }
+
+    /// スライダーから縮尺を指定する
+    func setZoomScale(_ scale: CGFloat) {
+        zoomScale = scale
+        canvas?.setScale(scale)
+    }
+
+    /// キャンバスからの縮尺の通知（描画中に呼ばれることがあるので、次のループで反映する）
+    func updateZoomState(scale: CGFloat, minScale: CGFloat, maxScale: CGFloat) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.zoomScale != scale { self.zoomScale = scale }
+            if self.zoomMinScale != minScale { self.zoomMinScale = minScale }
+            if self.zoomMaxScale != maxScale { self.zoomMaxScale = maxScale }
+        }
+    }
 
     /// 矢印キーによるパン
     @discardableResult

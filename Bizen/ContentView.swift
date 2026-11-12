@@ -21,22 +21,6 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            .overlay(alignment: .top) {
-                Group {
-                    if let percent = model.scalePopup {
-                        Text("\(percent)%")
-                            .font(.system(size: 13, weight: .medium, design: .monospaced))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .padding(.horizontal, 16)
-                            .padding(.top, 16)
-                            .transition(.opacity)
-                    }
-                }
-                .allowsHitTesting(false)
-                .animation(.easeOut(duration: 0.2), value: model.scalePopup)
-            }
             // 前後の画像へ移動するボタンは、画像の左右にフローティング表示する
             .overlay {
                 if model.files.count > 1 {
@@ -158,38 +142,105 @@ private struct BottomToolbar: View {
 
     var body: some View {
         let noImage = model.currentURL == nil
-        ZStack {
+        HStack(spacing: 4) {
             // 左端: サムネイル一覧・スライドショー ｜ 画像の種類・実際のサイズ
-            HStack(spacing: 4) {
-                BarButton(model.showThumbnails ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
-                          help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty) { model.toggleThumbnails() }
-                BarButton(model.isSlideshowRunning ? "pause.rectangle" : "play.rectangle",
-                          help: model.isSlideshowRunning ? "Stop Slideshow (Esc)" : "Start Slideshow",
-                          disabled: model.files.count < 2) { model.toggleSlideshow() }
+            BarButton(model.showThumbnails ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
+                      help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty) { model.toggleThumbnails() }
+            BarButton(model.isSlideshowRunning ? "pause.rectangle" : "play.rectangle",
+                      help: model.isSlideshowRunning ? "Stop Slideshow (Esc)" : "Start Slideshow",
+                      disabled: model.files.count < 2) { model.toggleSlideshow() }
 
-                if let url = model.currentURL {
-                    BarDivider()
-                    ImageInfoLabel(url: url)
-                }
-                Spacer(minLength: 0)
+            if let url = model.currentURL {
+                BarDivider()
+                ImageInfoLabel(url: url)
             }
-            .padding(.horizontal, 8)
 
-            centerButtons(noImage: noImage)
+            Spacer(minLength: 16)
+
+            // 右端: 縮尺率のプルダウン・ズームスライダー
+            Group {
+                ZoomLevelMenu(model: model)
+                ZoomSlider(model: model)
+            }
+            .disabled(noImage)
+            .opacity(noImage ? 0.35 : 1)
         }
+        .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .background(.bar)
         .contentShape(Rectangle())   // バーの上のクリックやダブルクリックが画像に届かないようにする
     }
+}
 
-    /// 中央に並べるボタン（ズーム）
-    private func centerButtons(noImage: Bool) -> some View {
-        HStack(spacing: 4) {
-            BarButton("minus.magnifyingglass", help: "Zoom Out (- / O)", disabled: noImage) { model.zoomOut() }
-            BarButton("1.magnifyingglass", help: "Actual Size (1:1)", disabled: noImage) { model.actualSize() }
-            BarButton("plus.magnifyingglass", help: "Zoom In (+ / I)", disabled: noImage) { model.zoomIn() }
+/// 現在の縮尺率を表示し、プルダウンで縮尺率を選べる欄
+private struct ZoomLevelMenu: View {
+    @ObservedObject var model: ViewerModel
+    private static let presets = [10, 25, 50, 75, 100, 150, 200, 300, 400]
+
+    /// 縮尺ポップアップと同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
+    private var percent: Int { Int(floor(model.zoomScale * 100 + 1e-6)) }
+
+    var body: some View {
+        Menu {
+            Button("Fit to Window") { model.resetZoom() }
+            Divider()
+            ForEach(Self.presets, id: \.self) { p in
+                let scale = CGFloat(p) / 100
+                Button {
+                    model.setZoomScale(scale)
+                } label: {
+                    // 現在の縮尺に一致する項目にはチェックを付ける
+                    if p == percent {
+                        Label { Text(verbatim: "\(p)%") } icon: { Image(systemName: "checkmark") }
+                    } else {
+                        Text(verbatim: "\(p)%")
+                    }
+                }
+                // フィット表示より小さい縮尺と、最大を超える縮尺は選べない
+                .disabled(scale < model.zoomMinScale - 1e-6 || scale > model.zoomMaxScale + 1e-6)
+            }
+        } label: {
+            Text(verbatim: "\(percent)%")
+                .font(.system(size: 12).monospacedDigit())
+                .frame(minWidth: 44, alignment: .trailing)
         }
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .help("Zoom Level")
+        .accessibilityLabel("Zoom Level")
+    }
+}
+
+/// 縮尺を変える横向きのスライダー
+///
+/// 左端がフィット表示、右端が最大（400%）。拡大と縮小の手応えが揃うよう、値は対数で扱う
+private struct ZoomSlider: View {
+    @ObservedObject var model: ViewerModel
+
+    var body: some View {
+        let lower = log(model.zoomMinScale)
+        let upper = log(max(model.zoomMaxScale, model.zoomMinScale * 1.0001))
+        let value = Binding<CGFloat>(
+            get: { min(max(log(model.zoomScale), lower), upper) },
+            set: { model.setZoomScale(exp($0)) }
+        )
+        HStack(spacing: 6) {
+            Image(systemName: "minus.magnifyingglass")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Slider(value: value, in: lower...upper)
+                .controlSize(.small)
+                .frame(width: 160)
+            Image(systemName: "plus.magnifyingglass")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .help("Zoom")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Zoom")
     }
 }
 

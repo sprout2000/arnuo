@@ -27,9 +27,10 @@ final class CanvasView: NSView {
         didSet { if quarterTurns != oldValue { applyRotation() } }
     }
 
-    /// 縮尺（%・小数点以下切り捨て）が変わったときに呼ばれる
-    var onScaleChange: ((Int) -> Void)?
-    private let maxScale: CGFloat = 16
+    /// 現在の縮尺と、取りうる最小（フィット）・最大の縮尺が変わったときに呼ばれる（スライダー用）
+    var onZoomStateChange: ((_ scale: CGFloat, _ minScale: CGFloat, _ maxScale: CGFloat) -> Void)?
+    /// 最大の拡大率（4 = 400%）
+    private let maxScale: CGFloat = 4
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
@@ -105,13 +106,14 @@ final class CanvasView: NSView {
         notifyScale()
     }
 
-    /// 現在の縮尺を % で通知（小数点以下切り捨て。1e-6 は浮動小数点誤差の補正）
+    /// 現在の縮尺と、その最小・最大値を通知（縮尺率の欄とスライダー用）
     private func notifyScale() {
         guard image != nil, bounds.width > 0, bounds.height > 0 else {
             notifyOnNextLayout = true   // まだレイアウト前なら、サイズが決まってから通知
             return
         }
-        onScaleChange?(Int(floor(currentScale * 100 + 1e-6)))
+        let fit = fitScale
+        onZoomStateChange?(currentScale, fit, max(fit, maxScale))
     }
 
     // MARK: - アニメーション GIF
@@ -223,6 +225,14 @@ final class CanvasView: NSView {
         let scale = fitScale * baseZoom
         guard scale > 0 else { return }
         zoom(by: 1 / scale)
+    }
+
+    /// 縮尺を直接指定する（スライダー用）。表示の中心を保ち、アニメーションはしない
+    func setScale(_ scale: CGFloat) {
+        guard image != nil else { return }
+        let base = fitScale * (zoomTimer != nil ? targetZoom : zoomFactor)
+        guard base > 0, scale > 0 else { return }
+        zoom(by: scale / base, animated: false)
     }
 
     /// フィット表示へリセット（既定ではアニメーション付き）
@@ -429,7 +439,9 @@ struct ImageCanvas: NSViewRepresentable {
 
     func makeNSView(context: Context) -> CanvasView {
         let view = CanvasView()
-        view.onScaleChange = { [weak model] percent in model?.showScale(percent) }
+        view.onZoomStateChange = { [weak model] scale, minScale, maxScale in
+            model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
+        }
         view.quarterTurns = rotation
         view.url = url
         model.canvas = view
