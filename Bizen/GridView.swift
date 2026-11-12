@@ -19,7 +19,7 @@ struct ThumbnailStrip: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                // マウスホイールの縦回転を横スクロールに変換する
+                // マウスホイールの縦回転を横スクロールに変換し、スクロールバーを極細にする
                 .background(HorizontalWheelScroller())
             }
             .frame(height: 104)
@@ -94,6 +94,7 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
 
     private final class WheelView: NSView {
         private var monitor: Any?
+        private var styleObserver: NSObjectProtocol?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }   // クリックはサムネイルへ通す
 
@@ -106,6 +107,33 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
                     self?.handle(event) ?? event
                 }
             }
+            if window != nil {
+                // 外側の NSScrollView ができあがってから設定する
+                DispatchQueue.main.async { [weak self] in self?.configureScroller() }
+                if styleObserver == nil {
+                    // システム設定の「スクロールバーを表示」が変わると元に戻されるので、かけ直す
+                    styleObserver = NotificationCenter.default.addObserver(
+                        forName: NSScroller.preferredScrollerStyleDidChangeNotification,
+                        object: nil, queue: .main) { [weak self] _ in
+                            DispatchQueue.main.async { self?.configureScroller() }
+                        }
+                }
+            }
+        }
+
+        override func layout() {
+            super.layout()
+            configureScroller()
+        }
+
+        /// スクロールバーを極細にする。
+        /// 常に表示する太い形（レガシー）ではなく、スクロール中だけ出る細い形（オーバーレイ）にして、さらに小さいサイズにする
+        private func configureScroller() {
+            guard let scrollView = enclosingScrollView else { return }
+            if scrollView.scrollerStyle != .overlay { scrollView.scrollerStyle = .overlay }
+            if let scroller = scrollView.horizontalScroller, scroller.controlSize != .small {
+                scroller.controlSize = .small
+            }
         }
 
         deinit { removeMonitor() }
@@ -113,6 +141,8 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
         private func removeMonitor() {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
+            if let styleObserver { NotificationCenter.default.removeObserver(styleObserver) }
+            styleObserver = nil
         }
 
         private func handle(_ event: NSEvent) -> NSEvent? {
