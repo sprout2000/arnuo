@@ -195,10 +195,18 @@ final class ViewerModel: ObservableObject {
         guard let window = event.window,
               !(window is NSPanel),
               !(window.firstResponder is NSText) else { return false }
+        // ⌘← / ⌘→: 前・次の画像へ移動（J / K と同じ）
+        if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+            switch event.keyCode {
+            case 123: previous(); return true   // ←
+            case 124: next(); return true       // →
+            default: return false
+            }
+        }
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
 
         // 矢印キー: ビューポートが動く向きにスクロール（→ なら右側が見える = 画像は左へ）
-        let step: CGFloat = event.modifierFlags.contains(.shift) ? 200 : 60
+        let step: CGFloat = event.modifierFlags.contains(.shift) ? 80 : 20
         switch event.keyCode {
         case 123: return pan(dx: step, dy: 0)    // ←
         case 124: return pan(dx: -step, dy: 0)   // →
