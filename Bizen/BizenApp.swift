@@ -13,6 +13,10 @@ struct BizenApp: App {
         .defaultSize(width: 960, height: 640)
         .windowResizability(.contentMinSize)
         .commands {
+            // アプリケーションメニュー（Settings の後）: 非表示にした警告を元に戻す
+            CommandGroup(after: .appSettings) {
+                Button("Reset Warnings") { model.resetWarnings() }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { model.openPanel() }
                     .keyboardShortcut("o", modifiers: .command)
@@ -21,13 +25,17 @@ struct BizenApp: App {
                 Button("Move to Trash") { model.moveToTrash() }
                     .keyboardShortcut(.delete, modifiers: .command)
             }
+            CommandGroup(replacing: .printItem) {
+                Button("Print…") { model.printCurrent() }
+                    .keyboardShortcut("p", modifiers: .command)
+            }
             CommandMenu("Image") {
                 Button("Next Image") { model.next() }
                     .keyboardShortcut("n", modifiers: .control)
                 Button("Previous Image") { model.previous() }
                     .keyboardShortcut("p", modifiers: .control)
                 Divider()
-                Button("Toggle Grid View") { model.toggleGrid() }
+                Button("Toggle Thumbnails") { model.toggleThumbnails() }
                     .keyboardShortcut("g", modifiers: .control)
             }
             // Help メニューの "Bizen Help" でブラウザを開く

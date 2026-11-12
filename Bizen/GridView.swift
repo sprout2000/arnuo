@@ -2,26 +2,26 @@ import AppKit
 import ImageIO
 import SwiftUI
 
-struct GridView: View {
+/// ウィンドウ下部に横並びで表示するサムネイル一覧
+struct ThumbnailStrip: View {
     @ObservedObject var model: ViewerModel
-    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 14)]
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 14) {
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 10) {
                     ForEach(Array(model.files.enumerated()), id: \.element) { item in
-                        GridCell(url: item.element, isSelected: item.offset == model.index) {
+                        ThumbnailCell(url: item.element, isSelected: item.offset == model.index) {
                             model.select(item.offset)
                         }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                // マウスホイールの縦回転を横スクロールに変換する
+                .background(HorizontalWheelScroller())
             }
-            // サムネイル以外の場所（余白や、下の空きスペース）がクリックされたらグリッドを終了する。
-            // サムネイル自身のタップが先に処理されるので、画像を選んだときの動作は変わらない
-            .contentShape(Rectangle())
-            .onTapGesture { model.showGrid = false }
+            .frame(height: 104)
             .onAppear {
                 DispatchQueue.main.async { scrollToSelection(proxy, animated: false) }
             }
@@ -42,7 +42,7 @@ struct GridView: View {
     }
 }
 
-private struct GridCell: View {
+private struct ThumbnailCell: View {
     let url: URL
     let isSelected: Bool
     let action: () -> Void
@@ -57,25 +57,78 @@ private struct GridCell: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 12)
+        let shape = RoundedRectangle(cornerRadius: 8)
         Color.clear
-            .aspectRatio(1, contentMode: .fit)
+            .frame(width: 84, height: 84)
             .overlay {
                 if let thumbnail {
                     Image(nsImage: thumbnail)
                         .resizable()
                         .scaledToFit()
-                        .padding(8)
+                        .padding(5)
                 }
             }
             .background(Color.secondary.opacity(0.08))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected ? 4 : 3))
+            .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected ? 3 : 2))
             .contentShape(shape)
             .onHover { isHovering = $0 }
             .onTapGesture(perform: action)
             .help(url.lastPathComponent)
             .task(id: url) { thumbnail = await Thumbnailer.thumbnail(for: url) }
+    }
+}
+
+/// ポインターがサムネイル一覧の上にあるとき、マウスホイールの縦回転で横にスクロールさせる
+///
+/// SwiftUI の横向き ScrollView は縦ホイールに反応しないので、
+/// 内側に置いたこのビューから外側の NSScrollView を見つけて直接スクロールする
+private struct HorizontalWheelScroller: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { WheelView() }
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class WheelView: NSView {
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }   // クリックはサムネイルへ通す
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil {
+                removeMonitor()
+            } else if monitor == nil {
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                    self?.handle(event) ?? event
+                }
+            }
+        }
+
+        deinit { removeMonitor() }
+
+        private func removeMonitor() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        private func handle(_ event: NSEvent) -> NSEvent? {
+            guard let window, event.window === window,
+                  let scrollView = enclosingScrollView,
+                  let documentView = scrollView.documentView else { return event }
+            let point = scrollView.convert(event.locationInWindow, from: nil)
+            guard scrollView.bounds.contains(point) else { return event }
+            // トラックパッドの横スワイプや Shift+ホイールなど、横方向の入力はそのまま任せる
+            guard abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) else { return event }
+
+            // 通常のマウスホイールは 1 目盛りの量が小さいので拡大する
+            let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 20
+            let clip = scrollView.contentView
+            let maxX = max(0, documentView.frame.width - clip.bounds.width)
+            var origin = clip.bounds.origin
+            origin.x = min(max(origin.x - delta, 0), maxX)   // 下に回すと右へ進む
+            clip.scroll(to: origin)
+            scrollView.reflectScrolledClipView(clip)
+            return nil
+        }
     }
 }
 

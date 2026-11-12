@@ -12,7 +12,8 @@ final class ViewerModel: ObservableObject {
 
     @Published private(set) var files: [URL] = []
     @Published private(set) var index: Int?
-    @Published var showGrid = false
+    /// ウィンドウ下部のサムネイル一覧（横並び）を表示するか
+    @Published var showThumbnails = false
     /// 右下にポップアップ表示する縮尺（%）。nil なら非表示
     @Published private(set) var scalePopup: Int?
     private var scaleHideWork: DispatchWorkItem?
@@ -54,7 +55,6 @@ final class ViewerModel: ObservableObject {
         }
         files = list
         index = i
-        showGrid = false
         // Dock アイコンの右クリックメニューに「最近開いたファイル」として並ぶ
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         return true
@@ -99,25 +99,61 @@ final class ViewerModel: ObservableObject {
         if files.count > 1 {
             index = (current + delta + files.count) % files.count
         }
-        // グリッド表示中に「次へ」「前へ」が選ばれたら、その画像の表示へ遷移する
-        if showGrid { showGrid = false }
     }
 
+    /// サムネイル一覧で選んだ画像を表示する（一覧は開いたまま）
     func select(_ i: Int) {
         guard files.indices.contains(i) else { return }
         index = i
-        showGrid = false
     }
 
-    func toggleGrid() {
+    func toggleThumbnails() {
         guard !files.isEmpty else { return }
-        showGrid.toggle()
+        showThumbnails.toggle()
     }
 
     // MARK: - ゴミ箱
 
+    /// 「今後、この警告を表示しない」がチェックされたら true を保存する
+    private static let skipTrashConfirmationKey = "BizenSkipTrashConfirmation"
+
+    /// 確認ダイアログを表示してからゴミ箱へ移動する
     func moveToTrash() {
-        guard let current = index, let url = currentURL else { return }
+        guard let url = currentURL else { return }
+        if UserDefaults.standard.bool(forKey: Self.skipTrashConfirmationKey) {
+            trash(url)
+            return
+        }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Move “\(url.lastPathComponent)” to the Trash?")
+        alert.informativeText = String(localized: "You can restore it from the Trash in the Finder.")
+        alert.addButton(withTitle: String(localized: "Move to Trash")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))   // Esc でも閉じられる
+        alert.showsSuppressionButton = true
+        alert.suppressionButton?.title = String(localized: "Don’t show this warning again")
+
+        let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            if alert.suppressionButton?.state == .on {
+                UserDefaults.standard.set(true, forKey: Self.skipTrashConfirmationKey)
+            }
+            self?.trash(url)
+        }
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            alert.beginSheetModal(for: window, completionHandler: completion)
+        } else {
+            completion(alert.runModal())
+        }
+    }
+
+    /// 「今後、この警告を表示しない」を取り消し、確認ダイアログを再び表示するようにする
+    func resetWarnings() {
+        UserDefaults.standard.removeObject(forKey: Self.skipTrashConfirmationKey)
+    }
+
+    private func trash(_ url: URL) {
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
         } catch {
@@ -125,12 +161,59 @@ final class ViewerModel: ObservableObject {
             return
         }
         rotations[url] = nil
-        files.remove(at: current)
+        guard let removed = files.firstIndex(of: url) else { return }
+        files.remove(at: removed)
         if files.isEmpty {
             index = nil
-            showGrid = false
+            showThumbnails = false
+        } else if let current = index {
+            index = min(current > removed ? current - 1 : current, files.count - 1)
+        }
+    }
+
+    // MARK: - 印刷
+
+    /// 表示中の画像を印刷する。表示上の回転も反映し、用紙に収まるよう縮小する
+    func printCurrent() {
+        guard let url = currentURL, let source = NSImage(contentsOf: url) else { return }
+        let image = Self.rotated(source, quarterTurns: currentRotation)
+
+        let view = NSImageView(frame: NSRect(origin: .zero, size: image.size))
+        view.image = image
+        view.imageScaling = .scaleProportionallyUpOrDown
+
+        let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo()
+        info.horizontalPagination = .fit
+        info.verticalPagination = .fit
+        info.isHorizontallyCentered = true
+        info.isVerticallyCentered = true
+        info.orientation = image.size.width > image.size.height ? .landscape : .portrait
+
+        let operation = NSPrintOperation(view: view, printInfo: info)
+        operation.jobTitle = url.lastPathComponent
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+            operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
         } else {
-            index = min(current, files.count - 1)
+            operation.run()
+        }
+    }
+
+    /// 90° 単位で回転した画像を作る（1 = 右へ 90°）
+    private static func rotated(_ image: NSImage, quarterTurns: Int) -> NSImage {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        guard turns != 0 else { return image }
+        let size = image.size
+        let newSize = turns % 2 == 0 ? size : NSSize(width: size.height, height: size.width)
+        return NSImage(size: newSize, flipped: false) { _ in
+            let transform = NSAffineTransform()
+            transform.translateX(by: newSize.width / 2, yBy: newSize.height / 2)
+            transform.rotate(byDegrees: -CGFloat(turns) * 90)   // AppKit では負の角度が時計回り
+            transform.concat()
+            image.draw(in: NSRect(x: -size.width / 2, y: -size.height / 2,
+                                  width: size.width, height: size.height))
+            return true
         }
     }
 
@@ -145,7 +228,7 @@ final class ViewerModel: ObservableObject {
     func rotateRight() { rotate(by: 1) }
 
     private func rotate(by delta: Int) {
-        guard let url = currentURL, !showGrid else { return }
+        guard let url = currentURL else { return }
         rotations[url] = (((rotations[url] ?? 0) + delta) % 4 + 4) % 4
     }
 
@@ -167,15 +250,15 @@ final class ViewerModel: ObservableObject {
 
     /// キーボード／ボタンでの 1 回あたりの倍率
     private static let zoomStep: CGFloat = 1.15
-    func zoomIn() { guard !showGrid else { return }; canvas?.zoom(by: Self.zoomStep) }
-    func zoomOut() { guard !showGrid else { return }; canvas?.zoom(by: 1 / Self.zoomStep) }
-    func resetZoom() { guard !showGrid else { return }; canvas?.resetZoom() }
-    func actualSize() { guard !showGrid else { return }; canvas?.actualSize() }
+    func zoomIn() { canvas?.zoom(by: Self.zoomStep) }
+    func zoomOut() { canvas?.zoom(by: 1 / Self.zoomStep) }
+    func resetZoom() { canvas?.resetZoom() }
+    func actualSize() { canvas?.actualSize() }
 
-    /// 矢印キーによるパン。表示ビューへの操作なので、グリッド表示中は何もしない
+    /// 矢印キーによるパン
     @discardableResult
     private func pan(dx: CGFloat, dy: CGFloat) -> Bool {
-        guard !showGrid, let canvas else { return false }
+        guard let canvas else { return false }
         canvas.pan(dx: dx, dy: dy)
         return true
     }
@@ -220,7 +303,7 @@ final class ViewerModel: ObservableObject {
         switch key {
         case "j": next()
         case "k": previous()
-        case "h": toggleGrid()
+        case "h": toggleThumbnails()
         case "+", "=", "i": zoomIn()
         case "-", "o": zoomOut()
         case "0": resetZoom()

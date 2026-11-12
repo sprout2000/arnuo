@@ -14,8 +14,6 @@ struct ContentView: View {
             ZStack {
                 if model.files.isEmpty {
                     placeholder
-                } else if model.showGrid {
-                    GridView(model: model)
                 } else {
                     ImageCanvas(url: model.currentURL, rotation: model.currentRotation, model: model)
                 }
@@ -24,7 +22,7 @@ struct ContentView: View {
             .clipped()
             .overlay(alignment: .top) {
                 Group {
-                    if !model.showGrid, let percent = model.scalePopup {
+                    if let percent = model.scalePopup {
                         Text("\(percent)%")
                             .font(.system(size: 13, weight: .medium, design: .monospaced))
                             .padding(.horizontal, 12)
@@ -40,7 +38,7 @@ struct ContentView: View {
             }
             // 前後の画像へ移動するボタンは、画像の左右にフローティング表示する
             .overlay {
-                if !model.showGrid, model.files.count > 1 {
+                if model.files.count > 1 {
                     HStack {
                         SideNavButton("chevron.left", help: "Previous Image (K)", onHoverChange: navHover) { model.previous() }
                         Spacer(minLength: 0)
@@ -59,11 +57,50 @@ struct ContentView: View {
                 }
             }
 
+            // サムネイル一覧（グリッドボタン／H キーで表示・非表示）
+            if model.showThumbnails, !model.files.isEmpty {
+                Divider()
+                ThumbnailStrip(model: model)
+                    .background(.bar)
+            }
+
             // ウィンドウ下端に固定したツールバー（常に表示）
             Divider()
             BottomToolbar(model: model)
         }
         .frame(minWidth: 960, minHeight: 640)
+        // ウィンドウ上部（タイトルバー）のツールバー
+        .toolbar {
+            // 左寄せ: 開く・右に回転・印刷
+            ToolbarItemGroup(placement: .navigation) {
+                Button { model.openPanel() } label: {
+                    Label("Open File", systemImage: "folder")
+                }
+                .help("Open File (⌘O)")
+
+                // 回転は表示のみ。ファイルは変更しない
+                Button { model.rotateRight() } label: {
+                    Label("Rotate Right", systemImage: "rotate.right")
+                }
+                .help("Rotate Right 90° (view only)")
+                .disabled(model.currentURL == nil)
+
+                Button { model.printCurrent() } label: {
+                    Label("Print", systemImage: "printer")
+                }
+                .help("Print (⌘P)")
+                .disabled(model.currentURL == nil)
+            }
+
+            // 右端: ゴミ箱へ移動
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.moveToTrash() } label: {
+                    Label("Move to Trash", systemImage: "trash")
+                }
+                .help("Move the Current File to the Trash")
+                .disabled(model.currentURL == nil)
+            }
+        }
         .navigationTitle(model.currentURL?.lastPathComponent ?? "Bizen")
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             guard let provider = providers.first else { return false }
@@ -120,31 +157,30 @@ private struct BottomToolbar: View {
 
     var body: some View {
         let noImage = model.currentURL == nil
-        HStack(spacing: 4) {
-            BarButton("folder", help: "Open File (⌘O)") { model.openPanel() }
-            BarButton(model.showGrid ? "square.grid.2x2.fill" : "square.grid.2x2",
-                      help: "Toggle Grid View (H)", disabled: model.files.isEmpty) { model.toggleGrid() }
+        ZStack {
+            // サムネイル一覧のボタンは左端に寄せる
+            HStack {
+                BarButton(model.showThumbnails ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
+                          help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty) { model.toggleThumbnails() }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
 
-            BarDivider()
-
-            BarButton("minus.magnifyingglass", help: "Zoom Out (- / O)", disabled: noImage || model.showGrid) { model.zoomOut() }
-            BarButton("1.magnifyingglass", help: "Actual Size (1:1)", disabled: noImage || model.showGrid) { model.actualSize() }
-            BarButton("plus.magnifyingglass", help: "Zoom In (+ / I)", disabled: noImage || model.showGrid) { model.zoomIn() }
-
-            BarDivider()
-
-            // 回転は表示のみ。ファイルは変更しない
-            BarButton("rotate.left", help: "Rotate Left 90° (view only)", disabled: noImage || model.showGrid) { model.rotateLeft() }
-            BarButton("rotate.right", help: "Rotate Right 90° (view only)", disabled: noImage || model.showGrid) { model.rotateRight() }
-
-            BarDivider()
-
-            BarButton("trash", help: "Move the Current File to the Trash", disabled: noImage) { model.moveToTrash() }
+            centerButtons(noImage: noImage)
         }
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .background(.bar)
         .contentShape(Rectangle())   // バーの上のクリックやダブルクリックが画像に届かないようにする
+    }
+
+    /// 中央に並べるボタン（ズーム）
+    private func centerButtons(noImage: Bool) -> some View {
+        HStack(spacing: 4) {
+            BarButton("minus.magnifyingglass", help: "Zoom Out (- / O)", disabled: noImage) { model.zoomOut() }
+            BarButton("1.magnifyingglass", help: "Actual Size (1:1)", disabled: noImage) { model.actualSize() }
+            BarButton("plus.magnifyingglass", help: "Zoom In (+ / I)", disabled: noImage) { model.zoomIn() }
+        }
     }
 }
 
@@ -213,12 +249,6 @@ private struct SideNavButton: View {
         .onHover { hovering = $0; onHoverChange($0) }
         .help(help)
         .accessibilityLabel(help)
-    }
-}
-
-private struct BarDivider: View {
-    var body: some View {
-        Divider().frame(height: 18).padding(.horizontal, 4)
     }
 }
 
