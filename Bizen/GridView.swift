@@ -18,11 +18,13 @@ struct ThumbnailStrip: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                // マウスホイールの縦回転を横スクロールに変換し、スクロールバーを極細にする
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+                // マウスホイールの縦回転を横スクロールに変換し、スクロールバーを細い常時表示の形にする
                 .background(HorizontalWheelScroller())
             }
-            .frame(height: 104)
+            // サムネイル（84）＋余白（16）＋スクロールバー（ThinScroller.thickness）
+            .frame(height: 100 + ThinScroller.thickness)
             .onAppear {
                 DispatchQueue.main.async { scrollToSelection(proxy, animated: false) }
             }
@@ -126,14 +128,17 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
             configureScroller()
         }
 
-        /// スクロールバーを極細にする。
-        /// 常に表示する太い形（レガシー）ではなく、スクロール中だけ出る細い形（オーバーレイ）にして、さらに小さいサイズにする
+        /// スクロールバーを、オーバーレイ形式で hover したときと同じ太さの細いバーにする。
+        /// 一覧がはみ出すときだけ表示し、表示するときはスクロールしていなくても常に出しておく
         private func configureScroller() {
             guard let scrollView = enclosingScrollView else { return }
-            if scrollView.scrollerStyle != .overlay { scrollView.scrollerStyle = .overlay }
-            if let scroller = scrollView.horizontalScroller, scroller.controlSize != .small {
-                scroller.controlSize = .small
+            if !(scrollView.horizontalScroller is ThinScroller) {
+                scrollView.horizontalScroller = ThinScroller()
             }
+            // オーバーレイ形式は使わない（スクロール中しか出ないため）
+            if scrollView.scrollerStyle != .legacy { scrollView.scrollerStyle = .legacy }
+            if !scrollView.hasHorizontalScroller { scrollView.hasHorizontalScroller = true }
+            if !scrollView.autohidesScrollers { scrollView.autohidesScrollers = true }   // はみ出さないときは出さない
         }
 
         deinit { removeMonitor() }
@@ -174,6 +179,46 @@ struct ThumbnailKey: Hashable {
 
     var cacheKey: NSString {
         "\(url.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)" as NSString
+    }
+}
+
+/// サムネイル一覧用の細いスクロールバー
+///
+/// macOS のオーバーレイ形式のスクロールバーに hover したときと同じくらいの太さで、
+/// 常に表示する。溝はごく薄く、つまみは角の丸い棒で描く
+final class ThinScroller: NSScroller {
+    /// スクロールバー全体の太さ
+    static let thickness: CGFloat = 11
+    /// つまみと溝の、スクロールバーの縁からの余白
+    private static let inset: CGFloat = 2
+
+    // オーバーレイ形式にならないようにする（常に表示するため）
+    override class var isCompatibleWithOverlayScrollers: Bool { false }
+
+    override class func scrollerWidth(for controlSize: NSControl.ControlSize,
+                                      scrollerStyle: NSScroller.Style) -> CGFloat {
+        thickness
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // 標準の背景や枠線は描かない
+        drawKnobSlot(in: bounds, highlight: false)
+        drawKnob()
+    }
+
+    override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {
+        let rect = slotRect.insetBy(dx: Self.inset, dy: Self.inset)
+        let radius = min(rect.width, rect.height) / 2
+        NSColor.labelColor.withAlphaComponent(0.06).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+    }
+
+    override func drawKnob() {
+        let rect = self.rect(for: .knob).insetBy(dx: Self.inset, dy: Self.inset)
+        guard rect.width > 0, rect.height > 0 else { return }
+        let radius = min(rect.width, rect.height) / 2
+        NSColor.labelColor.withAlphaComponent(0.45).setFill()
+        NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
     }
 }
 
