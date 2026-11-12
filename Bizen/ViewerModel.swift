@@ -11,7 +11,12 @@ final class ViewerModel: ObservableObject {
     static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .webP, .heic, .tiff, .bmp]
 
     @Published private(set) var files: [URL] = []
-    @Published private(set) var index: Int?
+    /// 各画像の更新日時。同じ名前で上書きされたことを見分けて、サムネイルを作り直すのに使う
+    @Published private(set) var modificationDates: [URL: Date] = [:]
+    @Published private(set) var index: Int? {
+        // 表示する画像が変わったら、そのファイルがまだあるか確かめる（変更の処理が終わってから）
+        didSet { DispatchQueue.main.async { [weak self] in self?.checkCurrentFileExists() } }
+    }
     /// ウィンドウ下部のサムネイル一覧（横並び）を表示するか
     @Published var showThumbnails = false
     /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
@@ -29,6 +34,10 @@ final class ViewerModel: ObservableObject {
 
     /// 現在表示中のキャンバス（ズーム操作用）
     weak var canvas: CanvasView?
+    /// 開いている画像のフォルダの変更を見張る（消えたファイルを一覧から外すため）
+    private var folderWatcher: DispatchSourceFileSystemObject?
+    private var watchedFolder: URL?
+    private var refreshWork: DispatchWorkItem?
     private var keyMonitor: Any?
 
     var currentURL: URL? {
@@ -53,7 +62,7 @@ final class ViewerModel: ObservableObject {
             return false
         }
         let name = url.lastPathComponent
-        var list = Self.imageFiles(in: url.deletingLastPathComponent())
+        var list = Self.imageFiles(in: url.deletingLastPathComponent()) ?? []
         var i = list.firstIndex { $0.lastPathComponent == name }
         if i == nil {
             // サンドボックス等でフォルダを列挙できない場合は単独で表示
@@ -61,7 +70,9 @@ final class ViewerModel: ObservableObject {
             i = list.count - 1
         }
         files = list
+        modificationDates = Self.modificationDates(of: list)
         index = i
+        watchFolder(url.deletingLastPathComponent())
         // Dock アイコンの右クリックメニューに「最近開いたファイル」として並ぶ
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
         return true
@@ -78,11 +89,22 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    private static func imageFiles(in folder: URL) -> [URL] {
-        let urls = (try? FileManager.default.contentsOfDirectory(
+    private static func modificationDates(of urls: [URL]) -> [URL: Date] {
+        var dates: [URL: Date] = [:]
+        for url in urls {
+            if let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
+                dates[url] = date
+            }
+        }
+        return dates
+    }
+
+    /// フォルダ内の対応画像（名前順）。フォルダを読めないときは nil
+    private static func imageFiles(in folder: URL) -> [URL]? {
+        guard let urls = try? FileManager.default.contentsOfDirectory(
             at: folder,
             includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])) ?? []
+            options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
         return urls
             .filter { supportedExtensions.contains($0.pathExtension.lowercased()) }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
@@ -181,10 +203,104 @@ final class ViewerModel: ObservableObject {
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
         } catch {
-            NSAlert(error: error).runModal()
+            // 失敗しても、その画像は一覧から外す（ファイル自体はそのまま残る）
+            showTrashFailedAlert(for: url, error: error)
+        }
+        removeFromList(url)
+    }
+
+    /// ゴミ箱への移動に失敗したことを警告する
+    private func showTrashFailedAlert(for url: URL, error: Error) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "“\(url.lastPathComponent)” couldn’t be moved to the Trash.")
+        alert.informativeText = error.localizedDescription
+            + "\n\n" + String(localized: "The image has been removed from the list. The file itself was not changed.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
+    }
+
+    // MARK: - ファイルが見つからないとき
+
+    /// フォルダの中身が変わったら（追加・削除・移動・名前の変更など）、警告なしで一覧に反映する
+    private func watchFolder(_ folder: URL) {
+        folderWatcher?.cancel()
+        folderWatcher = nil
+        watchedFolder = folder
+        let fd = Darwin.open(folder.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
+        source.setEventHandler { [weak self] in self?.scheduleRefresh() }
+        source.setCancelHandler { Darwin.close(fd) }
+        source.resume()
+        folderWatcher = source
+    }
+
+    /// コピー中などは変更の通知が続けて届くので、落ち着いてからまとめて読み直す
+    private func scheduleRefresh() {
+        refreshWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refreshFolder() }
+        refreshWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    /// フォルダを読み直して一覧を更新する。表示中の画像はそのまま選んでおく
+    private func refreshFolder() {
+        guard let folder = watchedFolder else { return }
+        guard let list = Self.imageFiles(in: folder) else {
+            // フォルダ自体が消えたなどで読めないときは、なくなった画像だけを外す
+            files.filter { !FileManager.default.fileExists(atPath: $0.path) }.forEach(removeFromList)
             return
         }
+        let dates = Self.modificationDates(of: list)
+        guard list != files || dates != modificationDates else { return }
+        modificationDates = dates
+        // 上書きだけで、並びが変わっていなければここまで（サムネイルは更新日時の変化で作り直される）
+        guard list != files else { return }
+
+        let current = currentURL
+        let oldIndex = index
+        files = list
+        rotations = rotations.filter { list.contains($0.key) }
+        if files.count < 2 { stopSlideshow() }
+        if list.isEmpty {
+            index = nil
+            showThumbnails = false
+        } else if let current, let i = list.firstIndex(of: current) {
+            index = i
+        } else {
+            // 表示中の画像が消えた場合は、同じ位置（なければ最後）の画像を表示する
+            index = min(oldIndex ?? 0, list.count - 1)
+        }
+    }
+
+    /// 選んだ画像がファイルシステムにもうない場合は、警告して一覧から外す
+    private func checkCurrentFileExists() {
+        guard let url = currentURL, !FileManager.default.fileExists(atPath: url.path) else { return }
+        stopSlideshow()   // 警告が次々に出ないよう、スライドショーは止める
+        removeFromList(url)
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be found.")
+        alert.informativeText = String(localized: "The file may have been moved, renamed, or deleted. The image has been removed from the list.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
+    }
+
+    /// 画像を一覧（サムネイル一覧と前後の移動先）から外し、表示中の画像を選び直す
+    private func removeFromList(_ url: URL) {
         rotations[url] = nil
+        modificationDates[url] = nil
         guard let removed = files.firstIndex(of: url) else { return }
         files.remove(at: removed)
         if files.count < 2 { stopSlideshow() }

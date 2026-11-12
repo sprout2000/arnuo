@@ -11,7 +11,8 @@ struct ThumbnailStrip: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 10) {
                     ForEach(Array(model.files.enumerated()), id: \.element) { item in
-                        ThumbnailCell(url: item.element, isSelected: item.offset == model.index) {
+                        ThumbnailCell(url: item.element, modified: model.modificationDates[item.element],
+                                      isSelected: item.offset == model.index) {
                             model.select(item.offset)
                         }
                     }
@@ -44,6 +45,8 @@ struct ThumbnailStrip: View {
 
 private struct ThumbnailCell: View {
     let url: URL
+    /// ファイルの更新日時。変わったら（上書きされたら）サムネイルを作り直す
+    let modified: Date?
     let isSelected: Bool
     let action: () -> Void
 
@@ -75,7 +78,9 @@ private struct ThumbnailCell: View {
             .onHover { isHovering = $0 }
             .onTapGesture(perform: action)
             .help(url.lastPathComponent)
-            .task(id: url) { thumbnail = await Thumbnailer.thumbnail(for: url) }
+            .task(id: ThumbnailKey(url: url, modified: modified)) {
+                thumbnail = await Thumbnailer.thumbnail(for: url, modified: modified)
+            }
     }
 }
 
@@ -132,11 +137,23 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
     }
 }
 
-enum Thumbnailer {
-    private static let cache = NSCache<NSURL, NSImage>()
+/// サムネイルの読み込みとキャッシュのキー（ファイルと更新日時の組み合わせ）
+struct ThumbnailKey: Hashable {
+    let url: URL
+    let modified: Date?
 
-    static func thumbnail(for url: URL, maxPixel: CGFloat = 400) async -> NSImage? {
-        if let cached = cache.object(forKey: url as NSURL) { return cached }
+    var cacheKey: NSString {
+        "\(url.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)" as NSString
+    }
+}
+
+enum Thumbnailer {
+    private static let cache = NSCache<NSString, NSImage>()
+
+    /// 更新日時もキャッシュのキーに含め、上書きされたファイルは新しく作り直す
+    static func thumbnail(for url: URL, modified: Date? = nil, maxPixel: CGFloat = 400) async -> NSImage? {
+        let key = ThumbnailKey(url: url, modified: modified).cacheKey
+        if let cached = cache.object(forKey: key) { return cached }
         let image: NSImage? = await Task.detached(priority: .utility) {
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -149,7 +166,7 @@ enum Thumbnailer {
             }
             return NSImage(contentsOf: url)   // SVG など ImageIO で扱えない形式
         }.value
-        if let image { cache.setObject(image, forKey: url as NSURL) }
+        if let image { cache.setObject(image, forKey: key) }
         return image
     }
 }
