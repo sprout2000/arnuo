@@ -98,24 +98,41 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - 移動・選択
 
-    func next() { step(1); restartSlideshowTimer() }
-    func previous() { step(-1); restartSlideshowTimer() }
+    /// スライドショー中は、キー操作・ボタン・メニューのどれからも前後に移動できない
+    func next() { guard !isSlideshowRunning else { return }; step(1) }
+    func previous() { guard !isSlideshowRunning else { return }; step(-1) }
 
-    private func step(_ delta: Int) {
-        guard let current = index else { return }
-        if files.count > 1 {
-            index = (current + delta + files.count) % files.count
-        }
+    /// 次の画像があるか（最後の画像では false。フォルダ内はループしない）
+    var canGoNext: Bool {
+        guard let index else { return false }
+        return index < files.count - 1
+    }
+
+    /// 前の画像があるか（最初の画像では false）
+    var canGoPrevious: Bool {
+        guard let index else { return false }
+        return index > 0
+    }
+
+    /// 前後へ移動する。端の画像では止まり、反対側の端へは戻らない
+    @discardableResult
+    private func step(_ delta: Int) -> Bool {
+        guard let current = index else { return false }
+        let target = current + delta
+        guard files.indices.contains(target) else { return false }
+        index = target
+        return true
     }
 
     /// サムネイル一覧で選んだ画像を表示する（一覧は開いたまま）
     func select(_ i: Int) {
-        guard files.indices.contains(i) else { return }
+        guard !isSlideshowRunning, files.indices.contains(i) else { return }
         index = i
     }
 
+    /// サムネイル一覧の表示・非表示。スライドショー中は無効
     func toggleThumbnails() {
-        guard !files.isEmpty else { return }
+        guard !files.isEmpty, !isSlideshowRunning else { return }
         showThumbnails.toggle()
     }
 
@@ -197,12 +214,13 @@ final class ViewerModel: ObservableObject {
         isSlideshowRunning = false
     }
 
-    /// 手動で前後に移動したときも、表示した画像を一定時間見られるようにタイマーをかけ直す
     private func restartSlideshowTimer() {
         guard isSlideshowRunning else { return }
         slideshowTimer?.invalidate()
         let timer = Timer(timeInterval: Self.slideshowInterval, repeats: true) { [weak self] _ in
-            self?.step(1)
+            guard let self, let current = self.index, !self.files.isEmpty else { return }
+            // スライドショーだけは、最後の画像の次は最初の画像に戻って繰り返す
+            self.index = (current + 1) % self.files.count
         }
         RunLoop.main.add(timer, forMode: .common)   // メニュー表示中なども止まらないようにする
         slideshowTimer = timer

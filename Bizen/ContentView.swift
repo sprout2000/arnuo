@@ -27,9 +27,11 @@ struct ContentView: View {
             .overlay {
                 if model.files.count > 1 {
                     HStack {
-                        SideNavButton("chevron.left", help: "Previous Image (K)", onHoverChange: navHover) { model.previous() }
+                        SideNavButton("chevron.left", help: "Previous Image (K)",
+                                      disabled: !model.canGoPrevious || model.isSlideshowRunning, onHoverChange: navHover) { model.previous() }
                         Spacer(minLength: 0)
-                        SideNavButton("chevron.right", help: "Next Image (J)", onHoverChange: navHover) { model.next() }
+                        SideNavButton("chevron.right", help: "Next Image (J)",
+                                      disabled: !model.canGoNext || model.isSlideshowRunning, onHoverChange: navHover) { model.next() }
                     }
                     .padding(.horizontal, 16)
                     .opacity(navVisible ? 1 : 0)
@@ -44,8 +46,9 @@ struct ContentView: View {
                 }
             }
 
-            // サムネイル一覧（グリッドボタン／H キーで表示・非表示）
-            if model.showThumbnails, !model.files.isEmpty {
+            // サムネイル一覧（グリッドボタン／H キーで表示・非表示）。
+            // スライドショー中は隠し、止めたら元の状態に戻す
+            if model.showThumbnails, !model.files.isEmpty, !model.isSlideshowRunning {
                 Divider()
                 ThumbnailStrip(model: model)
                     .background(.bar)
@@ -277,7 +280,7 @@ private struct BottomToolbar: View {
         HStack(spacing: 4) {
             // 左端: サムネイル一覧・スライドショー ｜ 画像の種類・実際のサイズ
             BarButton(model.showThumbnails ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
-                      help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty) { model.toggleThumbnails() }
+                      help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty || model.isSlideshowRunning) { model.toggleThumbnails() }
             BarButton(model.isSlideshowRunning ? "pause.rectangle" : "play.rectangle",
                       help: model.isSlideshowRunning ? "Stop Slideshow (Esc)" : "Start Slideshow",
                       disabled: model.files.count < 2) { model.toggleSlideshow() }
@@ -491,14 +494,17 @@ private struct BarButton: View {
 private struct SideNavButton: View {
     let systemImage: String
     let help: LocalizedStringKey
+    /// 端の画像で進めない向きのボタンと、スライドショー中は true（非表示にする）
+    let disabled: Bool
     let onHoverChange: (Bool) -> Void
     let action: () -> Void
     @State private var hovering = false
 
-    init(_ systemImage: String, help: LocalizedStringKey,
+    init(_ systemImage: String, help: LocalizedStringKey, disabled: Bool = false,
          onHoverChange: @escaping (Bool) -> Void = { _ in }, action: @escaping () -> Void) {
         self.systemImage = systemImage
         self.help = help
+        self.disabled = disabled
         self.onHoverChange = onHoverChange
         self.action = action
     }
@@ -514,10 +520,19 @@ private struct SideNavButton: View {
                 .contentShape(Circle())   // ボタン上のクリックやドラッグが画像に届かないようにする
         }
         .buttonStyle(.plain)
-        .opacity(hovering ? 1 : 0.6)
-        .scaleEffect(hovering ? 1.06 : 1)
+        .opacity(disabled ? 0 : (hovering ? 1 : 0.6))
+        .allowsHitTesting(!disabled)
+        .scaleEffect(hovering && !disabled ? 1.06 : 1)
         .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(.easeOut(duration: 0.15), value: disabled)
         .onHover { hovering = $0; onHoverChange($0) }
+        // ポインターが乗ったまま非表示になったら、乗っていない扱いに戻す（他のボタンのフェードが止まらないように）
+        .onChange(of: disabled) {
+            if disabled, hovering {
+                hovering = false
+                onHoverChange(false)
+            }
+        }
         .help(help)
         .accessibilityLabel(help)
     }
