@@ -11,6 +11,14 @@ struct ContentView: View {
     @State private var navHideWork: DispatchWorkItem?
     /// Exif 情報のポップオーバーを表示しているか
     @State private var showExif = false
+    /// フルスクリーン表示中か（フルスクリーンでは下部のサムネイル一覧とツールバーを表示しない）
+    @State private var isFullScreen = false
+    /// フルスクリーンで画面下部の中央にポップアップ表示する縮尺率（%）。nil なら非表示
+    @State private var scalePopup: Int?
+    @State private var scalePopupHideWork: DispatchWorkItem?
+    /// フルスクリーンに入った直後に「Esc で戻る」案内を表示しているか
+    @State private var showEscHint = false
+    @State private var escHintHideWork: DispatchWorkItem?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,6 +31,40 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
+            // フルスクリーンのときだけ、縮尺が変わったら画面下部の中央に縮尺率を表示する
+            .overlay(alignment: .bottom) {
+                Group {
+                    if isFullScreen, let percent = scalePopup {
+                        Text(verbatim: "\(percent)%")
+                            .font(.system(size: 13, weight: .medium, design: .monospaced))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .padding(.bottom, 24)
+                            .transition(.opacity)
+                    }
+                }
+                .allowsHitTesting(false)
+                .animation(.easeOut(duration: 0.2), value: scalePopup)
+            }
+            .onChange(of: model.zoomScale) { showScalePopup() }
+            // フルスクリーンに入ったら、元の画面に戻る方法を一定時間案内する
+            .overlay(alignment: .top) {
+                Group {
+                    if isFullScreen, showEscHint {
+                        Label("Press Esc to exit full screen", systemImage: "escape")
+                            .font(.system(size: 14, weight: .medium))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .shadow(color: .black.opacity(0.25), radius: 10, y: 3)
+                            .padding(.top, 40)
+                            .transition(.opacity)
+                    }
+                }
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 0.3), value: showEscHint)
+            }
             // 前後の画像へ移動するボタンは、画像の左右にフローティング表示する
             .overlay {
                 if model.files.count > 1 {
@@ -46,17 +88,20 @@ struct ContentView: View {
                 }
             }
 
-            // サムネイル一覧（グリッドボタン／H キーで表示・非表示）。
-            // スライドショー中は隠し、止めたら元の状態に戻す
-            if model.showThumbnails, !model.files.isEmpty, !model.isSlideshowRunning {
-                Divider()
-                ThumbnailStrip(model: model)
-                    .background(.bar)
-            }
+            // フルスクリーンでは、画像を画面いっぱいに表示するため下部のバーをすべて隠す
+            if !isFullScreen {
+                // サムネイル一覧（グリッドボタン／H キーで表示・非表示）。
+                // スライドショー中は隠し、止めたら元の状態に戻す
+                if model.showThumbnails, !model.files.isEmpty, !model.isSlideshowRunning {
+                    Divider()
+                    ThumbnailStrip(model: model)
+                        .background(.bar)
+                }
 
-            // ウィンドウ下端に固定したツールバー（常に表示）
-            Divider()
-            BottomToolbar(model: model)
+                // ウィンドウ下端に固定したツールバー
+                Divider()
+                BottomToolbar(model: model)
+            }
         }
         .frame(minWidth: 960, minHeight: 640)
         // ウィンドウ上部（タイトルバー）のツールバー
@@ -99,7 +144,7 @@ struct ContentView: View {
                     Label("Move to Trash", systemImage: "trash")
                 }
                 .help("Move the Current File to the Trash")
-                .disabled(model.currentURL == nil)
+                .disabled(model.currentURL == nil || model.isSlideshowRunning)
             }
         }
         .navigationTitle(model.currentURL?.lastPathComponent ?? "Bizen")
@@ -115,6 +160,54 @@ struct ContentView: View {
         .background(WindowConfigurator())
         .onAppear { model.installKeyMonitor() }
         .sheet(isPresented: $model.showSettings) { SettingsView() }
+        // フルスクリーンでは上部のツールバーをふだん隠し、画面上端にマウスを動かすとメニューバーと一緒に出す
+        .hidesToolbarInFullScreen()
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
+            guard (note.object as? NSWindow) === model.viewerWindow else { return }
+            isFullScreen = true
+            autoHideToolbarOnMacOS14()
+            showEscHintBriefly()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
+            guard (note.object as? NSWindow) === model.viewerWindow else { return }
+            isFullScreen = false
+            scalePopup = nil
+            showEscHint = false
+            // フルスクリーンを終えたら、スライドショーも終える
+            model.stopSlideshow()
+        }
+    }
+
+    /// 「Esc キーで元の画面に戻る」案内を 3 秒間表示する
+    private func showEscHintBriefly() {
+        showEscHint = true
+        escHintHideWork?.cancel()
+        let work = DispatchWorkItem { showEscHint = false }
+        escHintHideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+    }
+
+    /// 縮尺率をポップアップし、しばらくしたら消す（フルスクリーンのときだけ）
+    private func showScalePopup() {
+        guard isFullScreen, model.currentURL != nil else { return }
+        // 縮尺率の欄と同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
+        scalePopup = Int(floor(model.zoomScale * 100 + 1e-6))
+        scalePopupHideWork?.cancel()
+        let work = DispatchWorkItem { scalePopup = nil }
+        scalePopupHideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+
+    /// macOS 14 では SwiftUI の標準機能がないので、AppKit の表示オプションでツールバーを自動的に隠す
+    /// （macOS 15 以降は hidesToolbarInFullScreen() が担当する）
+    private func autoHideToolbarOnMacOS14() {
+        if #available(macOS 15, *) { return }
+        var options = NSApp.presentationOptions
+        // .autoHideToolbar は .fullScreen と一緒のときだけ有効
+        guard options.contains(.fullScreen), !options.contains(.autoHideToolbar) else { return }
+        options.insert(.autoHideToolbar)
+        options.insert(.autoHideMenuBar)
+        NSApp.presentationOptions = options
     }
 
     /// ボタンを表示し、マウスが動かなくなって一定時間たったらフェードアウトさせる
@@ -272,6 +365,18 @@ private struct ExifRow {
     }
 }
 
+private extension View {
+    /// フルスクリーンのとき、タイトルバーのツールバーをメニューバーと一緒に出し入れする（macOS 15 以降）
+    @ViewBuilder
+    func hidesToolbarInFullScreen() -> some View {
+        if #available(macOS 15, *) {
+            self.windowToolbarFullScreenVisibility(.onHover)
+        } else {
+            self
+        }
+    }
+}
+
 /// ウィンドウ下端に固定するツールバー
 private struct BottomToolbar: View {
     @ObservedObject var model: ViewerModel
@@ -283,7 +388,7 @@ private struct BottomToolbar: View {
             BarButton(model.showThumbnails ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
                       help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty || model.isSlideshowRunning) { model.toggleThumbnails() }
             BarButton(model.isSlideshowRunning ? "pause.rectangle" : "play.rectangle",
-                      help: model.isSlideshowRunning ? "Stop Slideshow (Esc)" : "Start Slideshow",
+                      help: model.isSlideshowRunning ? "Stop Slideshow (Esc)" : "Start Slideshow (Full Screen)",
                       disabled: model.files.count < 2) { model.toggleSlideshow() }
 
             if let url = model.currentURL {

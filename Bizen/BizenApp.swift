@@ -23,8 +23,7 @@ struct BizenApp: App {
                     .keyboardShortcut("o", modifiers: .command)
             }
             CommandGroup(after: .newItem) {
-                Button("Move to Trash") { model.moveToTrash() }
-                    .keyboardShortcut(.delete, modifiers: .command)
+                TrashMenuItem(model: model)
             }
             CommandGroup(replacing: .printItem) {
                 Button("Print…") { model.printCurrent() }
@@ -48,6 +47,18 @@ struct BizenApp: App {
                 }
             }
         }
+    }
+}
+
+/// メニューの「Move to Trash」（⌘Delete）。
+/// 画像がないときとスライドショー中はグレーにするため、モデルの変化を見張るビューにしている
+private struct TrashMenuItem: View {
+    @ObservedObject var model: ViewerModel
+
+    var body: some View {
+        Button("Move to Trash") { model.moveToTrash() }
+            .keyboardShortcut(.delete, modifiers: .command)
+            .disabled(model.currentURL == nil || model.isSlideshowRunning)
     }
 }
 

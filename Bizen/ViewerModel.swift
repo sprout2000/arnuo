@@ -178,7 +178,8 @@ final class ViewerModel: ObservableObject {
 
     /// 確認ダイアログを表示してからゴミ箱へ移動する
     func moveToTrash() {
-        guard let url = currentURL else { return }
+        // スライドショー中は無効（ツールバーのボタン・メニューの ⌘Delete とも）
+        guard !isSlideshowRunning, let url = currentURL else { return }
         if UserDefaults.standard.bool(forKey: Self.skipTrashConfirmationKey) {
             trash(url)
             return
@@ -322,8 +323,16 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - スライドショー
 
+    /// スライドショーボタン: 始めるときはフルスクリーンにする（フルスクリーンを終えるとスライドショーも終わる）
     func toggleSlideshow() {
-        isSlideshowRunning ? stopSlideshow() : startSlideshow()
+        if isSlideshowRunning {
+            stopSlideshow()
+            return
+        }
+        startSlideshow()
+        if isSlideshowRunning, let window = viewerWindow, !window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
+        }
     }
 
     func startSlideshow() {
@@ -476,9 +485,12 @@ final class ViewerModel: ObservableObject {
         }
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
 
-        // Esc: スライドショーを止める
-        if event.keyCode == 53, isSlideshowRunning {
+        // Esc: スライドショーを止め、フルスクリーンなら元の画面に戻る
+        if event.keyCode == 53 {
+            let isFullScreen = window.styleMask.contains(.fullScreen)
+            guard isSlideshowRunning || isFullScreen else { return false }
             stopSlideshow()
+            if isFullScreen { window.toggleFullScreen(nil) }
             return true
         }
 
