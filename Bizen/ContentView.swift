@@ -113,10 +113,8 @@ struct ContentView: View {
                 }
                 .help("Show Exif Information")
                 .disabled(model.currentURL == nil)
-                // フルスクリーンではツールバーが自動で隠れて吹き出しの位置がずれるので、シートで表示する
-                .popover(isPresented: Binding(get: { showExif && !isFullScreen },
-                                              set: { showExif = $0 }),
-                         arrowEdge: .bottom) {
+                // ウィンドウ表示でもフルスクリーンでも、吹き出し（ポップオーバー）で表示する
+                .popover(isPresented: $showExif, arrowEdge: .bottom) {
                     if let url = model.currentURL {
                         ExifPanel(url: url)
                     }
@@ -151,16 +149,11 @@ struct ContentView: View {
         .background(WindowConfigurator())
         .onAppear { model.installKeyMonitor() }
         .sheet(isPresented: $model.showSettings) { SettingsView() }
-        .sheet(isPresented: Binding(get: { showExif && isFullScreen }, set: { showExif = $0 })) {
-            if let url = model.currentURL {
-                ExifPanel(url: url, onDone: { showExif = false })
-            }
-        }
         // フルスクリーンでは上部のツールバーをふだん隠し、画面上端にマウスを動かすとメニューバーと一緒に出す
         .hidesToolbarInFullScreen()
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
-            showExif = false   // 吹き出しで開いていた Exif 情報は閉じる
+            showExif = false   // 切り替えで吹き出しの位置がずれるので、開いていた Exif 情報は閉じる
             isFullScreen = true
             autoHideToolbarOnMacOS14()
             showEscHintBriefly()
@@ -268,8 +261,6 @@ private struct ScalePopup: View {
 /// 表示中の画像の Exif 情報を一覧にするパネル（ポップオーバーの中身）
 private struct ExifPanel: View {
     let url: URL
-    /// シートで表示するとき（フルスクリーン）の「完了」ボタンの処理。吹き出しのときは nil
-    var onDone: (() -> Void)? = nil
     @State private var rows: [ExifRow]?
 
     var body: some View {
@@ -303,18 +294,8 @@ private struct ExifPanel: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-
-            if let onDone {
-                HStack {
-                    Spacer()
-                    Button("Done", action: onDone)
-                        .keyboardShortcut(.defaultAction)   // Return でも閉じる
-                }
-                .padding(.top, 4)
-            }
         }
         .font(.system(size: 12))
-        .onExitCommand { onDone?() }   // シートのときは Esc でも閉じる
         .padding(16)
         .frame(minWidth: 280, alignment: .leading)
         .task(id: url) { rows = await ExifRow.load(url) }
