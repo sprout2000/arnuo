@@ -184,9 +184,13 @@ final class ViewerModel: ObservableObject {
         guard let current = index else { return false }
         let target = current + delta
         guard files.indices.contains(target) else { return false }
+        lastStepDirection = delta < 0 ? -1 : 1
         index = target
         return true
     }
+
+    /// 直前に移動した向き（1 = 次へ、-1 = 前へ）。消えたファイルを飛ばすときに、同じ向きへ進むために使う
+    private var lastStepDirection = 1
 
     /// サムネイル一覧で選んだ画像を表示する（一覧は開いたまま）
     func select(_ i: Int) {
@@ -334,7 +338,14 @@ final class ViewerModel: ObservableObject {
     private func checkCurrentFile() {
         guard let url = currentURL else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
-            showMissingAlert(for: url)
+            // 見張っているフォルダで消えたファイルは、警告せずに飛ばして、同じ向きの次の画像を表示する
+            // （フォルダの見張りが一覧を作り直すより先に、その画像へ移ったとき。スライドショーも止めない）
+            if folderWatcher != nil,
+               url.deletingLastPathComponent().standardizedFileURL.path == watchedFolder?.standardizedFileURL.path {
+                skipMissing(url)
+            } else {
+                showMissingAlert(for: url)
+            }
             return
         }
         // 一覧に入ったあとで iCloud だけに戻された（Mac から実体が消えた）場合
@@ -362,6 +373,15 @@ final class ViewerModel: ObservableObject {
                 self.reject(url)
                 if isCurrent { self.showUnreadableAlert(for: url, removedFromList: true) }
             }
+        }
+    }
+
+    /// 消えたファイルを一覧から外して飛ばす。「前へ」で移ってきたときは、さらに前の画像を表示する
+    private func skipMissing(_ url: URL) {
+        guard let removed = files.firstIndex(of: url) else { return }
+        removeFromList(url)
+        if lastStepDirection < 0, !files.isEmpty {
+            index = max(0, removed - 1)
         }
     }
 
@@ -561,6 +581,7 @@ final class ViewerModel: ObservableObject {
         let timer = Timer(timeInterval: slideshowInterval, repeats: true) { [weak self] _ in
             guard let self, let current = self.index, !self.files.isEmpty else { return }
             // スライドショーだけは、最後の画像の次は最初の画像に戻って繰り返す
+            self.lastStepDirection = 1
             self.index = (current + 1) % self.files.count
         }
         RunLoop.main.add(timer, forMode: .common)   // メニュー表示中なども止まらないようにする
