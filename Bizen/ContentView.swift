@@ -13,9 +13,6 @@ struct ContentView: View {
     @State private var showExif = false
     /// フルスクリーン表示中か（フルスクリーンでは下部のサムネイル一覧とツールバーを表示しない）
     @State private var isFullScreen = false
-    /// フルスクリーンで画面下部の中央にポップアップ表示する縮尺率（%）。nil なら非表示
-    @State private var scalePopup: Int?
-    @State private var scalePopupHideWork: DispatchWorkItem?
     /// フルスクリーンに入った直後に「Esc で戻る」案内を表示しているか
     @State private var showEscHint = false
     @State private var escHintHideWork: DispatchWorkItem?
@@ -33,21 +30,10 @@ struct ContentView: View {
             .clipped()
             // フルスクリーンのときだけ、縮尺が変わったら画面下部の中央に縮尺率を表示する
             .overlay(alignment: .bottom) {
-                Group {
-                    if isFullScreen, let percent = scalePopup {
-                        Text(verbatim: "\(percent)%")
-                            .font(.system(size: 13, weight: .medium, design: .monospaced))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .padding(.bottom, 24)
-                            .transition(.opacity)
-                    }
+                if isFullScreen, model.currentURL != nil {
+                    ScalePopup(zoom: model.zoom)
                 }
-                .allowsHitTesting(false)
-                .animation(.easeOut(duration: 0.2), value: scalePopup)
             }
-            .onChange(of: model.zoomScale) { showScalePopup() }
             // フルスクリーンに入ったら、元の画面に戻る方法を一定時間案内する
             .overlay(alignment: .top) {
                 Group {
@@ -171,7 +157,6 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
             isFullScreen = false
-            scalePopup = nil
             showEscHint = false
             // フルスクリーンを終えたら、スライドショーも終える
             model.stopSlideshow()
@@ -185,17 +170,6 @@ struct ContentView: View {
         let work = DispatchWorkItem { showEscHint = false }
         escHintHideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
-    }
-
-    /// 縮尺率をポップアップし、しばらくしたら消す（フルスクリーンのときだけ）
-    private func showScalePopup() {
-        guard isFullScreen, model.currentURL != nil else { return }
-        // 縮尺率の欄と同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
-        scalePopup = Int(floor(model.zoomScale * 100 + 1e-6))
-        scalePopupHideWork?.cancel()
-        let work = DispatchWorkItem { scalePopup = nil }
-        scalePopupHideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 
     /// macOS 14 では SwiftUI の標準機能がないので、AppKit の表示オプションでツールバーを自動的に隠す
@@ -243,6 +217,39 @@ struct ContentView: View {
         }
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// フルスクリーンで、縮尺が変わったときに画面下部の中央に出す縮尺率
+///
+/// 縮尺だけを見張る小さな部品にして、ズーム中に画面全体が作り直されないようにしている
+private struct ScalePopup: View {
+    @ObservedObject var zoom: ZoomState
+    @State private var percent: Int?
+    @State private var hideWork: DispatchWorkItem?
+
+    var body: some View {
+        Group {
+            if let percent {
+                Text(verbatim: "\(percent)%")
+                    .font(.system(size: 13, weight: .medium, design: .monospaced))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.2), value: percent)
+        .onChange(of: zoom.scale) {
+            // 縮尺率の欄と同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
+            percent = Int(floor(zoom.scale * 100 + 1e-6))
+            hideWork?.cancel()
+            let work = DispatchWorkItem { percent = nil }
+            hideWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+        }
     }
 }
 
@@ -401,8 +408,8 @@ private struct BottomToolbar: View {
             // 右端: 等倍表示・縮尺率のプルダウン・ズームスライダー
             Group {
                 BarButton("1.magnifyingglass", help: "Actual Size (1:1)") { model.actualSize() }
-                ZoomLevelMenu(model: model)
-                ZoomSlider(model: model)
+                ZoomLevelMenu(model: model, zoom: model.zoom)
+                ZoomSlider(model: model, zoom: model.zoom)
             }
             .disabled(noImage)
             .opacity(noImage ? 0.35 : 1)
@@ -417,11 +424,12 @@ private struct BottomToolbar: View {
 
 /// 現在の縮尺率を表示し、プルダウンで縮尺率を選べる欄
 private struct ZoomLevelMenu: View {
-    @ObservedObject var model: ViewerModel
+    let model: ViewerModel
+    @ObservedObject var zoom: ZoomState
     private static let presets = [10, 25, 50, 75, 100, 150, 200, 300, 400]
 
     /// 縮尺ポップアップと同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
-    private var percent: Int { Int(floor(model.zoomScale * 100 + 1e-6)) }
+    private var percent: Int { Int(floor(zoom.scale * 100 + 1e-6)) }
 
     var body: some View {
         Menu {
@@ -440,7 +448,7 @@ private struct ZoomLevelMenu: View {
                     }
                 }
                 // フィット表示より小さい縮尺と、最大を超える縮尺は選べない
-                .disabled(scale < model.zoomMinScale - 1e-6 || scale > model.zoomMaxScale + 1e-6)
+                .disabled(scale < zoom.minScale - 1e-6 || scale > zoom.maxScale + 1e-6)
             }
         } label: {
             Text(verbatim: "\(percent)%")
@@ -460,13 +468,14 @@ private struct ZoomLevelMenu: View {
 ///
 /// 左端がフィット表示、右端が最大（400%）。拡大と縮小の手応えが揃うよう、値は対数で扱う
 private struct ZoomSlider: View {
-    @ObservedObject var model: ViewerModel
+    let model: ViewerModel
+    @ObservedObject var zoom: ZoomState
 
     var body: some View {
-        let lower = log(model.zoomMinScale)
-        let upper = log(max(model.zoomMaxScale, model.zoomMinScale * 1.0001))
+        let lower = log(zoom.minScale)
+        let upper = log(max(zoom.maxScale, zoom.minScale * 1.0001))
         let value = Binding<CGFloat>(
-            get: { min(max(log(model.zoomScale), lower), upper) },
+            get: { min(max(log(zoom.scale), lower), upper) },
             set: { model.setZoomScale(exp($0)) }
         )
         HStack(spacing: 6) {

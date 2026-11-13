@@ -231,7 +231,8 @@ enum Thumbnailer {
         if let cached = cache.object(forKey: key) { return cached }
         let image: NSImage? = await Task.detached(priority: .utility) {
             let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                // 写真に埋め込まれた小さな画像があればそれを使い、画像全体のデコードを避ける
+                kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxPixel
             ]

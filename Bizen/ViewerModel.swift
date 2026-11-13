@@ -40,10 +40,9 @@ final class ViewerModel: ObservableObject {
     /// 画像を表示するメインウィンドウ（キー操作をこのウィンドウだけに効かせるため）
     weak var viewerWindow: NSWindow?
 
-    /// 現在の縮尺（1 = 100%）と、その最小（フィット）・最大値。下部のズームスライダーが使う
-    @Published private(set) var zoomScale: CGFloat = 1
-    @Published private(set) var zoomMinScale: CGFloat = 1
-    @Published private(set) var zoomMaxScale: CGFloat = 4
+    /// 縮尺の状態。ズーム中は 1 秒に 60 回ほど変わるので、ViewerModel とは別のオブジェクトにして、
+    /// 縮尺を表示する部品（縮尺率の欄・スライダー・フルスクリーンのポップアップ）だけが更新されるようにする
+    let zoom = ZoomState()
 
     /// 現在表示中のキャンバス（ズーム操作用）
     weak var canvas: CanvasView?
@@ -52,6 +51,9 @@ final class ViewerModel: ObservableObject {
     private var watchedFolder: URL?
     private var refreshWork: DispatchWorkItem?
     private var keyMonitor: Any?
+
+    /// 警告をシートで出すウィンドウ（「設定」パネルなどの上ではなく、画像のウィンドウに出す）
+    private var alertWindow: NSWindow? { viewerWindow ?? NSApp.keyWindow ?? NSApp.mainWindow }
 
     var currentURL: URL? {
         guard let index, files.indices.contains(index) else { return nil }
@@ -94,7 +96,14 @@ final class ViewerModel: ObservableObject {
         }
         files = list
         modificationDates = Self.modificationDates(of: list)
-        validatedFiles = [url: modificationDates[url] ?? .distantPast]   // 開いたファイルは確認済み
+        rejectedFiles = [:]
+        if let opened = list.firstIndex(where: { $0.lastPathComponent == name }).map({ list[$0] }) {
+            validatedFiles = [opened: modificationDates[opened] ?? .distantPast]   // 開いたファイルは確認済み
+        } else {
+            validatedFiles = [:]
+        }
+        // 新しい一覧が 1 枚だけなら、スライドショーは続けられない
+        if files.count < 2 { stopSlideshow() }
         index = i
         watchFolder(url.deletingLastPathComponent())
         validateFilesInBackground()
@@ -215,7 +224,7 @@ final class ViewerModel: ObservableObject {
             }
             self?.trash(url)
         }
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+        if let window = alertWindow {
             alert.beginSheetModal(for: window, completionHandler: completion)
         } else {
             completion(alert.runModal())
@@ -226,8 +235,10 @@ final class ViewerModel: ObservableObject {
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
         } catch {
-            // 失敗しても、その画像は一覧から外す（ファイル自体はそのまま残る）
+            // 失敗しても、その画像は一覧から外す（ファイル自体はそのまま残るので、一覧に戻らないよう覚えておく）
             showTrashFailedAlert(for: url, error: error)
+            reject(url)
+            return
         }
         removeFromList(url)
     }
@@ -240,7 +251,7 @@ final class ViewerModel: ObservableObject {
         alert.informativeText = error.localizedDescription
             + "\n\n" + String(localized: "The image has been removed from the list. The file itself was not changed.")
         alert.addButton(withTitle: String(localized: "OK"))
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil {
+        if let window = alertWindow, window.attachedSheet == nil {
             alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
@@ -275,12 +286,18 @@ final class ViewerModel: ObservableObject {
     /// フォルダを読み直して一覧を更新する。表示中の画像はそのまま選んでおく
     private func refreshFolder() {
         guard let folder = watchedFolder else { return }
-        guard let list = Self.imageFiles(in: folder) else {
+        guard let listed = Self.imageFiles(in: folder) else {
             // フォルダ自体が消えたなどで読めないときは、なくなった画像だけを外す
             files.filter { !FileManager.default.fileExists(atPath: $0.path) }.forEach(removeFromList)
             return
         }
-        let dates = Self.modificationDates(of: list)
+        let allDates = Self.modificationDates(of: listed)
+        // 一覧から外した画像は戻さない。上書きされて更新日時が変わったものだけ、もう一度対象にする
+        for (url, date) in rejectedFiles where allDates[url] != date {
+            rejectedFiles[url] = nil
+        }
+        let list = listed.filter { rejectedFiles[$0] == nil }
+        let dates = allDates.filter { rejectedFiles[$0.key] == nil }
         guard list != files || dates != modificationDates else { return }
         modificationDates = dates
         // 一覧が変わったら（上書きを含む）、新しいファイルの中身を裏で確かめる
@@ -321,13 +338,22 @@ final class ViewerModel: ObservableObject {
         // 裏の確認ですでに読めると分かっている（上書きされていない）なら、確かめ直さない
         let modified = modificationDates[url] ?? .distantPast
         if validatedFiles[url] == modified { return }
-        if Self.isReadableImage(url) {
-            validatedFiles[url] = modified
-            return
+        // ネットワーク上のフォルダなどで画面が止まらないよう、中身の確認は裏で行う
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let readable = ViewerModel.isReadableImage(url)
+            DispatchQueue.main.async {
+                guard let self, self.files.contains(url) else { return }
+                if readable {
+                    self.validatedFiles[url] = modified
+                    return
+                }
+                // 確認している間に別の画像へ移っていたら、警告は出さずに一覧から外す
+                let isCurrent = self.currentURL == url
+                if isCurrent { self.stopSlideshow() }
+                self.reject(url)
+                if isCurrent { self.showUnreadableAlert(for: url, removedFromList: true) }
+            }
         }
-        stopSlideshow()
-        removeFromList(url)
-        showUnreadableAlert(for: url, removedFromList: true)
     }
 
     private func showMissingAlert(for url: URL) {
@@ -339,7 +365,7 @@ final class ViewerModel: ObservableObject {
         alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be found.")
         alert.informativeText = String(localized: "The file may have been moved, renamed, or deleted. The image has been removed from the list.")
         alert.addButton(withTitle: String(localized: "OK"))
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil {
+        if let window = alertWindow, window.attachedSheet == nil {
             alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
@@ -355,7 +381,7 @@ final class ViewerModel: ObservableObject {
             ? String(localized: "The file may be damaged, or it may not be an image. The image has been removed from the list.")
             : String(localized: "The file may be damaged, or it may not be an image.")
         alert.addButton(withTitle: String(localized: "OK"))
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil {
+        if let window = alertWindow, window.attachedSheet == nil {
             alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
@@ -371,7 +397,7 @@ final class ViewerModel: ObservableObject {
             ? String(localized: "Download it in the Finder, then open it again. The image has been removed from the list.")
             : String(localized: "Download it in the Finder, then open it again.")
         alert.addButton(withTitle: String(localized: "OK"))
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow, window.attachedSheet == nil {
+        if let window = alertWindow, window.attachedSheet == nil {
             alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
@@ -393,6 +419,9 @@ final class ViewerModel: ObservableObject {
 
     /// 中身を確かめて、読める画像だったファイルと、確かめたときの更新日時
     private var validatedFiles: [URL: Date] = [:]
+    /// 読めなかった・ゴミ箱に移せなかったなどで一覧から外したファイルと、外したときの更新日時。
+    /// フォルダを読み直しても一覧に戻さない（上書きされて更新日時が変わったら、また対象にする）
+    private var rejectedFiles: [URL: Date] = [:]
     /// フォルダを開き直すなどで古くなった裏の確認を打ち切るための番号
     private var validationGeneration = 0
 
@@ -421,7 +450,7 @@ final class ViewerModel: ObservableObject {
                             self.validatedFiles[url] = dates[url] ?? .distantPast
                         } else if url != self.currentURL {
                             // 表示中の画像は、表示の前の確認（警告あり）に任せる
-                            self.removeFromList(url)
+                            self.reject(url)
                         }
                     }
                 }
@@ -448,6 +477,12 @@ final class ViewerModel: ObservableObject {
               CGImageSourceGetType(source) != nil,
               CGImageSourceGetCount(source) > 0 else { return false }
         return true
+    }
+
+    /// ファイルは残ったまま一覧から外す画像を覚えておき、一覧から外す
+    private func reject(_ url: URL) {
+        rejectedFiles[url] = modificationDates[url] ?? Self.modificationDates(of: [url])[url] ?? .distantPast
+        removeFromList(url)
     }
 
     /// 画像を一覧（サムネイル一覧と前後の移動先）から外し、表示中の画像を選び直す
@@ -513,7 +548,8 @@ final class ViewerModel: ObservableObject {
 
     /// 表示中の画像を印刷する。表示上の回転も反映し、用紙に収まるよう縮小する
     func printCurrent() {
-        guard let url = currentURL, let source = NSImage(contentsOf: url) else { return }
+        // 表示と同じ読み込み方（EXIF の向きを反映）で読む
+        guard let url = currentURL, let source = CanvasView.decodeImage(at: url)?.image else { return }
         let image = Self.rotated(source, quarterTurns: currentRotation)
 
         let view = NSImageView(frame: NSRect(origin: .zero, size: image.size))
@@ -531,7 +567,7 @@ final class ViewerModel: ObservableObject {
         operation.jobTitle = url.lastPathComponent
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
-        if let window = NSApp.keyWindow ?? NSApp.mainWindow {
+        if let window = alertWindow {
             operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
         } else {
             operation.run()
@@ -581,17 +617,14 @@ final class ViewerModel: ObservableObject {
 
     /// スライダーから縮尺を指定する
     func setZoomScale(_ scale: CGFloat) {
-        zoomScale = scale
+        zoom.scale = scale
         canvas?.setScale(scale)
     }
 
     /// キャンバスからの縮尺の通知（描画中に呼ばれることがあるので、次のループで反映する）
     func updateZoomState(scale: CGFloat, minScale: CGFloat, maxScale: CGFloat) {
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            if self.zoomScale != scale { self.zoomScale = scale }
-            if self.zoomMinScale != minScale { self.zoomMinScale = minScale }
-            if self.zoomMaxScale != maxScale { self.zoomMaxScale = maxScale }
+            self?.zoom.update(scale: scale, minScale: minScale, maxScale: maxScale)
         }
     }
 
@@ -661,5 +694,18 @@ final class ViewerModel: ObservableObject {
         default: return false
         }
         return true
+    }
+}
+
+/// 現在の縮尺（1 = 100%）と、その最小（フィット）・最大値
+final class ZoomState: ObservableObject {
+    @Published var scale: CGFloat = 1
+    @Published private(set) var minScale: CGFloat = 1
+    @Published private(set) var maxScale: CGFloat = 4
+
+    func update(scale: CGFloat, minScale: CGFloat, maxScale: CGFloat) {
+        if self.scale != scale { self.scale = scale }
+        if self.minScale != minScale { self.minScale = minScale }
+        if self.maxScale != maxScale { self.maxScale = maxScale }
     }
 }

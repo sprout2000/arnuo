@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 /// ズーム・パン・ダブルクリックリセットを担う画像表示ビュー
@@ -21,6 +22,8 @@ final class CanvasView: NSView {
     private var targetOffset: CGPoint = .zero
     private var isPanning = false
     private var notifyOnNextLayout = false
+    /// 読み込みの番号。裏で読んでいる間に別の画像へ切り替わったら、古い結果は捨てる
+    private var loadGeneration = 0
 
     /// 表示上の回転（90° 単位・時計回りが正）。ファイルは変更しない
     var quarterTurns: Int = 0 {
@@ -79,31 +82,73 @@ final class CanvasView: NSView {
 
     // MARK: - 読み込み
 
+    /// 画像を裏で読み込む。読み終わるまでは前の画像を表示しておく（スライドショーなどで黒い画面を挟まない）
     private func loadImage() {
+        loadGeneration += 1
+        let generation = loadGeneration
+        guard let url else {
+            apply(nil)
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let decoded = CanvasView.decodeImage(at: url)
+            DispatchQueue.main.async {
+                guard let self, generation == self.loadGeneration else { return }
+                self.apply(decoded)
+            }
+        }
+    }
+
+    private func apply(_ decoded: (image: NSImage, size: CGSize)?) {
         stopAnimation()
         cancelResetAnimation()
         cancelZoomAnimation()
         zoomFactor = 1
         offset = .zero
+        image = decoded?.image
+        baseSize = decoded?.size ?? .zero
+        startAnimationIfNeeded()
+        needsDisplay = true
         window?.invalidateCursorRects(for: self)
-        guard let url, let img = NSImage(contentsOf: url) else {
-            image = nil
-            baseSize = .zero
-            needsDisplay = true
-            return
+        if image != nil {
+            notifyScale()
+        } else {
+            // 読めなかったときは、縮尺率の表示を 100% に戻す（前の画像の値を残さない）
+            onZoomStateChange?(1, 1, maxScale)
         }
-        image = img
+    }
+
+    /// 画像を読み込み、表示に使う画像と実寸（ピクセル数）を返す
+    ///
+    /// 写真は ImageIO で EXIF の向きを反映した画像にしてから使う（縦向きの写真が引き伸ばされないように）。
+    /// アニメーション GIF（コマ送りに NSBitmapImageRep が必要）、SVG（ImageIO で扱えない）、
+    /// ICO（複数サイズから最適なものを NSImage が選ぶ）は NSImage で読む
+    static func decodeImage(at url: URL) -> (image: NSImage, size: CGSize)? {
+        let ext = url.pathExtension.lowercased()
+        if !["gif", "svg", "ico"].contains(ext),
+           let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let w = props[kCGImagePropertyPixelWidth] as? Int,
+           let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,   // 埋め込みの小さな画像ではなく元の画像から
+                kCGImageSourceCreateThumbnailWithTransform: true,     // EXIF の向きを反映
+                kCGImageSourceThumbnailMaxPixelSize: max(w, h),       // 縮小せず元の大きさのまま
+                kCGImageSourceShouldCacheImmediately: true            // 描画時ではなく、ここ（裏）でデコードしておく
+            ]
+            if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+                let size = CGSize(width: cg.width, height: cg.height)
+                return (NSImage(cgImage: cg, size: size), size)
+            }
+        }
+        guard let img = NSImage(contentsOf: url) else { return nil }
         var w = 0, h = 0
         for rep in img.representations {
             w = max(w, rep.pixelsWide)
             h = max(h, rep.pixelsHigh)
         }
         // ピクセル数をそのまま実寸とする（ベクター画像などはポイントサイズ）
-        baseSize = (w > 0 && h > 0) ? CGSize(width: w, height: h) : img.size
-        startAnimationIfNeeded()
-        needsDisplay = true
-        window?.invalidateCursorRects(for: self)
-        notifyScale()
+        return (img, (w > 0 && h > 0) ? CGSize(width: w, height: h) : img.size)
     }
 
     /// 現在の縮尺と、その最小・最大値を通知（縮尺率の欄とスライダー用）
@@ -298,6 +343,15 @@ final class CanvasView: NSView {
         needsDisplay = true
     }
 
+    /// ウィンドウを広げるとフィット縮尺が大きくなり、同じ倍率でも縮尺が上限（400%）を超えるので抑える
+    private func clampZoomToMaximum() {
+        let fit = fitScale
+        guard fit > 0 else { return }
+        let limit = max(1, maxScale / fit)
+        if zoomFactor > limit { zoomFactor = limit }
+        if targetZoom > limit { targetZoom = limit }
+    }
+
     /// 指定した縮尺でのオフセットを、ウィンドウ境界内に収めた値で返す
     private func clamped(_ o: CGPoint, scale s: CGFloat) -> CGPoint {
         let maxX = max(0, (pointSize.width * s - bounds.width) / 2)
@@ -341,6 +395,7 @@ final class CanvasView: NSView {
     override func setFrameSize(_ newSize: NSSize) {
         let oldSize = frame.size
         super.setFrameSize(newSize)
+        clampZoomToMaximum()
         clampOffset()
         needsDisplay = true
         // ウィンドウのリサイズ（と、レイアウト確定前に保留した通知）で縮尺を通知
