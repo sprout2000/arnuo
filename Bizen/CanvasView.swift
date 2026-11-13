@@ -4,9 +4,16 @@ import SwiftUI
 
 /// ズーム・パン・ダブルクリックリセットを担う画像表示ビュー
 final class CanvasView: NSView {
-    var url: URL? {
-        didSet { if url != oldValue { loadImage() } }
+    /// 表示する画像と、その更新日時。どちらかが変わったら読み直す（同じ名前で上書きされたときも）
+    struct Source: Equatable {
+        var url: URL?
+        var modified: Date?
     }
+
+    var source = Source() {
+        didSet { if source != oldValue { loadImage() } }
+    }
+    private var url: URL? { source.url }
 
     private var image: NSImage?
     private var baseSize: CGSize = .zero
@@ -489,6 +496,8 @@ final class CanvasView: NSView {
 
 struct ImageCanvas: NSViewRepresentable {
     let url: URL?
+    /// ファイルの更新日時。上書きされたら読み直す
+    let modified: Date?
     let rotation: Int
     let model: ViewerModel
 
@@ -498,14 +507,14 @@ struct ImageCanvas: NSViewRepresentable {
             model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
         }
         view.quarterTurns = rotation
-        view.url = url
+        view.source = .init(url: url, modified: modified)
         model.canvas = view
         return view
     }
 
     func updateNSView(_ view: CanvasView, context: Context) {
         view.quarterTurns = rotation
-        view.url = url
+        view.source = .init(url: url, modified: modified)
         model.canvas = view
     }
 }

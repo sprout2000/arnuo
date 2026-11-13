@@ -69,9 +69,16 @@ final class ViewerModel: ObservableObject {
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
     }
 
+    /// 直前に開いたファイルと時刻（同じファイルが続けて 2 回届いたときに、2 回目を無視するため）
+    private var lastOpened: (url: URL, time: TimeInterval)?
+
     @discardableResult
     func open(url: URL) -> Bool {
         let url = url.standardizedFileURL
+        // Finder から開いたとき、AppDelegate と SwiftUI（onOpenURL）の両方に届くことがある
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = lastOpened, last.url == url, now - last.time < 1 { return true }
+        lastOpened = (url, now)
         guard isSupported(url) else {
             showUnsupportedAlert(for: url)
             return false
@@ -188,8 +195,10 @@ final class ViewerModel: ObservableObject {
     }
 
     /// サムネイル一覧の表示・非表示。スライドショー中は無効
+    /// （フルスクリーンでは一覧を表示しないので、見えないまま切り替わらないよう、フルスクリーン中も無効）
     func toggleThumbnails() {
-        guard !files.isEmpty, !isSlideshowRunning else { return }
+        guard !files.isEmpty, !isSlideshowRunning,
+              viewerWindow?.styleMask.contains(.fullScreen) != true else { return }
         showThumbnails.toggle()
     }
 
@@ -466,12 +475,9 @@ final class ViewerModel: ObservableObject {
             .ubiquitousItemDownloadingStatus, status == .notDownloaded {
             return true
         }
-        // SVG は ImageIO で扱えないので、先頭に <svg があるかで見分ける
+        // SVG は ImageIO で扱えないので、先頭部分に <svg があるかで見分ける
         if url.pathExtension.lowercased() == "svg" {
-            guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
-            defer { try? handle.close() }
-            let head = (try? handle.read(upToCount: 4096)) ?? Data()
-            return String(decoding: head, as: UTF8.self).range(of: "<svg", options: .caseInsensitive) != nil
+            return isSVG(url)
         }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               CGImageSourceGetType(source) != nil,
@@ -483,6 +489,28 @@ final class ViewerModel: ObservableObject {
     private func reject(_ url: URL) {
         rejectedFiles[url] = modificationDates[url] ?? Self.modificationDates(of: [url])[url] ?? .distantPast
         removeFromList(url)
+    }
+
+    /// SVG ファイルか。長いコメントや DOCTYPE が先頭にあっても見つけられるよう 64KB まで読み、
+    /// UTF-16 で保存されたもの（先頭に BOM があるもの）にも対応する
+    private static func isSVG(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 64 * 1024), !head.isEmpty else { return false }
+        let text: String
+        let isLittleEndian = head.starts(with: [0xFF, 0xFE])
+        if isLittleEndian || head.starts(with: [0xFE, 0xFF]) {
+            // UTF-16 は 2 バイトずつ組み合わせて文字にする（LE は下位バイトが先、BE は上位バイトが先）
+            let body = Array(head.dropFirst(2))
+            let units = stride(from: 0, to: body.count - 1, by: 2).map { i -> UInt16 in
+                isLittleEndian ? UInt16(body[i]) | UInt16(body[i + 1]) << 8
+                               : UInt16(body[i]) << 8 | UInt16(body[i + 1])
+            }
+            text = String(decoding: units, as: UTF16.self)
+        } else {
+            text = String(decoding: head, as: UTF8.self)
+        }
+        return text.range(of: "<svg", options: .caseInsensitive) != nil
     }
 
     /// 画像を一覧（サムネイル一覧と前後の移動先）から外し、表示中の画像を選び直す

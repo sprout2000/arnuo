@@ -23,7 +23,9 @@ struct ContentView: View {
                 if model.files.isEmpty {
                     placeholder
                 } else {
-                    ImageCanvas(url: model.currentURL, rotation: model.currentRotation, model: model)
+                    ImageCanvas(url: model.currentURL,
+                                modified: model.currentURL.flatMap { model.modificationDates[$0] },
+                                rotation: model.currentRotation, model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -111,7 +113,10 @@ struct ContentView: View {
                 }
                 .help("Show Exif Information")
                 .disabled(model.currentURL == nil)
-                .popover(isPresented: $showExif, arrowEdge: .bottom) {
+                // フルスクリーンではツールバーが自動で隠れて吹き出しの位置がずれるので、シートで表示する
+                .popover(isPresented: Binding(get: { showExif && !isFullScreen },
+                                              set: { showExif = $0 }),
+                         arrowEdge: .bottom) {
                     if let url = model.currentURL {
                         ExifPanel(url: url)
                     }
@@ -146,16 +151,23 @@ struct ContentView: View {
         .background(WindowConfigurator())
         .onAppear { model.installKeyMonitor() }
         .sheet(isPresented: $model.showSettings) { SettingsView() }
+        .sheet(isPresented: Binding(get: { showExif && isFullScreen }, set: { showExif = $0 })) {
+            if let url = model.currentURL {
+                ExifPanel(url: url, onDone: { showExif = false })
+            }
+        }
         // フルスクリーンでは上部のツールバーをふだん隠し、画面上端にマウスを動かすとメニューバーと一緒に出す
         .hidesToolbarInFullScreen()
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
+            showExif = false   // 吹き出しで開いていた Exif 情報は閉じる
             isFullScreen = true
             autoHideToolbarOnMacOS14()
             showEscHintBriefly()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
+            showExif = false
             isFullScreen = false
             showEscHint = false
             // フルスクリーンを終えたら、スライドショーも終える
@@ -256,6 +268,8 @@ private struct ScalePopup: View {
 /// 表示中の画像の Exif 情報を一覧にするパネル（ポップオーバーの中身）
 private struct ExifPanel: View {
     let url: URL
+    /// シートで表示するとき（フルスクリーン）の「完了」ボタンの処理。吹き出しのときは nil
+    var onDone: (() -> Void)? = nil
     @State private var rows: [ExifRow]?
 
     var body: some View {
@@ -289,8 +303,18 @@ private struct ExifPanel: View {
             } else {
                 ProgressView().controlSize(.small)
             }
+
+            if let onDone {
+                HStack {
+                    Spacer()
+                    Button("Done", action: onDone)
+                        .keyboardShortcut(.defaultAction)   // Return でも閉じる
+                }
+                .padding(.top, 4)
+            }
         }
         .font(.system(size: 12))
+        .onExitCommand { onDone?() }   // シートのときは Esc でも閉じる
         .padding(16)
         .frame(minWidth: 280, alignment: .leading)
         .task(id: url) { rows = await ExifRow.load(url) }
@@ -400,7 +424,7 @@ private struct BottomToolbar: View {
 
             if let url = model.currentURL {
                 BarDivider()
-                ImageInfoLabel(url: url)
+                ImageInfoLabel(url: url, modified: model.modificationDates[url])
             }
 
             Spacer(minLength: 16)
@@ -498,6 +522,8 @@ private struct ZoomSlider: View {
 /// 表示中の画像の種類・実際のサイズ（ピクセル数）・ファイルのディスク容量
 private struct ImageInfoLabel: View {
     let url: URL
+    /// 上書きされて更新日時が変わったら、情報を読み直す
+    let modified: Date?
     @State private var info: ImageInfo?
 
     var body: some View {
@@ -527,7 +553,7 @@ private struct ImageInfoLabel: View {
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.tail)
-        .task(id: url) { info = await ImageInfo.load(url) }
+        .task(id: ThumbnailKey(url: url, modified: modified)) { info = await ImageInfo.load(url) }
     }
 }
 
@@ -540,6 +566,9 @@ private struct ImageInfo {
 
     static func load(_ url: URL) async -> ImageInfo {
         await Task.detached(priority: .utility) {
+            // URL は読み取った値を覚えているので、上書き後の容量を読むために読み直す
+            var url = url
+            url.removeAllCachedResourceValues()
             let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey])
             let kind = values?.localizedTypeDescription ?? url.pathExtension.uppercased()
             let fileSize = values?.fileSize.map(Int64.init)
