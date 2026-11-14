@@ -683,6 +683,13 @@ struct WindowConfigurator: NSViewRepresentable {
             guard let window, observers.isEmpty else { return }
             ViewerModel.shared.viewerWindow = window
             window.contentMinSize = NSSize(width: 960, height: 640)
+            // フルスクリーンのまま起動しないよう、macOS によるウィンドウの状態の復元（フルスクリーンを含む）を使わない。
+            // 位置とサイズは、下の saveFrame / restoreFrame で自前で覚えている
+            window.isRestorable = false
+            // それでもフルスクリーンで開いた場合は、すぐに通常のウィンドウに戻す
+            DispatchQueue.main.async { [weak window] in
+                if let window, window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+            }
 
             let center = NotificationCenter.default
             let names: [Notification.Name] = [
