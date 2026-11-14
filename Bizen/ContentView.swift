@@ -275,7 +275,8 @@ final class ExifInspector: NSObject, NSWindowDelegate {
         if !panel.isVisible, panel.frameAutosaveName.isEmpty || !panel.setFrameUsingName(panel.frameAutosaveName) {
             placeNear(model.viewerWindow, panel: panel)
         }
-        panel.orderFront(nil)
+        // 開いたらインスペクタにフォーカスを移す
+        panel.makeKeyAndOrderFront(nil)
     }
 
     private func makePanel(model: ViewerModel) -> NSPanel {
@@ -285,7 +286,7 @@ final class ExifInspector: NSObject, NSWindowDelegate {
         panel.title = String(localized: "Exif Information")
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = true          // 別のアプリに切り替えたら隠す（戻ると出てくる）
-        panel.becomesKeyOnlyIfNeeded = true     // キー操作（J / K など）は画像のウィンドウに届いたままにする
+        panel.becomesKeyOnlyIfNeeded = false    // 開いたときにフォーカスを受け取れるようにする
         panel.isReleasedWhenClosed = false
         // フルスクリーンの画像のウィンドウの上にも表示できるようにする
         panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
