@@ -75,7 +75,8 @@ private struct ThumbnailCell: View {
             }
             .background(Color.secondary.opacity(0.08))
             .clipShape(shape)
-            .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected ? 3 : 2))
+            // 選択中と hover 中は同じ太さ（3pt）。それ以外は細い枠（2pt）
+            .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected || isHovering ? 3 : 2))
             .contentShape(shape)
             .onHover { isHovering = $0 }
             .onTapGesture(perform: action)
