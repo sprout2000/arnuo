@@ -200,6 +200,12 @@ final class ThinScroller: NSScroller {
         thickness
     }
 
+    /// ダークモード・ライトモードが切り替わったら、つまみと溝の色を描き直す
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         // 標準の背景や枠線は描かない
         drawKnobSlot(in: bounds, highlight: false)

@@ -29,6 +29,10 @@ struct BizenApp: App {
                 Button("Print…") { model.printCurrent() }
                     .keyboardShortcut("p", modifiers: .command)
             }
+            // 表示メニュー: ダークモード・ライトモードの切り替え
+            CommandGroup(after: .toolbar) {
+                AppearanceMenu()
+            }
             CommandMenu("Image") {
                 Button("Next Image") { model.next() }
                     .keyboardShortcut("n", modifiers: .control)
@@ -39,6 +43,46 @@ struct BizenApp: App {
                     .keyboardShortcut("g", modifiers: .control)
             }
         }
+    }
+}
+
+/// アプリの見た目（ダークモード・ライトモード）。システムの設定にかかわらず、ここで選んだほうで表示する
+enum AppearanceMode: String, CaseIterable, Identifiable {
+    case dark
+    case light
+
+    static let key = "BizenAppearance"
+    /// 初めて起動したとき（まだ選んでいないとき）はダークモード
+    static let defaultMode: AppearanceMode = .dark
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .dark: "Dark"
+        case .light: "Light"
+        }
+    }
+
+    static var current: AppearanceMode {
+        UserDefaults.standard.string(forKey: key).flatMap(AppearanceMode.init(rawValue:)) ?? defaultMode
+    }
+
+    /// アプリ全体（ウィンドウ・メニュー・ダイアログ）の見た目を切り替える
+    func apply() {
+        NSApp.appearance = NSAppearance(named: self == .dark ? .darkAqua : .aqua)
+    }
+}
+
+/// 表示メニューの「Appearance」。選んでいるほうにチェックが付く
+private struct AppearanceMenu: View {
+    @AppStorage(AppearanceMode.key) private var mode: AppearanceMode = AppearanceMode.defaultMode
+
+    var body: some View {
+        Picker("Appearance", selection: $mode) {
+            ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+        }
+        .onChange(of: mode) { mode.apply() }
     }
 }
 
@@ -63,11 +107,29 @@ struct SettingsView: View {
     private var interval: Double = ViewerModel.defaultSlideshowInterval
     @AppStorage(ViewerModel.skipTrashConfirmationKey)
     private var skipTrashConfirmation = false
+    @AppStorage(AppearanceMode.key)
+    private var appearance: AppearanceMode = AppearanceMode.defaultMode
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Settings")
                 .font(.title2.weight(.semibold))
+
+            GroupBox {
+                HStack(spacing: 10) {
+                    Text("Mode")
+                    Spacer(minLength: 12)
+                    Picker("Mode", selection: $appearance) {
+                        ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                .padding(6)
+            } label: {
+                Text("Appearance").font(.headline)
+            }
 
             GroupBox {
                 HStack(spacing: 10) {
@@ -109,6 +171,7 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onExitCommand { dismiss() }   // Esc でも閉じる
         .onChange(of: interval) { ViewerModel.shared.slideshowIntervalDidChange() }
+        .onChange(of: appearance) { appearance.apply() }
     }
 }
 
@@ -120,8 +183,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // システムの設定にかかわらず、常にダークモードで起動する
-        NSApp.appearance = NSAppearance(named: .darkAqua)
+        // システムの設定にかかわらず、選んでいるモード（初めてはダークモード）で起動する
+        AppearanceMode.current.apply()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
