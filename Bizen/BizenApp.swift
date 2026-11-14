@@ -41,6 +41,9 @@ struct BizenApp: App {
                 Divider()
                 Button("Toggle Thumbnails") { model.toggleThumbnails() }
                     .keyboardShortcut("g", modifiers: .control)
+                // Exif 情報のインスペクタを開く・閉じる（⌘E）
+                Button("Show Exif Information") { ExifInspector.shared.toggle(model: model) }
+                    .keyboardShortcut("e", modifiers: .command)
             }
         }
     }
