@@ -20,6 +20,12 @@ final class CanvasView: NSView {
 
     /// フィット縮尺に対する倍率（1 = フィット表示 / 最小）
     private var zoomFactor: CGFloat = 1
+
+    /// 「ウィンドウに合わせて表示」の状態か（拡大していない・ズームのアニメーション中でもない）
+    var isFittedToWindow: Bool {
+        guard zoomTimer == nil, resetTimer == nil else { return false }
+        return abs(zoomFactor - 1) < 1e-6
+    }
     private var offset: CGPoint = .zero
     private var lastDragPoint: CGPoint = .zero
     private var animationTimer: Timer?

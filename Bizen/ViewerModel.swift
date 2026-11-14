@@ -766,6 +766,13 @@ final class ViewerModel: ObservableObject {
             return true
         }
 
+        // ← / →: 「ウィンドウに合わせて表示」しているときはパンできないので、前・次の画像へ切り替える
+        // （拡大しているときは、これまでどおりパン。スライドショー中は previous / next の中で無視される）
+        if event.keyCode == 123 || event.keyCode == 124, canvas?.isFittedToWindow ?? true {
+            event.keyCode == 123 ? previous() : next()
+            return true
+        }
+
         // 矢印キー: ビューポートが動く向きにスクロール（→ なら右側が見える = 画像は左へ）
         let step: CGFloat = event.modifierFlags.contains(.shift) ? 80 : 20
         switch event.keyCode {
