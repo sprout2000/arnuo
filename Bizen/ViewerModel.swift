@@ -83,6 +83,11 @@ final class ViewerModel: ObservableObject {
             showUnsupportedAlert(for: url)
             return false
         }
+        // 隠しファイル（名前が「.」で始まるもの、Finder で隠す設定のもの）は開かない（一覧にも入れていない）
+        guard !Self.isHidden(url) else {
+            showHiddenFileAlert(for: url)
+            return false
+        }
         // iCloud Drive などで Mac に実体がないファイルは開かない
         guard Self.isDownloaded(url) else {
             showNotDownloadedAlert(for: url, removedFromList: false)
@@ -94,7 +99,18 @@ final class ViewerModel: ObservableObject {
             return false
         }
         let name = url.lastPathComponent
-        var list = Self.imageFiles(in: url.deletingLastPathComponent()) ?? []
+        let folder = url.deletingLastPathComponent()
+        let isSameFolder = watchedFolder?.standardizedFileURL.path == folder.standardizedFileURL.path
+        // 同じフォルダの画像を開き直したときは、「一覧から外した画像」と「確かめ済み」の記録を引き継ぐ
+        // （外した画像が一瞬だけ一覧に戻ったり、中身の確認が最初からやり直しになったりしないように）
+        if !isSameFolder {
+            rejectedFiles = [:]
+            validatedFiles = [:]
+        }
+        // 自分で開いた画像は、一覧から外していた画像でも対象に戻す
+        rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
+
+        var list = (Self.imageFiles(in: folder) ?? []).filter { rejectedFiles[$0] == nil }
         var i = list.firstIndex { $0.lastPathComponent == name }
         if i == nil {
             // サンドボックス等でフォルダを列挙できない場合は単独で表示
@@ -103,16 +119,18 @@ final class ViewerModel: ObservableObject {
         }
         files = list
         modificationDates = Self.modificationDates(of: list)
-        rejectedFiles = [:]
-        if let opened = list.firstIndex(where: { $0.lastPathComponent == name }).map({ list[$0] }) {
-            validatedFiles = [opened: modificationDates[opened] ?? .distantPast]   // 開いたファイルは確認済み
-        } else {
-            validatedFiles = [:]
+        let listed = Set(list)
+        validatedFiles = validatedFiles.filter { listed.contains($0.key) }
+        if let i {
+            validatedFiles[list[i]] = modificationDates[list[i]] ?? .distantPast   // 開いたファイルは確認済み
         }
         // 新しい一覧が 1 枚だけなら、スライドショーは続けられない
         if files.count < 2 { stopSlideshow() }
         index = i
-        watchFolder(url.deletingLastPathComponent())
+        // 同じフォルダなら、見張りはそのまま続ける
+        if !isSameFolder || folderWatcher == nil {
+            watchFolder(folder)
+        }
         validateFilesInBackground()
         // Dock アイコンの右クリックメニューに「最近開いたファイル」として並ぶ
         NSDocumentController.shared.noteNewRecentDocumentURL(url)
@@ -138,6 +156,24 @@ final class ViewerModel: ObservableObject {
             }
         }
         return dates
+    }
+
+    /// 隠しファイルか（名前が「.」で始まるもの、Finder で隠す設定のもの）
+    static func isHidden(_ url: URL) -> Bool {
+        if url.lastPathComponent.hasPrefix(".") { return true }
+        return (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true
+    }
+
+    private func showHiddenFileAlert(for url: URL) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be opened because it’s a hidden file.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        if let window = alertWindow, window.attachedSheet == nil {
+            alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
     }
 
     /// フォルダ内の対応画像（名前順）。フォルダを読めないときは nil
@@ -702,6 +738,13 @@ final class ViewerModel: ObservableObject {
               viewerWindow == nil || window === viewerWindow,
               !(window is NSPanel),
               !(window.firstResponder is NSText) else { return false }
+        // ⌘Delete（ゴミ箱に移動）を押し続けたときのキーリピートは無視する。
+        // 押し続けても画像が次々にゴミ箱へ移らず、押すたびに 1 枚だけ移るようにする
+        // （ここで止めると、メニューのキーボードショートカットにも届かない）
+        if event.keyCode == 51, event.isARepeat,
+           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+            return true
+        }
         // ⌘← / ⌘→: 前・次の画像へ移動（J / K と同じ）
         if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
             switch event.keyCode {
