@@ -229,6 +229,24 @@ final class ThinScroller: NSScroller {
 }
 
 enum Thumbnailer {
+    /// ICO は 1 つのファイルに複数の大きさの画像が入っていて、先頭が小さい画像のことがある。
+    /// いちばん大きい画像の番号を返す（ICO 以外は先頭の 0）
+    static func largestImageIndex(of source: CGImageSource, url: URL) -> Int {
+        guard url.pathExtension.lowercased() == "ico" else { return 0 }
+        var best = 0
+        var bestArea = 0
+        for i in 0..<CGImageSourceGetCount(source) {
+            guard let props = CGImageSourceCopyPropertiesAtIndex(source, i, nil) as? [CFString: Any],
+                  let w = props[kCGImagePropertyPixelWidth] as? Int,
+                  let h = props[kCGImagePropertyPixelHeight] as? Int else { continue }
+            if w * h > bestArea {
+                bestArea = w * h
+                best = i
+            }
+        }
+        return best
+    }
+
     /// サムネイルの長い辺のピクセル数。
     /// 一覧のサムネイルは 84pt 角（画像の部分は余白を除いて 74pt）なので、Retina でも 200 ピクセルあれば足りる
     static let defaultMaxPixel: CGFloat = 200
@@ -254,7 +272,8 @@ enum Thumbnailer {
                 kCGImageSourceThumbnailMaxPixelSize: maxPixel
             ]
             if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+               let cg = CGImageSourceCreateThumbnailAtIndex(
+                   source, Thumbnailer.largestImageIndex(of: source, url: url), options as CFDictionary) {
                 // メモリ上の大きさ（1 ピクセル 4 バイト）を、保存先の上限の計算に使う
                 let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
                 return (image, cg.bytesPerRow * cg.height)
