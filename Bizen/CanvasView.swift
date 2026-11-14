@@ -120,7 +120,11 @@ final class CanvasView: NSView {
             return
         }
         let limit = displayPixelLimit
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        // ImageIO はデコードの途中で、内部の .default の処理を待つことがある。
+        // こちらの優先度が高いと「優先度の逆転」になるので、同じ .default にそろえる。
+        // メインスレッドから頼むと、何も指定しなければメインスレッドの高い優先度が引き継がれてしまうので、
+        // .enforceQoS で .default に固定する
+        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
             let decoded = CanvasView.decodeImage(at: url, maxPixel: limit)
             DispatchQueue.main.async {
                 guard let self, generation == self.loadGeneration else { return }
@@ -218,7 +222,11 @@ final class CanvasView: NSView {
         guard shownLength > loadedPixelLength * 1.05 else { return }
         fullResolutionRequested = true
         let generation = loadGeneration
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        // ImageIO はデコードの途中で、内部の .default の処理を待つことがある。
+        // こちらの優先度が高いと「優先度の逆転」になるので、同じ .default にそろえる。
+        // メインスレッドから頼むと、何も指定しなければメインスレッドの高い優先度が引き継がれてしまうので、
+        // .enforceQoS で .default に固定する
+        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
             let decoded = CanvasView.decodeImage(at: url)
             DispatchQueue.main.async {
                 guard let self, generation == self.loadGeneration, let decoded else { return }

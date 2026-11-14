@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @ObservedObject var model: ViewerModel
@@ -12,8 +13,6 @@ struct ContentView: View {
     /// Exif 情報のポップオーバーを表示しているか
     /// フルスクリーン表示中か（フルスクリーンでは下部のサムネイル一覧とツールバーを表示しない）
     @State private var isFullScreen = false
-    /// Exif 情報の吹き出し（ポップオーバー）を表示しているか
-    @State private var showExif = false
     /// フルスクリーンに入った直後に「Esc で戻る」案内を表示しているか
     @State private var showEscHint = false
     @State private var escHintHideWork: DispatchWorkItem?
@@ -109,18 +108,6 @@ struct ContentView: View {
                 .help("Rotate Right 90° (view only)")
                 .disabled(model.currentURL == nil)
 
-                Button { showExif.toggle() } label: {
-                    Label("Exif Information", systemImage: "info.circle")
-                }
-                .help("Show Exif Information")
-                // フルスクリーン中は使えない（吹き出しを開くとツールバーが出たままになり、縮尺率が変わってしまうため）
-                .disabled(model.currentURL == nil || isFullScreen)
-                .popover(isPresented: $showExif, arrowEdge: .bottom) {
-                    if let url = model.currentURL {
-                        ExifPanel(url: url)
-                    }
-                }
-
                 Button { model.printCurrent() } label: {
                     Label("Print", systemImage: "printer")
                 }
@@ -154,14 +141,12 @@ struct ContentView: View {
         .hidesToolbarInFullScreen()
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
-            showExif = false   // フルスクリーンでは使えないので、開いていた Exif 情報は閉じる
             isFullScreen = true
             autoHideToolbarOnMacOS14()
             showEscHintBriefly()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
-            showExif = false
             isFullScreen = false
             showEscHint = false
             // フルスクリーンを終えたら、スライドショーも終える
@@ -308,7 +293,8 @@ private struct ExifRow {
     let value: String
 
     static func load(_ url: URL) async -> [ExifRow] {
-        await Task.detached(priority: .userInitiated) { read(url) }.value
+        // ImageIO の内部の処理（.default）を待つことがあるので、優先度の逆転にならないよう同じ優先度（.medium）にする
+        await Task.detached(priority: .medium) { read(url) }.value
     }
 
     private static func read(_ url: URL) -> [ExifRow] {
@@ -393,6 +379,20 @@ private extension View {
 /// ウィンドウ下端に固定するツールバー
 private struct BottomToolbar: View {
     @ObservedObject var model: ViewerModel
+    /// Exif 情報の吹き出し（ポップオーバー）を表示しているか
+    @State private var showExif = false
+    /// ツールバーの幅（情報欄が中央のボタンに重ならないよう、使える幅を計算するのに使う）
+    @State private var barWidth: CGFloat = 0
+
+    /// 左端からの、情報欄より手前の部分の幅（余白 8 ＋ ボタン 34 × 2 ＋ 間隔 ＋ 仕切り線）
+    private static let leadingFixedWidth: CGFloat = 8 + 34 + 4 + 34 + 4 + 13 + 4
+    /// 中央のボタンの幅の半分と、ボタンとの間の余白
+    private static let centerClearance: CGFloat = 17 + 12
+
+    /// 情報欄に使える幅。ツールバーの真ん中から、ボタンの分と左側の部分を引いた残り
+    private var infoMaxWidth: CGFloat {
+        max(0, barWidth / 2 - Self.leadingFixedWidth - Self.centerClearance)
+    }
 
     var body: some View {
         let noImage = model.currentURL == nil
@@ -407,6 +407,7 @@ private struct BottomToolbar: View {
             if let url = model.currentURL {
                 BarDivider()
                 ImageInfoLabel(url: url, modified: model.modificationDates[url])
+                    .frame(maxWidth: infoMaxWidth, alignment: .leading)
             }
 
             Spacer(minLength: 16)
@@ -423,6 +424,21 @@ private struct BottomToolbar: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
+        .background(GeometryReader { proxy in
+            Color.clear
+                .onAppear { barWidth = proxy.size.width }
+                .onChange(of: proxy.size.width) { barWidth = proxy.size.width }
+        })
+        // 中央: Exif 情報。吹き出しはボタンの上に開く
+        // （フルスクリーンでは下部ツールバーごと隠れるので、このボタンも使えない）
+        .overlay {
+            BarButton("info.circle", help: "Show Exif Information", disabled: noImage) { showExif.toggle() }
+                .popover(isPresented: $showExif, arrowEdge: .top) {
+                    if let url = model.currentURL {
+                        ExifPanel(url: url)
+                    }
+                }
+        }
         .background(.bar)
         .contentShape(Rectangle())   // バーの上のクリックやダブルクリックが画像に届かないようにする
     }
@@ -511,7 +527,9 @@ private struct ImageInfoLabel: View {
     var body: some View {
         HStack(spacing: 12) {
             if let info {
-                Text(info.kind)
+                // 形式の名前（PNG、JPEG など）を短く表示し、Finder と同じ「種類」はツールチップで見せる。
+                // 狭くて収まらないときは、この欄だけを末尾から省略する
+                Text(verbatim: info.format)
                     .help(info.kind)
                 if let size = info.pixelSize {
                     HStack(spacing: 4) {
@@ -519,6 +537,8 @@ private struct ImageInfoLabel: View {
                         Text(verbatim: "\(size.width) × \(size.height)")
                             .monospacedDigit()
                     }
+                    .fixedSize()
+                    .layoutPriority(1)
                     .help("Dimensions")
                 }
                 if let bytes = info.fileSize {
@@ -527,6 +547,8 @@ private struct ImageInfoLabel: View {
                         Text(verbatim: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
                             .monospacedDigit()
                     }
+                    .fixedSize()
+                    .layoutPriority(1)
                     .help("File Size")
                 }
             }
@@ -540,7 +562,9 @@ private struct ImageInfoLabel: View {
 }
 
 private struct ImageInfo {
-    /// Finder の「種類」と同じ表記（例: PNG イメージ）。システムの言語に合わせて表示される
+    /// 形式の名前（例: PNG、JPEG、HEIC）。下部ツールバーに表示する
+    let format: String
+    /// Finder の「種類」と同じ表記（例: PNG イメージ）。システムの言語に合わせて表示される。ツールチップに使う
     let kind: String
     /// ファイルの容量（バイト）。Finder と同じく 1000 バイト = 1 KB の表記で表示する
     let fileSize: Int64?
@@ -554,8 +578,24 @@ private struct ImageInfo {
             let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey])
             let kind = values?.localizedTypeDescription ?? url.pathExtension.uppercased()
             let fileSize = values?.fileSize.map(Int64.init)
-            return ImageInfo(kind: kind, fileSize: fileSize, pixelSize: pixelSize(of: url))
+            return ImageInfo(format: formatName(of: url), kind: kind,
+                             fileSize: fileSize, pixelSize: pixelSize(of: url))
         }.value
+    }
+
+    /// 形式の名前。中身から分かればそれを使い（拡張子と中身が違っても正しく出る）、分からなければ拡張子から決める
+    private static func formatName(of url: URL) -> String {
+        var ext = url.pathExtension.lowercased()
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
+           let preferred = type.preferredFilenameExtension {
+            ext = preferred.lowercased()
+        }
+        switch ext {
+        case "jpg", "jpeg": return "JPEG"
+        case "tif", "tiff": return "TIFF"
+        default: return ext.uppercased()
+        }
     }
 
     private static func pixelSize(of url: URL) -> (width: Int, height: Int)? {

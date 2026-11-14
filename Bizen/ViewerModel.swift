@@ -397,7 +397,9 @@ final class ViewerModel: ObservableObject {
         let modified = modificationDates[url] ?? .distantPast
         if validatedFiles[url] == modified { return }
         // ネットワーク上のフォルダなどで画面が止まらないよう、中身の確認は裏で行う
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        // ImageIO の内部の処理（.default）を待つことがあるので、優先度の逆転にならないよう .default に固定する
+        // （.enforceQoS がないと、頼んだメインスレッドの高い優先度が引き継がれてしまう）
+        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
             let readable = ViewerModel.isReadableImage(url)
             DispatchQueue.main.async {
                 guard let self, self.files.contains(url) else { return }
@@ -500,7 +502,8 @@ final class ViewerModel: ObservableObject {
         let targets = files.filter { validatedFiles[$0] != (dates[$0] ?? .distantPast) }
         guard !targets.isEmpty else { return }
 
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        // 裏の確認は急がないので .utility に固定する（頼んだメインスレッドの優先度を引き継がないように）
+        DispatchQueue.global(qos: .utility).async(qos: .utility, flags: .enforceQoS) { [weak self] in
             let batchSize = 20
             for start in stride(from: 0, to: targets.count, by: batchSize) {
                 // 新しい確認が始まっていたら、ここで打ち切る
