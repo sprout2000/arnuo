@@ -223,13 +223,24 @@ final class ThinScroller: NSScroller {
 }
 
 enum Thumbnailer {
-    private static let cache = NSCache<NSString, NSImage>()
+    /// サムネイルの長い辺のピクセル数。
+    /// 一覧のサムネイルは 84pt 角（画像の部分は余白を除いて 74pt）なので、Retina でも 200 ピクセルあれば足りる
+    static let defaultMaxPixel: CGFloat = 200
+
+    /// サムネイルの保存先。使うメモリの合計に上限を設け、超えたら古いものから捨てる
+    /// （200 ピクセルのサムネイルなら 1 枚およそ 0.1〜0.16 MB なので、1,000 枚以上を保存できる）
+    private static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.totalCostLimit = 200 * 1024 * 1024   // 200 MB
+        return cache
+    }()
 
     /// 更新日時もキャッシュのキーに含め、上書きされたファイルは新しく作り直す
-    static func thumbnail(for url: URL, modified: Date? = nil, maxPixel: CGFloat = 400) async -> NSImage? {
+    static func thumbnail(for url: URL, modified: Date? = nil,
+                          maxPixel: CGFloat = Thumbnailer.defaultMaxPixel) async -> NSImage? {
         let key = ThumbnailKey(url: url, modified: modified).cacheKey
         if let cached = cache.object(forKey: key) { return cached }
-        let image: NSImage? = await Task.detached(priority: .utility) {
+        let result: (image: NSImage, cost: Int)? = await Task.detached(priority: .utility) {
             let options: [CFString: Any] = [
                 // 写真に埋め込まれた小さな画像があればそれを使い、画像全体のデコードを避ける
                 kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
@@ -238,11 +249,19 @@ enum Thumbnailer {
             ]
             if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-                return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                // メモリ上の大きさ（1 ピクセル 4 バイト）を、保存先の上限の計算に使う
+                let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                return (image, cg.bytesPerRow * cg.height)
             }
-            return NSImage(contentsOf: url)   // SVG など ImageIO で扱えない形式
+            // SVG など ImageIO で扱えない形式。サムネイルの大きさで描いたときの量を目安にする
+            guard let image = NSImage(contentsOf: url) else { return nil }
+            let size = image.size
+            let scale = min(1, maxPixel / max(size.width, size.height, 1))
+            let cost = Int(size.width * scale) * Int(size.height * scale) * 4
+            return (image, max(cost, 1))
         }.value
-        if let image { cache.setObject(image, forKey: key) }
-        return image
+        guard let result else { return nil }
+        cache.setObject(result.image, forKey: key, cost: result.cost)
+        return result.image
     }
 }
