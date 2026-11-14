@@ -38,14 +38,6 @@ struct BizenApp: App {
                 Button("Toggle Thumbnails") { model.toggleThumbnails() }
                     .keyboardShortcut("g", modifiers: .control)
             }
-            // Help メニューの "Bizen Help" でブラウザを開く
-            CommandGroup(replacing: .help) {
-                Button("Bizen Help") {
-                    if let url = URL(string: "https://github.com/sprout2000/Bizen#readme") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-            }
         }
     }
 }
