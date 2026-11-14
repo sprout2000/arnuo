@@ -12,6 +12,8 @@ struct ContentView: View {
     /// Exif 情報のポップオーバーを表示しているか
     /// フルスクリーン表示中か（フルスクリーンでは下部のサムネイル一覧とツールバーを表示しない）
     @State private var isFullScreen = false
+    /// Exif 情報の吹き出し（ポップオーバー）を表示しているか
+    @State private var showExif = false
     /// フルスクリーンに入った直後に「Esc で戻る」案内を表示しているか
     @State private var showEscHint = false
     @State private var escHintHideWork: DispatchWorkItem?
@@ -107,13 +109,17 @@ struct ContentView: View {
                 .help("Rotate Right 90° (view only)")
                 .disabled(model.currentURL == nil)
 
-                // Exif 情報は、ツールバーとは別の小さなウィンドウ（インスペクタ）で表示する。
-                // ツールバーにくっつかないので、フルスクリーンでも縮尺や信号ボタンに影響しない
-                Button { ExifInspector.shared.toggle(model: model) } label: {
+                Button { showExif.toggle() } label: {
                     Label("Exif Information", systemImage: "info.circle")
                 }
-                .help("Show Exif Information (⌘E)")
-                .disabled(model.currentURL == nil)
+                .help("Show Exif Information")
+                // フルスクリーン中は使えない（吹き出しを開くとツールバーが出たままになり、縮尺率が変わってしまうため）
+                .disabled(model.currentURL == nil || isFullScreen)
+                .popover(isPresented: $showExif, arrowEdge: .bottom) {
+                    if let url = model.currentURL {
+                        ExifPanel(url: url)
+                    }
+                }
 
                 Button { model.printCurrent() } label: {
                     Label("Print", systemImage: "printer")
@@ -148,12 +154,14 @@ struct ContentView: View {
         .hidesToolbarInFullScreen()
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
+            showExif = false   // フルスクリーンでは使えないので、開いていた Exif 情報は閉じる
             isFullScreen = true
             autoHideToolbarOnMacOS14()
             showEscHintBriefly()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
+            showExif = false
             isFullScreen = false
             showEscHint = false
             // フルスクリーンを終えたら、スライドショーも終える
@@ -252,77 +260,6 @@ private struct ScalePopup: View {
 }
 
 /// 表示中の画像の Exif 情報を一覧にするパネル（ポップオーバーの中身）
-/// Exif 情報のインスペクタ（「プレビュー」のインスペクタのような、浮いた小さなウィンドウ）
-///
-/// 通常のウィンドウでもフルスクリーンでも同じ形で表示する。開いたまま画像を切り替えると、中身もついてくる
-final class ExifInspector: NSObject, NSWindowDelegate {
-    static let shared = ExifInspector()
-    private var panel: NSPanel?
-
-    var isShown: Bool { panel?.isVisible == true }
-
-    func toggle(model: ViewerModel) {
-        if isShown {
-            panel?.orderOut(nil)
-        } else {
-            show(model: model)
-        }
-    }
-
-    func show(model: ViewerModel) {
-        let panel = self.panel ?? makePanel(model: model)
-        self.panel = panel
-        if !panel.isVisible, panel.frameAutosaveName.isEmpty || !panel.setFrameUsingName(panel.frameAutosaveName) {
-            placeNear(model.viewerWindow, panel: panel)
-        }
-        // 開いたらインスペクタにフォーカスを移す
-        panel.makeKeyAndOrderFront(nil)
-    }
-
-    private func makePanel(model: ViewerModel) -> NSPanel {
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 320, height: 360),
-                            styleMask: [.titled, .closable, .resizable, .utilityWindow],
-                            backing: .buffered, defer: true)
-        panel.title = String(localized: "Exif Information")
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = true          // 別のアプリに切り替えたら隠す（戻ると出てくる）
-        panel.becomesKeyOnlyIfNeeded = false    // 開いたときにフォーカスを受け取れるようにする
-        panel.isReleasedWhenClosed = false
-        // フルスクリーンの画像のウィンドウの上にも表示できるようにする
-        panel.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
-        panel.contentMinSize = NSSize(width: 260, height: 160)
-        panel.contentView = NSHostingView(rootView: ExifInspectorContent(model: model))
-        panel.delegate = self
-        panel.setFrameAutosaveName("BizenExifInspector")   // 位置と大きさを覚える
-        return panel
-    }
-
-    /// 初めて開くときは、画像のウィンドウの右上あたりに置く
-    private func placeNear(_ window: NSWindow?, panel: NSPanel) {
-        guard let frame = window?.frame else { panel.center(); return }
-        let size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: frame.maxX - size.width - 24, y: frame.maxY - size.height - 80))
-    }
-}
-
-/// インスペクタの中身。表示中の画像が変わったら、その画像の Exif 情報に切り替える
-private struct ExifInspectorContent: View {
-    @ObservedObject var model: ViewerModel
-
-    var body: some View {
-        ScrollView {
-            if let url = model.currentURL {
-                ExifPanel(url: url)
-            } else {
-                Text("No Exif information")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(24)
-            }
-        }
-    }
-}
-
 private struct ExifPanel: View {
     let url: URL
     @State private var rows: [ExifRow]?
