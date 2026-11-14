@@ -96,6 +96,22 @@ final class CanvasView: NSView {
     // MARK: - 読み込み
 
     /// 画像を裏で読み込む。読み終わるまでは前の画像を表示しておく（スライドショーなどで黒い画面を挟まない）
+    /// 表示中の画像を、画面に合う大きさまで縮小して読み込んだか（元の大きさは baseSize に入っている）
+    private var isReducedImage = false
+    /// 縮小して読み込んだ画像の長い辺のピクセル数
+    private var loadedPixelLength: CGFloat = 0
+    /// 元の大きさでの読み直しを始めたか（1 枚につき 1 回だけ）
+    private var fullResolutionRequested = false
+
+    /// 最初に読み込む大きさの上限（画面の長い辺のピクセル数）。
+    /// 1 億画素を超えるような大きな画像でも、ふだんは画面に合う大きさだけメモリに展開する
+    private var displayPixelLimit: Int {
+        let screen = window?.screen ?? NSScreen.main
+        let size = screen?.frame.size ?? CGSize(width: 2560, height: 1440)
+        let scale = screen?.backingScaleFactor ?? 2
+        return Int(max(size.width, size.height) * scale)
+    }
+
     private func loadImage() {
         loadGeneration += 1
         let generation = loadGeneration
@@ -103,8 +119,9 @@ final class CanvasView: NSView {
             apply(nil)
             return
         }
+        let limit = displayPixelLimit
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let decoded = CanvasView.decodeImage(at: url)
+            let decoded = CanvasView.decodeImage(at: url, maxPixel: limit)
             DispatchQueue.main.async {
                 guard let self, generation == self.loadGeneration else { return }
                 self.apply(decoded)
@@ -112,7 +129,10 @@ final class CanvasView: NSView {
         }
     }
 
-    private func apply(_ decoded: (image: NSImage, size: CGSize)?) {
+    private func apply(_ decoded: DecodedImage?) {
+        isReducedImage = decoded?.isReduced ?? false
+        loadedPixelLength = decoded?.loadedPixelLength ?? 0
+        fullResolutionRequested = false
         stopAnimation()
         cancelResetAnimation()
         cancelZoomAnimation()
@@ -131,27 +151,49 @@ final class CanvasView: NSView {
         }
     }
 
+    /// 読み込んだ画像
+    struct DecodedImage {
+        let image: NSImage
+        /// 元の画像の実寸（EXIF の向きを反映したピクセル数）。縮尺の計算はこの大きさで行う
+        let size: CGSize
+        /// 画面に合わせて縮小して読み込んだか
+        let isReduced: Bool
+        /// 実際に読み込んだ画像の長い辺のピクセル数
+        let loadedPixelLength: CGFloat
+    }
+
     /// 画像を読み込み、表示に使う画像と実寸（ピクセル数）を返す
     ///
     /// 写真は ImageIO で EXIF の向きを反映した画像にしてから使う（縦向きの写真が引き伸ばされないように）。
+    /// maxPixel を指定すると、元の画像がそれより大きいときは長い辺がその大きさになるよう縮小して読む。
     /// アニメーション GIF（コマ送りに NSBitmapImageRep が必要）、SVG（ImageIO で扱えない）、
-    /// ICO・ICNS（複数サイズから最適なものを NSImage が選ぶ）は NSImage で読む
-    static func decodeImage(at url: URL) -> (image: NSImage, size: CGSize)? {
+    /// ICO・ICNS（複数サイズから最適なものを NSImage が選ぶ）は NSImage で読む（縮小しない）
+    static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
         let ext = url.pathExtension.lowercased()
         if !["gif", "svg", "ico", "icns"].contains(ext),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
+            // EXIF の向きが 90° 回転（5〜8）なら、見た目どおりに幅と高さを入れ替えたものが実寸
+            let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+            let fullSize = (5...8).contains(orientation)
+                ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+            let fullLength = max(w, h)
+            let length = min(fullLength, maxPixel ?? fullLength)
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,   // 埋め込みの小さな画像ではなく元の画像から
                 kCGImageSourceCreateThumbnailWithTransform: true,     // EXIF の向きを反映
-                kCGImageSourceThumbnailMaxPixelSize: max(w, h),       // 縮小せず元の大きさのまま
+                kCGImageSourceThumbnailMaxPixelSize: length,          // 元の大きさ、または画面に合う大きさ
                 kCGImageSourceShouldCacheImmediately: true            // 描画時ではなく、ここ（裏）でデコードしておく
             ]
             if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-                let size = CGSize(width: cg.width, height: cg.height)
-                return (NSImage(cgImage: cg, size: size), size)
+                let loaded = CGSize(width: cg.width, height: cg.height)
+                let reduced = length < fullLength
+                return DecodedImage(image: NSImage(cgImage: cg, size: loaded),
+                                    size: reduced ? fullSize : loaded,
+                                    isReduced: reduced,
+                                    loadedPixelLength: max(loaded.width, loaded.height))
             }
         }
         guard let img = NSImage(contentsOf: url) else { return nil }
@@ -161,7 +203,31 @@ final class CanvasView: NSView {
             h = max(h, rep.pixelsHigh)
         }
         // ピクセル数をそのまま実寸とする（ベクター画像などはポイントサイズ）
-        return (img, (w > 0 && h > 0) ? CGSize(width: w, height: h) : img.size)
+        let size = (w > 0 && h > 0) ? CGSize(width: w, height: h) : img.size
+        return DecodedImage(image: img, size: size, isReduced: false,
+                            loadedPixelLength: max(size.width, size.height))
+    }
+
+    /// 拡大して、縮小して読み込んだ画像では細かさが足りなくなったら、元の大きさで読み直す。
+    /// 読み直している間は、縮小した画像を引き伸ばして表示しておく（縮尺や表示位置はそのまま）
+    private func loadFullResolutionIfNeeded() {
+        guard isReducedImage, !fullResolutionRequested, let url, image != nil else { return }
+        let backing = window?.backingScaleFactor ?? 2
+        // 今の縮尺で画面に表示される、画像の長い辺の大きさ（画面のピクセル数）
+        let shownLength = max(baseSize.width, baseSize.height) * currentScale * backing
+        guard shownLength > loadedPixelLength * 1.05 else { return }
+        fullResolutionRequested = true
+        let generation = loadGeneration
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let decoded = CanvasView.decodeImage(at: url)
+            DispatchQueue.main.async {
+                guard let self, generation == self.loadGeneration, let decoded else { return }
+                self.image = decoded.image
+                self.isReducedImage = false
+                self.loadedPixelLength = decoded.loadedPixelLength
+                self.needsDisplay = true
+            }
+        }
     }
 
     /// 現在の縮尺と、その最小・最大値を通知（縮尺率の欄とスライダー用）
@@ -172,6 +238,7 @@ final class CanvasView: NSView {
         }
         let fit = fitScale
         onZoomStateChange?(currentScale, fit, max(fit, maxScale))
+        loadFullResolutionIfNeeded()
     }
 
     // MARK: - アニメーション GIF
