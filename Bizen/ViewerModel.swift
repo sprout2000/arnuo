@@ -7,9 +7,11 @@ final class ViewerModel: ObservableObject {
     static let shared = ViewerModel()
 
     static let supportedExtensions: Set<String> = [
-        "gif", "jpg", "jpeg", "png", "svg", "ico", "webp", "heic", "tif", "tiff", "bmp"
+        "gif", "jpg", "jpeg", "png", "svg", "ico", "webp", "heic", "avif", "tif", "tiff", "bmp"
     ]
+    /// AVIF は macOS 13 から標準で読めるが、UTType に定数がないので識別子から作る
     static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .webP, .heic, .tiff, .bmp]
+        + [UTType("public.avif")].compactMap { $0 }
 
     @Published private(set) var files: [URL] = []
     /// 各画像の更新日時。同じ名前で上書きされたことを見分けて、サムネイルを作り直すのに使う

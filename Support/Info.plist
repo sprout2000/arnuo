@@ -52,6 +52,7 @@
 				<string>com.microsoft.ico</string>
 				<string>org.webmproject.webp</string>
 				<string>public.heic</string>
+				<string>public.avif</string>
 				<string>public.tiff</string>
 				<string>com.microsoft.bmp</string>
 			</array>
