@@ -47,6 +47,7 @@ _Bizen_ requires macOS 14 Sonoma or later.
 |               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                        |
 |                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                     |
 |                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                         |
+|                       <kbd>Cmd</kbd>+<kbd>E</kbd>                       | Show / Hide Exif Information                  |
 |                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                 |
 |                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                      |
 |               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                      |
