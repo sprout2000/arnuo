@@ -35,21 +35,22 @@ _Bizen_ requires macOS 14 Sonoma or later.
 
 ### :keyboard: Keyboard Shortcuts
 
-|                                   Key                                   | Function                                   |
-| :---------------------------------------------------------------------: | :----------------------------------------- |
-| <kbd>J</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Cmd</kbd>+<kbd>→</kbd> | Next Image                                 |
-| <kbd>K</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> | Previous Image                             |
-|                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                    |
-|                       <kbd>-</kbd>, <kbd>O</kbd>                        | Zoom Out                                   |
-|                              <kbd>0</kbd>                               | Fit to Window                              |
-|           <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd>           | Pan (with <kbd>Shift</kbd> to move faster) |
-|               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                     |
-|                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                  |
-|                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                      |
-|                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                              |
-|                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                   |
-|               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                   |
-|                             <kbd>Esc</kbd>                              | Stop Slideshow / Exit Full Screen          |
+|                                   Key                                   | Function                                      |
+| :---------------------------------------------------------------------: | :-------------------------------------------- |
+| <kbd>J</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Cmd</kbd>+<kbd>→</kbd> | Next Image                                    |
+| <kbd>K</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> | Previous Image                                |
+|                       <kbd>←</kbd>, <kbd>→</kbd>                        | Previous / Next Image (when fit to window)    |
+|                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                       |
+|                       <kbd>-</kbd>, <kbd>O</kbd>                        | Zoom Out                                      |
+|                              <kbd>0</kbd>                               | Fit to Window                                 |
+|           <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd>           | Pan when zoomed in (<kbd>Shift</kbd>: faster) |
+|               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                        |
+|                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                     |
+|                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                         |
+|                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                 |
+|                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                      |
+|               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                      |
+|                             <kbd>Esc</kbd>                              | Stop Slideshow / Exit Full Screen             |
 
 ### :computer_mouse: Mouse Operations
 
