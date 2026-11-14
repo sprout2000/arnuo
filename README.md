@@ -20,7 +20,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 ## :inbox_tray: Download
 
 You can download the latest version of _Bizen_ from the releases page here:
-[https://github.com/sprout2000/Bizen/releases](https://github.com/sprout2000/Bizen/releases)
+[https://github.com/sprout2000/bizen/releases](https://github.com/sprout2000/bizen/releases)
 
 ## :green_book: Usage
 
