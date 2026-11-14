@@ -129,10 +129,10 @@ final class CanvasView: NSView {
     ///
     /// 写真は ImageIO で EXIF の向きを反映した画像にしてから使う（縦向きの写真が引き伸ばされないように）。
     /// アニメーション GIF（コマ送りに NSBitmapImageRep が必要）、SVG（ImageIO で扱えない）、
-    /// ICO（複数サイズから最適なものを NSImage が選ぶ）は NSImage で読む
+    /// ICO・ICNS（複数サイズから最適なものを NSImage が選ぶ）は NSImage で読む
     static func decodeImage(at url: URL) -> (image: NSImage, size: CGSize)? {
         let ext = url.pathExtension.lowercased()
-        if !["gif", "svg", "ico"].contains(ext),
+        if !["gif", "svg", "ico", "icns"].contains(ext),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,

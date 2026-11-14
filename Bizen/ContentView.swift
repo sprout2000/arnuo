@@ -559,7 +559,7 @@ private struct ImageInfo {
 
     private static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           // ICO は、入っている中でいちばん大きい画像のピクセル数を表示する
+           // ICO・ICNS は、入っている中でいちばん大きい画像のピクセル数を表示する
            let props = CGImageSourceCopyPropertiesAtIndex(
                source, Thumbnailer.largestImageIndex(of: source, url: url), nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,

@@ -229,10 +229,10 @@ final class ThinScroller: NSScroller {
 }
 
 enum Thumbnailer {
-    /// ICO は 1 つのファイルに複数の大きさの画像が入っていて、先頭が小さい画像のことがある。
-    /// いちばん大きい画像の番号を返す（ICO 以外は先頭の 0）
+    /// ICO・ICNS は 1 つのファイルに複数の大きさの画像が入っていて、先頭が小さい画像のことがある。
+    /// いちばん大きい画像の番号を返す（それ以外の形式は先頭の 0）
     static func largestImageIndex(of source: CGImageSource, url: URL) -> Int {
-        guard url.pathExtension.lowercased() == "ico" else { return 0 }
+        guard ["ico", "icns"].contains(url.pathExtension.lowercased()) else { return 0 }
         var best = 0
         var bestArea = 0
         for i in 0..<CGImageSourceGetCount(source) {
