@@ -126,7 +126,7 @@ struct ContentView: View {
         .frame(minWidth: 960, minHeight: 640)
         // ウィンドウ上部（タイトルバー）のツールバー
         .toolbar {
-            // 左寄せ: 開く・右に回転・共有・印刷
+            // 左寄せ: 開く・右に回転 | 共有・印刷
             ToolbarItemGroup(placement: .navigation) {
                 Button { model.openPanel() } label: {
                     Label("Open File", systemImage: "folder")
@@ -139,6 +139,9 @@ struct ContentView: View {
                 }
                 .help("Rotate Right 90° (view only)")
                 .disabled(model.currentURL == nil)
+
+                // 開く・回転と、共有・印刷の間の縦の仕切り線
+                ToolbarDivider()
 
                 // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中の画像を共有する。
                 // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは無効）。
@@ -739,6 +742,18 @@ struct ImageInfo {
             return (Int(image.size.width.rounded()), Int(image.size.height.rounded()))
         }
         return nil
+    }
+}
+
+/// 上のツールバーの縦の仕切り線。
+/// ツールバーの中の Divider は、縦横を決める HStack がないので横棒になってしまう。
+/// そこで、幅 1pt の縦長の線を自分で描く（色はシステムの仕切り線の色）
+private struct ToolbarDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color(nsColor: .separatorColor))
+            .frame(width: 1, height: 18)
+            .padding(.horizontal, 6)
     }
 }
 
