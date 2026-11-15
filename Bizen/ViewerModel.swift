@@ -261,8 +261,14 @@ final class ViewerModel: ObservableObject {
 
     /// 確認ダイアログを表示してからゴミ箱へ移動する
     func moveToTrash() {
-        // スライドショー中は無効（ツールバーのボタン・メニューの ⌘Delete とも）
-        guard !isSlideshowRunning, let url = currentURL else { return }
+        guard let url = currentURL else { return }
+        moveToTrash(url)
+    }
+
+    /// 指定した画像をゴミ箱に移す（サムネイルのコンテキストメニューから、表示中でない画像も移せる）
+    func moveToTrash(_ url: URL) {
+        // スライドショー中は無効（ツールバーのボタン・メニューの ⌘Delete・コンテキストメニューとも）
+        guard !isSlideshowRunning, files.contains(url) else { return }
         if UserDefaults.standard.bool(forKey: Self.skipTrashConfirmationKey) {
             trash(url)
             return
@@ -387,8 +393,11 @@ final class ViewerModel: ObservableObject {
         guard FileManager.default.fileExists(atPath: url.path) else {
             // 見張っているフォルダで消えたファイルは、警告せずに飛ばして、同じ向きの次の画像を表示する
             // （フォルダの見張りが一覧を作り直すより先に、その画像へ移ったとき。スライドショーも止めない）
-            if folderWatcher != nil,
-               url.deletingLastPathComponent().standardizedFileURL.path == watchedFolder?.standardizedFileURL.path {
+            // パスは、シンボリックリンクをたどった形で比べる（/var と /private/var のように、
+            // 同じフォルダでも書き方が違うことがあるため）
+            if folderWatcher != nil, let watchedFolder,
+               url.deletingLastPathComponent().resolvingSymlinksInPath().path
+                == watchedFolder.resolvingSymlinksInPath().path {
                 skipMissing(url)
             } else {
                 showMissingAlert(for: url)
@@ -598,6 +607,38 @@ final class ViewerModel: ObservableObject {
         } else if let current = index {
             index = min(current > removed ? current - 1 : current, files.count - 1)
         }
+    }
+
+    // MARK: - 閉じる
+
+    /// 開いている画像をすべて閉じ、フォルダの見張りや裏の確認もやめる。
+    /// テストの後片付けで使う（テスト用のフォルダを消したあとに、消えた画像の警告が出ないように）
+    func close() {
+        stopSlideshow()
+        folderWatcher?.cancel()
+        folderWatcher = nil
+        watchedFolder = nil
+        refreshWork?.cancel()
+        refreshWork = nil
+        validationGeneration += 1   // 実行中の裏の確認の結果を捨てる
+        files = []
+        modificationDates = [:]
+        index = nil
+    }
+
+    // MARK: - Finder・コピー
+
+    /// Finder でファイルを選んだ状態で表示する
+    func showInFinder(_ url: URL) {
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    /// 画像をクリップボードにコピーする（EXIF の向きを反映した、表示と同じ向きの画像）
+    @discardableResult
+    func copyImage(_ url: URL, to pasteboard: NSPasteboard = .general) -> Bool {
+        guard let image = CanvasView.decodeImage(at: url)?.image else { return false }
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([image])
     }
 
     // MARK: - スライドショー

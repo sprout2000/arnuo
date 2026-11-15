@@ -15,7 +15,7 @@ struct ThumbnailStrip: View {
                 LazyHStack(spacing: 10) {
                     ForEach(Array(model.files.enumerated()), id: \.element) { item in
                         ThumbnailCell(url: item.element, modified: model.modificationDates[item.element],
-                                      isSelected: item.offset == model.index) {
+                                      isSelected: item.offset == model.index, model: model) {
                             model.select(item.offset)
                         }
                     }
@@ -53,6 +53,8 @@ private struct ThumbnailCell: View {
     /// ファイルの更新日時。変わったら（上書きされたら）サムネイルを作り直す
     let modified: Date?
     let isSelected: Bool
+    /// コンテキストメニューの操作（Finder で開く・コピー・ゴミ箱）に使う
+    let model: ViewerModel
     let action: () -> Void
 
     @State private var thumbnail: NSImage?
@@ -83,6 +85,14 @@ private struct ThumbnailCell: View {
             .contentShape(shape)
             .onHover { isHovering = $0 }
             .onTapGesture(perform: action)
+            // 右クリックで開くメニュー。表示中の画像でなくても、右クリックしたサムネイルの画像が対象
+            .contextMenu {
+                Button("Show in Finder") { model.showInFinder(url) }
+                Button("Copy Image") { model.copyImage(url) }
+                Divider()
+                Button("Move to Trash") { model.moveToTrash(url) }
+                    .disabled(model.isSlideshowRunning)
+            }
             .help(url.lastPathComponent)
             .task(id: ThumbnailKey(url: url, modified: modified)) {
                 thumbnail = await Thumbnailer.thumbnail(for: url, modified: modified)
