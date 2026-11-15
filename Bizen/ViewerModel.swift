@@ -261,14 +261,8 @@ final class ViewerModel: ObservableObject {
 
     /// 確認ダイアログを表示してからゴミ箱へ移動する
     func moveToTrash() {
-        guard let url = currentURL else { return }
-        moveToTrash(url)
-    }
-
-    /// 指定した画像をゴミ箱に移す（サムネイルのコンテキストメニューから、表示中でない画像も移せる）
-    func moveToTrash(_ url: URL) {
-        // スライドショー中は無効（ツールバーのボタン・メニューの ⌘Delete・コンテキストメニューとも）
-        guard !isSlideshowRunning, files.contains(url) else { return }
+        // スライドショー中は無効（ツールバーのボタン・メニューの ⌘Delete とも）
+        guard !isSlideshowRunning, let url = currentURL else { return }
         if UserDefaults.standard.bool(forKey: Self.skipTrashConfirmationKey) {
             trash(url)
             return
@@ -624,76 +618,6 @@ final class ViewerModel: ObservableObject {
         files = []
         modificationDates = [:]
         index = nil
-    }
-
-    // MARK: - Finder・コピー
-
-    /// Finder でファイルを選んだ状態で表示する
-    func showInFinder(_ url: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-
-    /// 「画像をコピー」の何回目か（続けてコピーしたとき、前のコピーの結果で上書きしないように）
-    private var copyGeneration = 0
-
-    /// 画像をクリップボードにコピーする。EXIF の向きと、Bizen の中で回した向きを反映する（表示と同じ向き）。
-    /// 大きな画像でも固まらないように、読み込みと PNG への変換は裏で行い、終わったらクリップボードに入れる
-    /// - Parameter completion: コピーし終わったら（またはできなかったら）メインスレッドで呼ばれる
-    func copyImage(_ url: URL, to pasteboard: NSPasteboard = .general,
-                   completion: ((Bool) -> Void)? = nil) {
-        copyGeneration += 1
-        let generation = copyGeneration
-        let quarterTurns = rotations[url] ?? 0
-        // ImageIO の内部の処理と優先度をそろえる（優先度の逆転を避ける。画像の読み込みと同じ）
-        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
-            let data = Self.pngDataForCopy(at: url, quarterTurns: quarterTurns)
-            DispatchQueue.main.async {
-                // あとから別の画像をコピーしていたら、こちらの結果は捨てる
-                guard let self, generation == self.copyGeneration, let data else {
-                    completion?(false)
-                    return
-                }
-                pasteboard.clearContents()
-                completion?(pasteboard.setData(data, forType: .png))
-            }
-        }
-    }
-
-    /// コピー用の PNG データを作る（裏のスレッドで呼ぶ）。
-    /// 非圧縮の TIFF ではなく PNG にして、クリップボードが使うメモリを抑える
-    /// - Parameter quarterTurns: Bizen の中で右に回した回数（0〜3）
-    static func pngDataForCopy(at url: URL, quarterTurns: Int) -> Data? {
-        guard let image = CanvasView.decodeImage(at: url)?.image,   // EXIF の向きは反映済み
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let rotated = rotate(cgImage, quarterTurns: quarterTurns) else { return nil }
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-                data as CFMutableData, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, rotated, nil)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return data as Data
-    }
-
-    /// 画像を右（時計回り）に 90° ずつ回す
-    private static func rotate(_ image: CGImage, quarterTurns: Int) -> CGImage? {
-        let turns = ((quarterTurns % 4) + 4) % 4
-        guard turns != 0 else { return image }
-        let w = image.width, h = image.height
-        let newWidth = turns % 2 == 0 ? w : h
-        let newHeight = turns % 2 == 0 ? h : w
-        // 色空間は元の画像のもの（RGB 以外なら sRGB）
-        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
-            ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: newWidth, height: newHeight, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.interpolationQuality = .none   // 90° ずつなので、ピクセルはそのまま移すだけ
-        // 中心を原点にして回す（CGContext は上が y の正の向きなので、時計回りは負の角度）
-        context.translateBy(x: CGFloat(newWidth) / 2, y: CGFloat(newHeight) / 2)
-        context.rotate(by: -CGFloat(turns) * .pi / 2)
-        context.draw(image, in: CGRect(x: -CGFloat(w) / 2, y: -CGFloat(h) / 2,
-                                       width: CGFloat(w), height: CGFloat(h)))
-        return context.makeImage()
     }
 
     // MARK: - スライドショー
