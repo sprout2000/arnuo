@@ -520,14 +520,15 @@ private struct BottomToolbar: View {
 
             Spacer(minLength: 16)
 
-            // 右端: 等倍表示・縮尺率のプルダウン・ズームスライダー
+            // 右端: 等倍表示・縮尺率のプルダウン・ズームスライダー（スライドショー中は使えない）
+            let zoomDisabled = noImage || model.isSlideshowRunning
             Group {
                 BarButton("1.magnifyingglass", help: "Actual Size (1:1)") { model.actualSize() }
                 ZoomLevelMenu(model: model, zoom: model.zoom)
                 ZoomSlider(model: model, zoom: model.zoom)
             }
-            .disabled(noImage)
-            .opacity(noImage ? 0.35 : 1)
+            .disabled(zoomDisabled)
+            .opacity(zoomDisabled ? 0.35 : 1)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)

@@ -592,12 +592,36 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - スライドショー
 
-    /// スライドショーボタン: 始めるときはフルスクリーンにする（フルスクリーンを終えるとスライドショーも終わる）
+    /// スライドショーボタン: 始めるときはフルスクリーンにし、止めるときはフルスクリーンも解除する
+    /// （フルスクリーンを終えるとスライドショーも終わる）
     func toggleSlideshow() {
         if isSlideshowRunning {
             stopSlideshow()
+            // フルスクリーン中に下部ツールバーのボタンで止めたときは、元の画面に戻る
+            if let window = viewerWindow, window.styleMask.contains(.fullScreen) {
+                window.toggleFullScreen(nil)
+            }
             return
         }
+        guard !isSlideshowStarting else { return }
+        // 拡大していたら、まずウィンドウに合わせた表示に戻し（アニメーション 0.25 秒）、戻し終えてからスライドショーに入る
+        if let canvas, !canvas.isFittedToWindow {
+            isSlideshowStarting = true
+            canvas.resetZoom()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                guard let self else { return }
+                self.isSlideshowStarting = false
+                self.beginSlideshowInFullScreen()
+            }
+        } else {
+            beginSlideshowInFullScreen()
+        }
+    }
+
+    /// 拡大を戻している間（スライドショーに入る直前）は true。続けてボタンを押しても二重に始めない
+    private var isSlideshowStarting = false
+
+    private func beginSlideshowInFullScreen() {
         startSlideshow()
         if isSlideshowRunning, let window = viewerWindow, !window.styleMask.contains(.fullScreen) {
             window.toggleFullScreen(nil)

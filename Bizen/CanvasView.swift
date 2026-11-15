@@ -75,6 +75,17 @@ final class CanvasView: NSView {
         notifyScale()
     }
 
+    /// スライドショー中は true。ズーム（ホイール・ピンチ・キー・スライダー・ダブルクリック）とパンを受け付けない。
+    /// ロックするときに拡大していたら、ウィンドウに合わせた表示に戻す
+    var zoomLocked = false {
+        didSet {
+            guard zoomLocked, !oldValue else { return }
+            zoomLocked = false      // 戻す処理（resetZoom）自体はロックの前に行う
+            resetZoom()
+            zoomLocked = true
+        }
+    }
+
     /// 画面の下に重ねて表示しているもの（フルスクリーンのサムネイルバー）の高さ。
     /// この分を除いた領域に画像を合わせるので、「ウィンドウに合わせる」で画像がサムネイルバーの下に潜らない
     var bottomInset: CGFloat = 0 {
@@ -325,7 +336,7 @@ final class CanvasView: NSView {
     /// ズーム。animated が true のときは、目標値に向かって滑らかに近づける
     /// （連続して呼ばれた場合は目標値を積み重ね、現在の表示位置から追従する）
     func zoom(by factor: CGFloat, anchor: CGPoint? = nil, animated: Bool = true) {
-        guard image != nil, pointSize.width > 0 else { return }
+        guard !zoomLocked, image != nil, pointSize.width > 0 else { return }
         cancelResetAnimation()
         let area = imageArea
         let anchor = anchor ?? CGPoint(x: area.midX, y: area.midY)
@@ -415,6 +426,7 @@ final class CanvasView: NSView {
 
     /// フィット表示へリセット（既定ではアニメーション付き）
     func resetZoom(animated: Bool = true) {
+        guard !zoomLocked else { return }
         cancelResetAnimation()
         cancelZoomAnimation()
         let startZoom = zoomFactor
@@ -467,7 +479,7 @@ final class CanvasView: NSView {
 
     /// キーボード用のパン。ビュー座標での移動量（正の dx は画像が右へ、正の dy は画像が下へ動く）
     func pan(dx: CGFloat, dy: CGFloat) {
-        guard image != nil else { return }
+        guard !zoomLocked, image != nil else { return }
         cancelResetAnimation()
         cancelZoomAnimation()
         offset.x += dx
@@ -588,6 +600,7 @@ final class CanvasView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        guard !zoomLocked else { return }
         if event.clickCount == 2 {
             resetZoom()
             return
@@ -639,6 +652,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
         view.bottomInset = bottomInset
+        view.zoomLocked = model.isSlideshowRunning
         model.canvas = view
         return view
     }
@@ -647,6 +661,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
         view.bottomInset = bottomInset
+        view.zoomLocked = model.isSlideshowRunning   // スライドショー中はズームできない
         model.canvas = view
     }
 }
