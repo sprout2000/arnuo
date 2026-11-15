@@ -53,6 +53,30 @@ final class TemporaryFolder {
         return url
     }
 
+    /// 左半分が赤、右半分が青の PNG ファイルを作る（回した向きを確かめる用）
+    @discardableResult
+    func writeSplitImage(_ name: String, width: Int = 40, height: Int = 20) throws -> URL {
+        let url = file(name)
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            throw TestError.cannotCreateImage
+        }
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
+        context.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
+        context.fill(CGRect(x: width / 2, y: 0, width: width - width / 2, height: height))
+        guard let image = context.makeImage(),
+              let destination = CGImageDestinationCreateWithURL(
+                url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
+            throw TestError.cannotCreateImage
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { throw TestError.cannotCreateImage }
+        return url
+    }
+
     /// 複数の大きさの画像が入った ICO ファイルを作る
     @discardableResult
     func writeIcon(_ name: String, sizes: [Int]) throws -> URL {
