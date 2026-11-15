@@ -126,7 +126,7 @@ struct ContentView: View {
         .frame(minWidth: 960, minHeight: 640)
         // ウィンドウ上部（タイトルバー）のツールバー
         .toolbar {
-            // 左寄せ: 開く・右に回転・Exif 情報・印刷
+            // 左寄せ: 開く・右に回転・共有・印刷
             ToolbarItemGroup(placement: .navigation) {
                 Button { model.openPanel() } label: {
                     Label("Open File", systemImage: "folder")
@@ -138,6 +138,14 @@ struct ContentView: View {
                     Label("Rotate Right", systemImage: "rotate.right")
                 }
                 .help("Rotate Right 90° (view only)")
+                .disabled(model.currentURL == nil)
+
+                // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中のファイルを共有する。
+                // 画像がないときも同じボタンを置いたまま無効にする（ボタンの並びが変わらないように）
+                ShareLink(items: model.currentURL.map { [$0] } ?? []) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .help("Share the Current Image")
                 .disabled(model.currentURL == nil)
 
                 Button { model.printCurrent() } label: {
