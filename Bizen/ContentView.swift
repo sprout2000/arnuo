@@ -124,8 +124,47 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: 960, minHeight: 640)
-        // ウィンドウ上部（タイトルバー）のツールバー: 開く・右に回転 | 共有・印刷 … ゴミ箱
-        .modifier(TopToolbar(model: model))
+        // ウィンドウ上部（タイトルバー）のツールバー
+        .toolbar {
+            // 左寄せ: 開く・右に回転・共有・印刷
+            ToolbarItemGroup(placement: .navigation) {
+                Button { model.openPanel() } label: {
+                    Label("Open File", systemImage: "folder")
+                }
+                .help("Open File (⌘O)")
+
+                // 回転は表示のみ。ファイルは変更しない
+                Button { model.rotateRight() } label: {
+                    Label("Rotate Right", systemImage: "rotate.right")
+                }
+                .help("Rotate Right 90° (view only)")
+                .disabled(model.currentURL == nil)
+
+                // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中の画像を共有する。
+                // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは無効）。
+                // 画像がないときも同じボタンを置いたまま無効にする（ボタンの並びが変わらないように）
+                ShareLink(items: model.shareURL.map { [$0] } ?? []) {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .help("Share the Current Image")
+                .disabled(model.shareURL == nil)
+
+                Button { model.printCurrent() } label: {
+                    Label("Print", systemImage: "printer")
+                }
+                .help("Print (⌘P)")
+                .disabled(model.currentURL == nil)
+            }
+
+            // 右端: ゴミ箱へ移動
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.moveToTrash() } label: {
+                    Label("Move to Trash", systemImage: "trash")
+                }
+                .help("Move the Current File to the Trash")
+                .disabled(model.currentURL == nil || model.isSlideshowRunning)
+            }
+        }
         .navigationTitle(model.currentURL?.lastPathComponent ?? "Bizen")
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             guard let provider = providers.first else { return false }
@@ -700,112 +739,6 @@ struct ImageInfo {
             return (Int(image.size.width.rounded()), Int(image.size.height.rounded()))
         }
         return nil
-    }
-}
-
-/// ウィンドウ上部（タイトルバー）のツールバー
-///
-/// 「開く・右に回転」と「共有・印刷」の間を区切る。
-/// - macOS 26 以降: ToolbarSpacer で、2つの別々のカプセルに分ける（macOS 26 の標準の区切り方）
-/// - macOS 14・15: 縦の仕切り線を入れる
-/// ToolbarSpacer は macOS 26 からしか使えず、ツールバーの中では「if #available」で分けられないので、
-/// ツールバーそのものを OS ごとに作り分ける
-private struct TopToolbar: ViewModifier {
-    @ObservedObject var model: ViewerModel
-
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.toolbar {
-                OpenRotateItems(model: model)
-                ToolbarSpacer(.fixed, placement: .navigation)
-                SharePrintItems(model: model, showsDivider: false)
-                TrashItem(model: model)
-            }
-        } else {
-            content.toolbar {
-                OpenRotateItems(model: model)
-                SharePrintItems(model: model, showsDivider: true)
-                TrashItem(model: model)
-            }
-        }
-    }
-}
-
-/// 左寄せ: 開く・右に回転
-private struct OpenRotateItems: ToolbarContent {
-    @ObservedObject var model: ViewerModel
-
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            Button { model.openPanel() } label: {
-                Label("Open File", systemImage: "folder")
-            }
-            .help("Open File (⌘O)")
-
-            // 回転は表示のみ。ファイルは変更しない
-            Button { model.rotateRight() } label: {
-                Label("Rotate Right", systemImage: "rotate.right")
-            }
-            .help("Rotate Right 90° (view only)")
-            .disabled(model.currentURL == nil)
-        }
-    }
-}
-
-/// 左寄せ: 共有・印刷
-private struct SharePrintItems: ToolbarContent {
-    @ObservedObject var model: ViewerModel
-    /// 左に縦の仕切り線を入れるか（macOS 14・15）
-    let showsDivider: Bool
-
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            if showsDivider {
-                ToolbarDivider()
-            }
-
-            // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中の画像を共有する。
-            // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは無効）。
-            // 画像がないときも同じボタンを置いたまま無効にする（ボタンの並びが変わらないように）
-            ShareLink(items: model.shareURL.map { [$0] } ?? []) {
-                Label("Share", systemImage: "square.and.arrow.up")
-            }
-            .help("Share the Current Image")
-            .disabled(model.shareURL == nil)
-
-            Button { model.printCurrent() } label: {
-                Label("Print", systemImage: "printer")
-            }
-            .help("Print (⌘P)")
-            .disabled(model.currentURL == nil)
-        }
-    }
-}
-
-/// 右端: ゴミ箱へ移動
-private struct TrashItem: ToolbarContent {
-    @ObservedObject var model: ViewerModel
-
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            Button { model.moveToTrash() } label: {
-                Label("Move to Trash", systemImage: "trash")
-            }
-            .help("Move the Current File to the Trash")
-            .disabled(model.currentURL == nil || model.isSlideshowRunning)
-        }
-    }
-}
-
-/// 上のツールバーの縦の仕切り線（macOS 14・15）。
-/// ツールバーの中の Divider は、縦横を決める HStack がないので横棒になってしまう。
-/// そこで、幅 1pt の縦長の線を自分で描く（色はシステムの仕切り線の色）
-private struct ToolbarDivider: View {
-    var body: some View {
-        Rectangle()
-            .fill(Color(nsColor: .separatorColor))
-            .frame(width: 1, height: 18)
-            .padding(.horizontal, 2)   // ツールバーの項目どうしの間隔があるので、余白は少なめ
     }
 }
 
