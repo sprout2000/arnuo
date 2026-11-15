@@ -82,6 +82,15 @@ The arrow keys switch images when the image fits the window, and pan the image w
 
 To show the Exif information of the current image, click the ⓘ button in the center of the bottom toolbar.
 
+### :tv: Full Screen
+
+In full screen, the image fills the screen and the toolbars are hidden.
+
+- Move the pointer to the bottom edge of the screen to show the bottom toolbar. It hides again a few seconds after the pointer leaves it.
+- Click the Thumbnails button in the bottom toolbar, or press <kbd>H</kbd>, to show or hide the thumbnail strip. The image is resized so that it is not hidden behind the thumbnail strip.
+- Move the pointer to the top edge of the screen to show the menu bar and the top toolbar.
+- Press <kbd>Esc</kbd> to exit full screen.
+
 ### :gear: Settings
 
 Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
