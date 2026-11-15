@@ -71,6 +71,10 @@ final class ViewerModel: ObservableObject {
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
     }
 
+    /// 開いたファイルを「最近開いたファイル」に加えるか（テストでは false にして、
+    /// テスト用の一時ファイルが「最近開いたファイル」に並ばないようにする）
+    var addsToRecentDocuments = true
+
     /// 直前に開いたファイルと時刻（同じファイルが続けて 2 回届いたときに、2 回目を無視するため）
     private var lastOpened: (url: URL, time: TimeInterval)?
 
@@ -135,7 +139,9 @@ final class ViewerModel: ObservableObject {
         }
         validateFilesInBackground()
         // Dock アイコンの右クリックメニューに「最近開いたファイル」として並ぶ
-        NSDocumentController.shared.noteNewRecentDocumentURL(url)
+        if addsToRecentDocuments {
+            NSDocumentController.shared.noteNewRecentDocumentURL(url)
+        }
         return true
     }
 
@@ -179,13 +185,16 @@ final class ViewerModel: ObservableObject {
     }
 
     /// フォルダ内の対応画像（名前順）。フォルダを読めないときは nil
-    private static func imageFiles(in folder: URL) -> [URL]? {
+    /// （テストから使えるよう internal にしている）
+    static func imageFiles(in folder: URL) -> [URL]? {
         guard let urls = try? FileManager.default.contentsOfDirectory(
             at: folder,
             includingPropertiesForKeys: [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey],
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
         return urls
             .filter { supportedExtensions.contains($0.pathExtension.lowercased()) }
+            // 「photos.png」のような名前のフォルダは含めない（ファイルだけを対象にする）
+            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
             .filter(isDownloaded)   // Mac に実体がないファイルは一覧に入れない
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
@@ -575,7 +584,8 @@ final class ViewerModel: ObservableObject {
     }
 
     /// 画像を一覧（サムネイル一覧と前後の移動先）から外し、表示中の画像を選び直す
-    private func removeFromList(_ url: URL) {
+    /// （テストから使えるよう internal にしている）
+    func removeFromList(_ url: URL) {
         rotations[url] = nil
         modificationDates[url] = nil
         validatedFiles[url] = nil

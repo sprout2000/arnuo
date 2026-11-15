@@ -395,7 +395,8 @@ private struct ExifPanel: View {
     }
 }
 
-private struct ExifRow {
+/// （テストから使えるよう internal にしている）
+struct ExifRow {
     let label: LocalizedStringKey
     let value: String
 
@@ -451,7 +452,7 @@ private struct ExifRow {
     }
 
     /// 1 秒未満は「1/250 s」のような分数で表す
-    private static func exposure(_ seconds: Double) -> String {
+    static func exposure(_ seconds: Double) -> String {
         guard seconds > 0 else { return "" }
         if seconds < 1 { return "1/\(Int((1 / seconds).rounded())) s" }
         return number(seconds, digits: 1) + " s"
@@ -466,7 +467,7 @@ private struct ExifRow {
     }
 
     /// 小数点以下の不要な 0 を省いた数値（例: 2.0 → "2"、2.80 → "2.8"）
-    private static func number(_ value: Double, digits: Int) -> String {
+    static func number(_ value: Double, digits: Int) -> String {
         value.formatted(.number.precision(.fractionLength(0...digits)))
     }
 }
@@ -672,7 +673,8 @@ private struct ImageInfoLabel: View {
     }
 }
 
-private struct ImageInfo {
+/// （テストから使えるよう internal にしている）
+struct ImageInfo {
     /// 形式の名前（例: PNG、JPEG、HEIC）。下部ツールバーに表示する
     let format: String
     /// Finder の「種類」と同じ表記（例: PNG イメージ）。システムの言語に合わせて表示される。ツールチップに使う
@@ -695,7 +697,7 @@ private struct ImageInfo {
     }
 
     /// 形式の名前。中身から分かればそれを使い（拡張子と中身が違っても正しく出る）、分からなければ拡張子から決める
-    private static func formatName(of url: URL) -> String {
+    static func formatName(of url: URL) -> String {
         var ext = url.pathExtension.lowercased()
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
