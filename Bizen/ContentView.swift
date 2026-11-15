@@ -42,6 +42,7 @@ struct ContentView: View {
                                 // フルスクリーンでサムネイルバーを出しているときは、その上の領域に画像を合わせる
                                 // （一時的に出る下部ツールバーは含めない）
                                 bottomInset: fullScreenThumbnailsShown ? ThumbnailStrip.height + 1 : 0,
+                                zoomLocked: model.isSlideshowRunning,
                                 model: model)
                 }
             }

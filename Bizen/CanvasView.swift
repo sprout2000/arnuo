@@ -642,6 +642,10 @@ struct ImageCanvas: NSViewRepresentable {
     let rotation: Int
     /// 画面の下に重ねて表示しているもの（フルスクリーンのサムネイルバー）の高さ
     var bottomInset: CGFloat = 0
+    /// スライドショー中は true（ズームとパンを受け付けない）。
+    /// SwiftUI は、この構造体の値が変わったときだけ updateNSView を呼ぶので、
+    /// model から読むのではなく、値として受け取る（スライドショーを止めたときに確実に解除するため）
+    var zoomLocked: Bool = false
     let model: ViewerModel
 
     func makeNSView(context: Context) -> CanvasView {
@@ -652,7 +656,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
         view.bottomInset = bottomInset
-        view.zoomLocked = model.isSlideshowRunning
+        view.zoomLocked = zoomLocked
         model.canvas = view
         return view
     }
@@ -661,7 +665,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
         view.bottomInset = bottomInset
-        view.zoomLocked = model.isSlideshowRunning   // スライドショー中はズームできない
+        view.zoomLocked = zoomLocked   // スライドショー中はズームできない
         model.canvas = view
     }
 }
