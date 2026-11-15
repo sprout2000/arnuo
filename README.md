@@ -23,7 +23,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Dark mode and light mode
 - Automatic updates of the image list when files are added, removed or replaced in the folder
 - Localization in English, Japanese, German, Spanish, French, Portuguese and Simplified Chinese
-- Supported formats: `jpg`, `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `avif` and `icns`
+- Supported formats: `jpg`, `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `heif`, `avif` and `icns`
 
 <img width="480" alt="Thumbnail strip and Exif information in Bizen" src="./docs/20261115084408.png" />
 
@@ -98,8 +98,8 @@ Requirements:
 - Xcode 16 or later
 
 ```sh
-git clone https://github.com/sprout2000/bizen.git
-cd bizen
+git clone https://github.com/sprout2000/Bizen.git
+cd Bizen
 open Bizen.xcodeproj
 ```
 

@@ -7,10 +7,10 @@ final class ViewerModel: ObservableObject {
     static let shared = ViewerModel()
 
     static let supportedExtensions: Set<String> = [
-        "gif", "jpg", "jpeg", "png", "svg", "ico", "icns", "webp", "heic", "avif", "tif", "tiff", "bmp"
+        "gif", "jpg", "jpeg", "png", "svg", "ico", "icns", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"
     ]
     /// AVIF は macOS 13 から標準で読めるが、UTType に定数がないので識別子から作る
-    static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .tiff, .bmp]
+    static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp]
         + [UTType("public.avif")].compactMap { $0 }
 
     @Published private(set) var files: [URL] = []
