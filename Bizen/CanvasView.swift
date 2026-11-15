@@ -601,9 +601,9 @@ final class CanvasView: NSView {
         zoom(by: 1 + event.magnification, anchor: convert(event.locationInWindow, from: nil), animated: false)
     }
 
-    /// 右クリックで開くメニュー。表示している画像の上でだけ開く（まわりの余白では開かない）
+    /// 右クリックで開くメニュー。画像を表示していれば、まわりの余白でも開く
     override func menu(for event: NSEvent) -> NSMenu? {
-        guard image != nil, imageRect.contains(convert(event.locationInWindow, from: nil)) else { return nil }
+        guard image != nil else { return nil }
         return contextMenuProvider?()
     }
 

@@ -13,19 +13,26 @@ final class ViewerModel: ObservableObject {
     static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp]
         + [UTType("public.avif")].compactMap { $0 }
 
-    @Published private(set) var files: [URL] = []
+    @Published private(set) var files: [URL] = [] {
+        didSet { prepareShareFile() }
+    }
     /// 各画像の更新日時。同じ名前で上書きされたことを見分けて、サムネイルを作り直すのに使う
     @Published private(set) var modificationDates: [URL: Date] = [:]
     @Published private(set) var index: Int? {
         // 表示する画像が変わったら、そのファイルがまだあるか確かめる（変更の処理が終わってから）
-        didSet { DispatchQueue.main.async { [weak self] in self?.checkCurrentFile() } }
+        didSet {
+            DispatchQueue.main.async { [weak self] in self?.checkCurrentFile() }
+            prepareShareFile()
+        }
     }
     /// ウィンドウ下部のサムネイル一覧（横並び）を表示するか
     @Published var showThumbnails = false
     /// 「設定」パネル（シート）を表示しているか
     @Published var showSettings = false
     /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
-    @Published private var rotations: [URL: Int] = [:]
+    @Published private var rotations: [URL: Int] = [:] {
+        didSet { prepareShareFile() }
+    }
     /// スライドショーの実行中か
     @Published private(set) var isSlideshowRunning = false
     private var slideshowTimer: Timer?
@@ -636,10 +643,12 @@ final class ViewerModel: ObservableObject {
             self?.showInFinder(url)
         })
         // 共有: macOS 標準の「共有」メニュー（メール・メッセージ・AirDrop など）。名前は macOS が各言語で付ける
-        let picker = NSSharingServicePicker(items: [url])
+        // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは選べない）
+        let picker = NSSharingServicePicker(items: shareURL.map { [$0] } ?? [])
         sharingPicker = picker
         let share = picker.standardShareMenuItem
         share.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
+        share.isEnabled = shareURL != nil
         menu.addItem(share)
 
         menu.addItem(.separator())
@@ -658,6 +667,129 @@ final class ViewerModel: ObservableObject {
     /// Finder で、その画像を選んだ状態で表示する
     func showInFinder(_ url: URL) {
         NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    // MARK: - 共有
+
+    /// 共有用のファイルを見分けるもの（画像・回した回数・更新日時）
+    private struct ShareKey: Hashable {
+        let url: URL
+        let quarterTurns: Int
+        let modified: Date?
+    }
+
+    /// 回した向きで作った、共有用のファイル
+    @Published private var shareFiles: [ShareKey: URL] = [:]
+    /// 作っている途中の共有用のファイル（同じものを二重に作らないように）
+    private var preparingShareFiles: Set<ShareKey> = []
+
+    /// 共有用のファイルを置くフォルダ。前回の起動で残ったものは、最初に使うときに消す
+    private static let shareRoot: URL = {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("BizenShare", isDirectory: true)
+        try? FileManager.default.removeItem(at: url)
+        return url
+    }()
+
+    private var currentShareKey: ShareKey? {
+        guard let url = currentURL else { return nil }
+        return ShareKey(url: url, quarterTurns: rotations[url] ?? 0, modified: modificationDates[url])
+    }
+
+    /// 共有するファイル（ツールバーの共有ボタンと、右クリックメニューの「共有」）。
+    /// 回していなければ元のファイル。回して見ているときは、回した向きにしたコピー
+    /// （まだ作っている途中なら nil。共有ボタンは選べない）
+    var shareURL: URL? {
+        guard let key = currentShareKey else { return nil }
+        if key.quarterTurns == 0 { return key.url }
+        return shareFiles[key]
+    }
+
+    /// 表示中の画像を回して見ているなら、回した向きの共有用のファイルを裏で作っておく
+    private func prepareShareFile() {
+        guard let key = currentShareKey, key.quarterTurns != 0,
+              shareFiles[key] == nil, !preparingShareFiles.contains(key) else { return }
+        preparingShareFiles.insert(key)
+        let folder = Self.shareRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        // ImageIO の内部の処理と優先度をそろえる（優先度の逆転を避ける。画像の読み込みと同じ）
+        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
+            // 作れなかったときは、元のファイルを共有する
+            let made = Self.makeRotatedCopy(of: key.url, quarterTurns: key.quarterTurns, in: folder) ?? key.url
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.preparingShareFiles.remove(key)
+                self.shareFiles[key] = made
+            }
+        }
+    }
+
+    /// 回した向きのコピーを folder に作る。
+    /// JPEG・HEIC・HEIF・TIFF は、画像には手を加えず、向きの情報（EXIF）だけを書き換えてコピーする（画質が落ちない）。
+    /// それ以外（PNG・GIF・WebP など、向きの情報を見ないアプリが多い形式）は、回した画像を PNG で書き出す
+    /// - Parameter quarterTurns: Bizen の中で右に回した回数（1〜3）
+    static func makeRotatedCopy(of url: URL, quarterTurns: Int, in folder: URL) -> URL? {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source) else { return nil }
+
+        let losslessTypes: [UTType] = [.jpeg, .heic, .heif, .tiff]
+        if let utType = UTType(type as String), losslessTypes.contains(where: { utType.conforms(to: $0) }) {
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+            let orientation = props?[kCGImagePropertyOrientation] as? Int ?? 1
+            let destinationURL = folder.appendingPathComponent(url.lastPathComponent)
+            if let destination = CGImageDestinationCreateWithURL(destinationURL as CFURL, type, 1, nil) {
+                let options: [CFString: Any] = [
+                    kCGImageDestinationOrientation: rotatedOrientation(orientation, quarterTurns: turns)
+                ]
+                if CGImageDestinationCopyImageSource(destination, source, options as CFDictionary, nil) {
+                    return destinationURL
+                }
+            }
+        }
+
+        // 回した画像を PNG で書き出す（名前は「元の名前.png」）
+        guard let image = CanvasView.decodeImage(at: url)?.image,   // EXIF の向きは反映済み
+              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let rotated = rotate(cgImage, quarterTurns: turns) else { return nil }
+        let destinationURL = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent)
+            .appendingPathExtension("png")
+        guard let destination = CGImageDestinationCreateWithURL(
+                destinationURL as CFURL, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, rotated, nil)
+        return CGImageDestinationFinalize(destination) ? destinationURL : nil
+    }
+
+    /// EXIF の向き（1〜8）を、右（時計回り）に quarterTurns 回まわしたときの向き
+    static func rotatedOrientation(_ orientation: Int, quarterTurns: Int) -> Int {
+        // 右に1回まわしたときの向き（左右反転を含む向きも、反転したまま回る）
+        let clockwise = [1: 6, 2: 7, 3: 8, 4: 5, 5: 2, 6: 3, 7: 4, 8: 1]
+        var result = (1...8).contains(orientation) ? orientation : 1
+        for _ in 0..<(((quarterTurns % 4) + 4) % 4) {
+            result = clockwise[result] ?? 1
+        }
+        return result
+    }
+
+    /// 画像を右（時計回り）に 90° ずつ回す
+    static func rotate(_ image: CGImage, quarterTurns: Int) -> CGImage? {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        guard turns != 0 else { return image }
+        let w = image.width, h = image.height
+        let newWidth = turns % 2 == 0 ? w : h
+        let newHeight = turns % 2 == 0 ? h : w
+        // 色空間は元の画像のもの（RGB 以外なら sRGB）
+        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
+            ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(
+            data: nil, width: newWidth, height: newHeight, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .none   // 90° ずつなので、ピクセルはそのまま移すだけ
+        // 中心を原点にして回す（CGContext は上が y の正の向きなので、時計回りは負の角度）
+        context.translateBy(x: CGFloat(newWidth) / 2, y: CGFloat(newHeight) / 2)
+        context.rotate(by: -CGFloat(turns) * .pi / 2)
+        context.draw(image, in: CGRect(x: -CGFloat(w) / 2, y: -CGFloat(h) / 2,
+                                       width: CGFloat(w), height: CGFloat(h)))
+        return context.makeImage()
     }
 
     // MARK: - スライドショー

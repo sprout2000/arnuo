@@ -140,13 +140,14 @@ struct ContentView: View {
                 .help("Rotate Right 90° (view only)")
                 .disabled(model.currentURL == nil)
 
-                // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中のファイルを共有する。
+                // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中の画像を共有する。
+                // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは無効）。
                 // 画像がないときも同じボタンを置いたまま無効にする（ボタンの並びが変わらないように）
-                ShareLink(items: model.currentURL.map { [$0] } ?? []) {
+                ShareLink(items: model.shareURL.map { [$0] } ?? []) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
                 .help("Share the Current Image")
-                .disabled(model.currentURL == nil)
+                .disabled(model.shareURL == nil)
 
                 Button { model.printCurrent() } label: {
                     Label("Print", systemImage: "printer")
