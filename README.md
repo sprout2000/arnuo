@@ -91,6 +91,13 @@ In full screen, the image fills the screen and the toolbars are hidden.
 - Move the pointer to the top edge of the screen to show the menu bar and the top toolbar.
 - Press <kbd>Esc</kbd> to exit full screen.
 
+### :film_projector: Slideshow
+
+- Click the Slideshow button in the bottom toolbar to start a slideshow in full screen. If the image is zoomed in, it first returns to fit to window.
+- The slideshow shows the images in the folder in order and starts over from the first image after the last one. You can change the interval in the settings.
+- To stop the slideshow, click the Slideshow button again or press <kbd>Esc</kbd>. Full screen also ends.
+- During a slideshow, zooming, moving to the previous or next image, the thumbnail strip and moving to the Trash are not available.
+
 ### :gear: Settings
 
 Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
