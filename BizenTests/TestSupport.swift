@@ -2,10 +2,13 @@ import AppKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+@testable import Bizen
 
 /// テスト用の一時フォルダ。テストごとに新しく作り、終わったら消す
 final class TemporaryFolder {
     let url: URL
+    /// フォルダを消す直前に呼ぶ後片付け（画像を開いていた ViewerModel を閉じるなど）
+    var beforeRemoval: (() -> Void)?
 
     init() throws {
         url = FileManager.default.temporaryDirectory
@@ -14,7 +17,15 @@ final class TemporaryFolder {
     }
 
     deinit {
+        // 先に画像を閉じてフォルダの見張りをやめてから、フォルダを消す
+        // （逆の順だと、見張りが「画像が見つかりません」の警告を出してしまう）
+        beforeRemoval?()
         try? FileManager.default.removeItem(at: url)
+    }
+
+    /// このフォルダの画像を開く model を、フォルダを消す前に閉じるようにする
+    func closesBeforeRemoval(_ model: ViewerModel) {
+        beforeRemoval = { [model] in model.close() }
     }
 
     /// フォルダの中のファイルの URL

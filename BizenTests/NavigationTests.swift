@@ -18,6 +18,7 @@ struct NavigationTests {
         }
         model = ViewerModel()
         model.addsToRecentDocuments = false   // テストのファイルを「最近開いたファイル」に並べない
+        folder.closesBeforeRemoval(model)     // 後片付けで、フォルダを消す前に画像を閉じる
     }
 
     private var currentName: String? { model.currentURL?.lastPathComponent }
@@ -80,10 +81,13 @@ struct NavigationTests {
     @Test("画像が 1 枚だけなら、スライドショーは始まらない")
     func slideshowNeedsTwoImages() throws {
         let single = try TemporaryFolder()
+        single.closesBeforeRemoval(model)
         let url = try single.writeImage("only.png")
-        model.open(url: url)
-        model.startSlideshow()
-        #expect(!model.isSlideshowRunning)
+        withExtendedLifetime(single) {   // 確かめ終わるまで、フォルダを消さない
+            model.open(url: url)
+            model.startSlideshow()
+            #expect(!model.isSlideshowRunning)
+        }
     }
 
     // MARK: - 一覧から外す
