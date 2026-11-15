@@ -4,7 +4,7 @@
 
 Simple image viewer for macOS.
 
-<img width="640" alt="Image" src="./docs/20261115084347.png" />
+<img width="640" alt="Main window of Bizen showing a photo" src="./docs/20261115084347.png" />
 
 _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Joe</a> from <a href="https://pixabay.com//?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Pixabay</a>._
 
@@ -18,11 +18,14 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - 90° rotation of the view (the file is not changed)
 - Exif information
 - Printing
+- Opening images by drag and drop
+- Moving images to the Trash (with confirmation)
 - Dark mode and light mode
 - Automatic updates of the image list when files are added, removed or replaced in the folder
+- Localization in English, Japanese, German, Spanish, French, Portuguese and Simplified Chinese
 - Supported formats: `jpg`, `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `avif` and `icns`
 
-<img width="480" alt="Image" src="./docs/20261115084408.png" />
+<img width="480" alt="Thumbnail strip and Exif information in Bizen" src="./docs/20261115084408.png" />
 
 ## :inbox_tray: Download
 
@@ -31,36 +34,53 @@ You can download the latest version of _Bizen_ from the releases page here:
 
 _Bizen_ requires macOS 14 Sonoma or later.
 
+### Installation
+
+1. Download the latest release from the releases page.
+2. Move _Bizen_ to your **Applications** folder.
+3. Open _Bizen_.
+
+If macOS says that _Bizen_ can’t be opened because the developer can’t be verified, open **System Settings** > **Privacy & Security** and click **Open Anyway**.
+
 ## :green_book: Usage
 
 ### :keyboard: Keyboard Shortcuts
 
-|                                   Key                                   | Function                                      |
-| :---------------------------------------------------------------------: | :-------------------------------------------- |
-| <kbd>J</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Cmd</kbd>+<kbd>→</kbd> | Next Image                                    |
-| <kbd>K</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> | Previous Image                                |
-|                       <kbd>←</kbd>, <kbd>→</kbd>                        | Previous / Next Image (when fit to window)    |
-|                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                       |
-|                       <kbd>-</kbd>, <kbd>O</kbd>                        | Zoom Out                                      |
-|                              <kbd>0</kbd>                               | Fit to Window                                 |
-|           <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd>           | Pan when zoomed in (<kbd>Shift</kbd>: faster) |
-|               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                        |
-|                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                     |
-|                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                         |
-|                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                 |
-|                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                      |
-|               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                      |
-|                             <kbd>Esc</kbd>                              | Stop Slideshow / Exit Full Screen             |
+|                                   Key                                   | Function                                     |
+| :---------------------------------------------------------------------: | :------------------------------------------- |
+| <kbd>J</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Cmd</kbd>+<kbd>→</kbd> | Next Image                                   |
+| <kbd>K</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> | Previous Image                               |
+|                       <kbd>←</kbd>, <kbd>→</kbd>                        | Previous / Next Image, or Pan When Zoomed In |
+|                       <kbd>↑</kbd>, <kbd>↓</kbd>                        | Pan When Zoomed In                           |
+|                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                      |
+|                       <kbd>-</kbd>, <kbd>O</kbd>                        | Zoom Out                                     |
+|                              <kbd>0</kbd>                               | Fit to Window                                |
+|               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                       |
+|                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                    |
+|                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                        |
+|                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                |
+|                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                     |
+|               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                     |
+|                             <kbd>Esc</kbd>                              | Stop Slideshow / Exit Full Screen            |
+
+The arrow keys switch images when the image fits the window, and pan the image when it is zoomed in. Hold <kbd>Shift</kbd> to pan faster.
 
 ### :computer_mouse: Mouse Operations
 
 |            Mouse             | Function                       |
 | :--------------------------: | :----------------------------- |
 |             Drag             | Pan                            |
-|            Wheel             | Zoom in/out                    |
-|            Pinch             | Zoom in/out (trackpad)         |
-|         Double click         | Fit to window                  |
-| Wheel on the thumbnail strip | Scroll the thumbnails sideways |
+|            Wheel             | Zoom In / Out                  |
+|            Pinch             | Zoom In / Out (Trackpad)       |
+|         Double Click         | Fit to Window                  |
+| Wheel on the Thumbnail Strip | Scroll the Thumbnails Sideways |
+
+### :desktop_computer: Toolbars
+
+- **Top toolbar**: Open, Rotate Right, Print and Move to Trash
+- **Bottom toolbar**: Thumbnails, Slideshow, image information, Exif information and zoom controls
+
+To show the Exif information of the current image, click the ⓘ button in the center of the bottom toolbar.
 
 ### :gear: Settings
 
@@ -69,6 +89,25 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 - **Appearance**: Dark (default) or Light
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
+
+## :hammer_and_wrench: Building from Source
+
+Requirements:
+
+- macOS 14 Sonoma or later
+- Xcode 16 or later
+
+```sh
+git clone https://github.com/sprout2000/bizen.git
+cd bizen
+open Bizen.xcodeproj
+```
+
+Select the _Bizen_ scheme and choose **Product** > **Run** (<kbd>Cmd</kbd>+<kbd>R</kbd>).
+
+## :page_facing_up: License
+
+_Bizen_ is released under the [MIT License](./LICENSE.md).
 
 ## :copyright: Copyright
 
