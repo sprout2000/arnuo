@@ -4,7 +4,7 @@
 
 Simple image viewer for macOS.
 
-<img width="640" alt="Image" src="./docs/20261113062420.png" />
+<img width="640" alt="Image" src="./docs/20261115084347.png" />
 
 _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Joe</a> from <a href="https://pixabay.com//?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Pixabay</a>._
 
@@ -22,7 +22,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Automatic updates of the image list when files are added, removed or replaced in the folder
 - Supported formats: `jpg`, `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `avif` and `icns`
 
-<img width="480" alt="Image" src="./docs/20261113062449.png" />
+<img width="480" alt="Image" src="./docs/20261115084408.png" />
 
 ## :inbox_tray: Download
 
