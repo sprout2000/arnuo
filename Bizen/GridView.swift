@@ -6,6 +6,9 @@ import SwiftUI
 struct ThumbnailStrip: View {
     @ObservedObject var model: ViewerModel
 
+    /// サムネイルバーの高さ（サムネイル 84 ＋ 余白 16 ＋ スクロールバー）
+    static let height: CGFloat = 100 + ThinScroller.thickness
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -24,7 +27,7 @@ struct ThumbnailStrip: View {
                 .background(HorizontalWheelScroller())
             }
             // サムネイル（84）＋余白（16）＋スクロールバー（ThinScroller.thickness）
-            .frame(height: 100 + ThinScroller.thickness)
+            .frame(height: Self.height)
             .onAppear {
                 DispatchQueue.main.async { scrollToSelection(proxy, animated: false) }
             }

@@ -75,11 +75,54 @@ final class CanvasView: NSView {
         notifyScale()
     }
 
-    /// ウィンドウに収まる縮尺。ただし実寸より大きくはしない
+    /// 画面の下に重ねて表示しているもの（フルスクリーンのサムネイルバー）の高さ。
+    /// この分を除いた領域に画像を合わせるので、「ウィンドウに合わせる」で画像がサムネイルバーの下に潜らない
+    var bottomInset: CGFloat = 0 {
+        didSet {
+            guard bottomInset != oldValue else { return }
+            animateInset()
+        }
+    }
+    /// 実際に使っている下の余白。bottomInset に向かって滑らかに近づける
+    private var displayedInset: CGFloat = 0
+    private var insetTimer: Timer?
+
+    /// 画像を表示する領域（下の余白を除いた部分。isFlipped なので上が y = 0）
+    private var imageArea: CGRect {
+        CGRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - displayedInset))
+    }
+
+    private func animateInset() {
+        insetTimer?.invalidate()
+        let start = displayedInset
+        let end = bottomInset
+        let duration: TimeInterval = 0.2
+        let began = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let t = min(1, (ProcessInfo.processInfo.systemUptime - began) / duration)
+            let eased = t * t * (3 - 2 * t)   // 始めと終わりをゆっくりにする
+            self.displayedInset = start + (end - start) * eased
+            self.clampZoomToMaximum()
+            self.clampOffset()
+            self.needsDisplay = true
+            if t >= 1 {
+                timer.invalidate()
+                self.insetTimer = nil
+                self.window?.invalidateCursorRects(for: self)
+                self.notifyScale()   // ウィンドウに合わせた縮尺が変わったので、縮尺率の表示を更新する
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        insetTimer = timer
+    }
+
+    /// ウィンドウ（下の余白を除いた領域）に収まる縮尺。ただし実寸より大きくはしない
     private var fitScale: CGFloat {
         let size = pointSize
-        guard size.width > 0, size.height > 0, bounds.width > 0, bounds.height > 0 else { return 1 }
-        return min(1, min(bounds.width / size.width, bounds.height / size.height))
+        let area = imageArea
+        guard size.width > 0, size.height > 0, area.width > 0, area.height > 0 else { return 1 }
+        return min(1, min(area.width / size.width, area.height / size.height))
     }
 
     private var currentScale: CGFloat { fitScale * zoomFactor }
@@ -88,8 +131,9 @@ final class CanvasView: NSView {
         let s = currentScale
         let w = pointSize.width * s
         let h = pointSize.height * s
-        return CGRect(x: bounds.midX - w / 2 + offset.x,
-                      y: bounds.midY - h / 2 + offset.y,
+        let area = imageArea
+        return CGRect(x: area.midX - w / 2 + offset.x,
+                      y: area.midY - h / 2 + offset.y,
                       width: w, height: h)
     }
 
@@ -283,7 +327,8 @@ final class CanvasView: NSView {
     func zoom(by factor: CGFloat, anchor: CGPoint? = nil, animated: Bool = true) {
         guard image != nil, pointSize.width > 0 else { return }
         cancelResetAnimation()
-        let anchor = anchor ?? CGPoint(x: bounds.midX, y: bounds.midY)
+        let area = imageArea
+        let anchor = anchor ?? CGPoint(x: area.midX, y: area.midY)
         let fit = fitScale
         let animating = zoomTimer != nil
         let baseZoom = animating ? targetZoom : zoomFactor
@@ -292,10 +337,10 @@ final class CanvasView: NSView {
         // 下限 = フィット（ウィンドウ or 実寸）、上限 = 絶対縮尺 maxScale
         let newZoom = min(max(baseZoom * factor, 1), max(1, maxScale / fit))
         let ratio = newZoom / baseZoom
-        let center = CGPoint(x: bounds.midX + baseOffset.x, y: bounds.midY + baseOffset.y)
+        let center = CGPoint(x: area.midX + baseOffset.x, y: area.midY + baseOffset.y)
         let newCenter = CGPoint(x: anchor.x - (anchor.x - center.x) * ratio,
                                 y: anchor.y - (anchor.y - center.y) * ratio)
-        let newOffset = clamped(CGPoint(x: newCenter.x - bounds.midX, y: newCenter.y - bounds.midY),
+        let newOffset = clamped(CGPoint(x: newCenter.x - area.midX, y: newCenter.y - area.midY),
                                 scale: fit * newZoom)
 
         if animated {
@@ -442,16 +487,18 @@ final class CanvasView: NSView {
 
     /// 指定した縮尺でのオフセットを、ウィンドウ境界内に収めた値で返す
     private func clamped(_ o: CGPoint, scale s: CGFloat) -> CGPoint {
-        let maxX = max(0, (pointSize.width * s - bounds.width) / 2)
-        let maxY = max(0, (pointSize.height * s - bounds.height) / 2)
+        let area = imageArea
+        let maxX = max(0, (pointSize.width * s - area.width) / 2)
+        let maxY = max(0, (pointSize.height * s - area.height) / 2)
         return CGPoint(x: min(max(o.x, -maxX), maxX), y: min(max(o.y, -maxY), maxY))
     }
 
     /// パンはウィンドウ境界まで（画像の端がウィンドウの内側に入らない）
     private func clampOffset() {
         let s = currentScale
-        let maxX = max(0, (pointSize.width * s - bounds.width) / 2)
-        let maxY = max(0, (pointSize.height * s - bounds.height) / 2)
+        let area = imageArea
+        let maxX = max(0, (pointSize.width * s - area.width) / 2)
+        let maxY = max(0, (pointSize.height * s - area.height) / 2)
         offset.x = min(max(offset.x, -maxX), maxX)
         offset.y = min(max(offset.y, -maxY), maxY)
     }
@@ -580,6 +627,8 @@ struct ImageCanvas: NSViewRepresentable {
     /// ファイルの更新日時。上書きされたら読み直す
     let modified: Date?
     let rotation: Int
+    /// 画面の下に重ねて表示しているもの（フルスクリーンのサムネイルバー）の高さ
+    var bottomInset: CGFloat = 0
     let model: ViewerModel
 
     func makeNSView(context: Context) -> CanvasView {
@@ -589,6 +638,7 @@ struct ImageCanvas: NSViewRepresentable {
         }
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
+        view.bottomInset = bottomInset
         model.canvas = view
         return view
     }
@@ -596,6 +646,7 @@ struct ImageCanvas: NSViewRepresentable {
     func updateNSView(_ view: CanvasView, context: Context) {
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
+        view.bottomInset = bottomInset
         model.canvas = view
     }
 }

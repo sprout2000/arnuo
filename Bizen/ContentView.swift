@@ -10,9 +10,22 @@ struct ContentView: View {
     @State private var navVisible = true
     @State private var navHovering = false
     @State private var navHideWork: DispatchWorkItem?
-    /// Exif 情報のポップオーバーを表示しているか
-    /// フルスクリーン表示中か（フルスクリーンでは下部のサムネイル一覧とツールバーを表示しない）
+    /// フルスクリーン表示中か。フルスクリーンでは、サムネイルバーと下部ツールバーを画像の上に重ねて表示する
     @State private var isFullScreen = false
+    /// フルスクリーンで、画面の下端にマウスを動かしたときに出す下部ツールバーを表示しているか
+    @State private var fullScreenToolbarShown = false
+    /// フルスクリーンの下部ツールバーの上にマウスがあるか（ある間は隠さない）
+    @State private var fullScreenToolbarHovering = false
+    /// フルスクリーンの下部ツールバーから Exif 情報の吹き出しを開いているか（開いている間は隠さない）
+    @State private var fullScreenExifShown = false
+    @State private var fullScreenToolbarHideWork: DispatchWorkItem?
+    /// マウスが離れてから、フルスクリーンの下部ツールバーを隠すまでの秒数
+    private static let fullScreenToolbarHideDelay: TimeInterval = 2
+
+    /// フルスクリーンで、サムネイルバーを表示しているか
+    private var fullScreenThumbnailsShown: Bool {
+        isFullScreen && model.showThumbnails && !model.files.isEmpty && !model.isSlideshowRunning
+    }
     /// フルスクリーンに入った直後に「Esc で戻る」案内を表示しているか
     @State private var showEscHint = false
     @State private var escHintHideWork: DispatchWorkItem?
@@ -25,7 +38,11 @@ struct ContentView: View {
                 } else {
                     ImageCanvas(url: model.currentURL,
                                 modified: model.currentURL.flatMap { model.modificationDates[$0] },
-                                rotation: model.currentRotation, model: model)
+                                rotation: model.currentRotation,
+                                // フルスクリーンでサムネイルバーを出しているときは、その上の領域に画像を合わせる
+                                // （一時的に出る下部ツールバーは含めない）
+                                bottomInset: fullScreenThumbnailsShown ? ThumbnailStrip.height + 1 : 0,
+                                model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,6 +51,9 @@ struct ContentView: View {
             .overlay(alignment: .bottom) {
                 if isFullScreen, model.currentURL != nil {
                     ScalePopup(zoom: model.zoom)
+                        // サムネイルバーや下部ツールバーが出ているときは、その上に出す
+                        .padding(.bottom, (fullScreenThumbnailsShown ? ThumbnailStrip.height : 0)
+                                 + (fullScreenToolbarShown ? 40 : 0))
                 }
             }
             // フルスクリーンに入ったら、元の画面に戻る方法を一定時間案内する
@@ -76,7 +96,8 @@ struct ContentView: View {
                 }
             }
 
-            // フルスクリーンでは、画像を画面いっぱいに表示するため下部のバーをすべて隠す
+            // 通常のウィンドウでは、サムネイル一覧と下部ツールバーを画像の下に並べる
+            // （フルスクリーンでは、下の overlay で画像の上に重ねて表示する）
             if !isFullScreen {
                 // サムネイル一覧（グリッドボタン／H キーで表示・非表示）。
                 // スライドショー中は隠し、止めたら元の状態に戻す
@@ -89,6 +110,16 @@ struct ContentView: View {
                 // ウィンドウ下端に固定したツールバー
                 Divider()
                 BottomToolbar(model: model)
+            }
+        }
+        // フルスクリーン: 上からサムネイルバー、下部ツールバーの順に、画像の上に重ねて表示する。
+        // 画像の領域の大きさは変わらないので、縮尺率は変わらない
+        .overlay(alignment: .bottom) {
+            if isFullScreen {
+                ZStack(alignment: .bottom) {
+                    fullScreenBottomBars
+                    fullScreenBottomEdge
+                }
             }
         }
         .frame(minWidth: 960, minHeight: 640)
@@ -142,12 +173,14 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
             isFullScreen = true
+            hideFullScreenToolbar()
             autoHideToolbarOnMacOS14()
             showEscHintBriefly()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
             isFullScreen = false
+            hideFullScreenToolbar()
             showEscHint = false
             // フルスクリーンを終えたら、スライドショーも終える
             model.stopSlideshow()
@@ -198,6 +231,79 @@ struct ContentView: View {
         } else {
             scheduleNavHide()
         }
+    }
+
+    // MARK: - フルスクリーンの下部のバー
+
+    private var fullScreenBottomBars: some View {
+        VStack(spacing: 0) {
+            if fullScreenThumbnailsShown {
+                Divider()
+                ThumbnailStrip(model: model)
+                    .background(.bar)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            if fullScreenToolbarShown {
+                Divider()
+                BottomToolbar(model: model, onExifShownChange: { shown in
+                    fullScreenExifShown = shown
+                    if !shown { scheduleFullScreenToolbarHide() }
+                })
+                .onHover { hovering in
+                    fullScreenToolbarHovering = hovering
+                    if hovering {
+                        fullScreenToolbarHideWork?.cancel()
+                    } else {
+                        scheduleFullScreenToolbarHide()
+                    }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: fullScreenToolbarShown)
+        .animation(.easeInOut(duration: 0.2), value: fullScreenThumbnailsShown)
+        // サムネイルボタン（または H キー）でサムネイルバーを出し入れしたら、下部ツールバーは隠す
+        .onChange(of: model.showThumbnails) { hideFullScreenToolbar() }
+    }
+
+    /// 下部ツールバーを出す、画面の下端からの範囲（pt）。
+    /// サムネイルバーを出しているときは、スクロールバー（下から 11pt）を操作できるよう狭くする
+    private static let bottomEdgeHeight: CGFloat = 16
+    private static let bottomEdgeHeightOverThumbnails: CGFloat = 4
+
+    /// 画面の下端の近くにマウスが来たら、下部ツールバーを出す。
+    /// サムネイルバーの上でマウスを動かしただけでは出さない（選ぼうとしたサムネイルがずれないように）
+    @ViewBuilder
+    private var fullScreenBottomEdge: some View {
+        if !fullScreenToolbarShown {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: fullScreenThumbnailsShown ? Self.bottomEdgeHeightOverThumbnails : Self.bottomEdgeHeight)
+                .contentShape(Rectangle())
+                .onHover { if $0 { showFullScreenToolbar() } }
+        }
+    }
+
+    private func showFullScreenToolbar() {
+        fullScreenToolbarShown = true
+        scheduleFullScreenToolbarHide()
+    }
+
+    /// マウスがツールバーの上になく、Exif 情報も開いていなければ、一定時間後に隠す
+    private func scheduleFullScreenToolbarHide() {
+        fullScreenToolbarHideWork?.cancel()
+        let work = DispatchWorkItem {
+            if !fullScreenToolbarHovering, !fullScreenExifShown { fullScreenToolbarShown = false }
+        }
+        fullScreenToolbarHideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.fullScreenToolbarHideDelay, execute: work)
+    }
+
+    private func hideFullScreenToolbar() {
+        fullScreenToolbarHideWork?.cancel()
+        fullScreenToolbarShown = false
+        fullScreenToolbarHovering = false
+        fullScreenExifShown = false
     }
 
     private var placeholder: some View {
@@ -379,6 +485,8 @@ private extension View {
 /// ウィンドウ下端に固定するツールバー
 private struct BottomToolbar: View {
     @ObservedObject var model: ViewerModel
+    /// Exif 情報の吹き出しを開いた・閉じたときに呼ばれる（フルスクリーンで、開いている間はツールバーを隠さないため）
+    var onExifShownChange: ((Bool) -> Void)? = nil
     /// Exif 情報の吹き出し（ポップオーバー）を表示しているか
     @State private var showExif = false
     /// ツールバーの幅（情報欄が中央のボタンに重ならないよう、使える幅を計算するのに使う）
@@ -433,6 +541,7 @@ private struct BottomToolbar: View {
         // （フルスクリーンでは下部ツールバーごと隠れるので、このボタンも使えない）
         .overlay {
             BarButton("info.circle", help: "Show Exif Information", disabled: noImage) { showExif.toggle() }
+                .onChange(of: showExif) { onExifShownChange?(showExif) }
                 .popover(isPresented: $showExif, arrowEdge: .top) {
                     if let url = model.currentURL {
                         ExifPanel(url: url)

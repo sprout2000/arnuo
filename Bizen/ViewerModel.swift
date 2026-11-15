@@ -239,8 +239,8 @@ final class ViewerModel: ObservableObject {
     /// サムネイル一覧の表示・非表示。スライドショー中は無効
     /// （フルスクリーンでは一覧を表示しないので、見えないまま切り替わらないよう、フルスクリーン中も無効）
     func toggleThumbnails() {
-        guard !files.isEmpty, !isSlideshowRunning,
-              viewerWindow?.styleMask.contains(.fullScreen) != true else { return }
+        // フルスクリーン中も使える（サムネイルバーを画像の上に重ねて表示する）
+        guard !files.isEmpty, !isSlideshowRunning else { return }
         showThumbnails.toggle()
     }
 
