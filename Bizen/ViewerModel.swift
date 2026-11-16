@@ -627,48 +627,6 @@ final class ViewerModel: ObservableObject {
         index = nil
     }
 
-    // MARK: - コンテキストメニュー（表示中の画像の右クリック）
-
-    /// 共有メニューの元。メニューを開いている間、手放さないように持っておく
-    private var sharingPicker: NSSharingServicePicker?
-
-    /// 表示中の画像を右クリックしたときのメニュー（Finder で表示・共有・ゴミ箱に移す）。
-    /// スライドショー中は出さない（nil を返す）
-    func makeImageContextMenu() -> NSMenu? {
-        guard !isSlideshowRunning, let url = currentURL else { return nil }
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-
-        menu.addItem(NSMenuItem.action(title: String(localized: "Show in Finder"), symbol: "finder") { [weak self] in
-            self?.showInFinder(url)
-        })
-        // 共有: macOS 標準の「共有」メニュー（メール・メッセージ・AirDrop など）。名前は macOS が各言語で付ける
-        // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは選べない）
-        let picker = NSSharingServicePicker(items: shareURL.map { [$0] } ?? [])
-        sharingPicker = picker
-        let share = picker.standardShareMenuItem
-        share.image = NSImage(systemSymbolName: "square.and.arrow.up", accessibilityDescription: nil)
-        share.isEnabled = shareURL != nil
-        menu.addItem(share)
-
-        menu.addItem(.separator())
-        let trash = NSMenuItem.action(
-            title: String(localized: "ContextMenu.MoveToTrash", defaultValue: "Move to Trash",
-                          comment: "画像の右クリックメニューの「ゴミ箱に移す」"),
-            symbol: "trash") { [weak self] in
-            // メニューを開いている間に表示が変わっていたら（フォルダの変化など）何もしない
-            guard let self, self.currentURL == url else { return }
-            self.moveToTrash()
-        }
-        menu.addItem(trash)
-        return menu
-    }
-
-    /// Finder で、その画像を選んだ状態で表示する
-    func showInFinder(_ url: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
-
     // MARK: - 共有
 
     /// 共有用のファイルを見分けるもの（画像・回した回数・更新日時）
@@ -695,7 +653,7 @@ final class ViewerModel: ObservableObject {
         return ShareKey(url: url, quarterTurns: rotations[url] ?? 0, modified: modificationDates[url])
     }
 
-    /// 共有するファイル（ツールバーの共有ボタンと、右クリックメニューの「共有」）。
+    /// 共有するファイル（ツールバーの共有ボタン）。
     /// 回していなければ元のファイル。回して見ているときは、回した向きにしたコピー
     /// （まだ作っている途中なら nil。共有ボタンは選べない）
     var shareURL: URL? {
@@ -1035,44 +993,6 @@ final class ViewerModel: ObservableObject {
         default: return false
         }
         return true
-    }
-}
-
-/// 選んだときにクロージャを実行するメニュー項目（アイコンつき）を作る
-///
-/// AppKit は、右クリックのメニューを表示するときにメニュー項目を複製することがある。
-/// 項目自身を target にしたり、項目のサブクラスにクロージャを持たせたりすると、複製された項目では
-/// target が消えたりクロージャが写されなかったりして、選んでも何も起きない。
-/// そこで target はアプリが終わるまで残る共通のオブジェクトにし、クロージャは
-/// representedObject に入れる（どちらも複製された項目にそのまま写される）
-extension NSMenuItem {
-    /// - Parameter symbol: アイコンにする SF Symbols の名前
-    static func action(title: String, symbol: String, handler: @escaping () -> Void) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: #selector(MenuActionTarget.runAction(_:)), keyEquivalent: "")
-        item.target = MenuActionTarget.shared
-        item.representedObject = MenuAction(handler)
-        item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-        return item
-    }
-}
-
-/// メニュー項目に持たせるクロージャ
-final class MenuAction: NSObject {
-    let run: () -> Void
-
-    init(_ run: @escaping () -> Void) {
-        self.run = run
-    }
-}
-
-/// メニュー項目を選んだときに、その項目の MenuAction を実行する（すべての項目で共通の target）
-final class MenuActionTarget: NSObject {
-    static let shared = MenuActionTarget()
-
-    /// 名前を perform(_:) にすると、NSObject の perform(_:)（performSelector:）と取り違えられ、
-    /// メニュー項目がセレクタとして扱われて「unrecognized selector」の例外になる。そのため別の名前にしている
-    @objc func runAction(_ sender: NSMenuItem) {
-        (sender.representedObject as? MenuAction)?.run()
     }
 }
 

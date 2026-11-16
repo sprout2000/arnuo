@@ -47,8 +47,6 @@ final class CanvasView: NSView {
     var onZoomStateChange: ((_ scale: CGFloat, _ minScale: CGFloat, _ maxScale: CGFloat) -> Void)?
     /// 最大の拡大率（4 = 400%）
     private let maxScale: CGFloat = 4
-    /// 画像を右クリック（control＋クリック）したときに開くメニューを作る
-    var contextMenuProvider: (() -> NSMenu?)?
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
@@ -601,20 +599,7 @@ final class CanvasView: NSView {
         zoom(by: 1 + event.magnification, anchor: convert(event.locationInWindow, from: nil), animated: false)
     }
 
-    /// 右クリックで開くメニュー。画像を表示していれば、まわりの余白でも開く
-    override func menu(for event: NSEvent) -> NSMenu? {
-        guard image != nil else { return nil }
-        return contextMenuProvider?()
-    }
-
     override func mouseDown(with event: NSEvent) {
-        // control＋クリックは右クリックと同じ（パンやダブルクリックの拡大はしない）
-        if event.modifierFlags.contains(.control) {
-            if let menu = menu(for: event) {
-                NSMenu.popUpContextMenu(menu, with: event, for: self)
-            }
-            return
-        }
         guard !zoomLocked else { return }
         if event.clickCount == 2 {
             resetZoom()
@@ -668,7 +653,6 @@ struct ImageCanvas: NSViewRepresentable {
         view.onZoomStateChange = { [weak model] scale, minScale, maxScale in
             model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
         }
-        view.contextMenuProvider = { [weak model] in model?.makeImageContextMenu() }
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
         view.bottomInset = bottomInset

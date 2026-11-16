@@ -18,7 +18,6 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - 90° rotation of the view (the file is not changed)
 - Exif information
 - Sharing (rotated images are shared in the rotated orientation)
-- Context menu on the image: Show in Finder, Share and Move to Trash
 - Printing
 - Opening images by drag and drop
 - Moving images to the Trash (with confirmation)
@@ -75,7 +74,6 @@ The arrow keys switch images when the image fits the window, and pan the image w
 |            Wheel             | Zoom In / Out                  |
 |            Pinch             | Zoom In / Out (Trackpad)       |
 |         Double Click         | Fit to Window                  |
-|         Right Click          | Context Menu                   |
 | Wheel on the Thumbnail Strip | Scroll the Thumbnails Sideways |
 
 ### :desktop_computer: Toolbars
@@ -99,7 +97,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 - Click the Slideshow button in the bottom toolbar to start a slideshow in full screen. If the image is zoomed in, it first returns to fit to window.
 - The slideshow shows the images in the folder in order and starts over from the first image after the last one. You can change the interval in the settings.
 - To stop the slideshow, click the Slideshow button again or press <kbd>Esc</kbd>. Full screen also ends.
-- During a slideshow, zooming, moving to the previous or next image, the thumbnail strip, the context menu and moving to the Trash are not available.
+- During a slideshow, zooming, moving to the previous or next image, the thumbnail strip and moving to the Trash are not available.
 
 ### :gear: Settings
 
