@@ -599,6 +599,8 @@ private struct ZoomLevelMenu: View {
     let model: ViewerModel
     @ObservedObject var zoom: ZoomState
     private static let presets = [10, 25, 50, 75, 100, 150, 200, 300, 400]
+    /// メニューを置く枠の幅（「888%」とメニューの矢印が収まる幅）
+    private static let slotWidth: CGFloat = 48
 
     /// 縮尺ポップアップと同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
     private var percent: Int { Int(floor(zoom.scale * 100 + 1e-6)) }
@@ -623,14 +625,18 @@ private struct ZoomLevelMenu: View {
                 .disabled(scale < zoom.minScale - 1e-6 || scale > zoom.maxScale + 1e-6)
             }
         } label: {
+            // 幅は外側の枠（slotWidth）で決めるので、ここでは最小幅を付けない
             Text(verbatim: "\(percent)%")
                 .font(.system(size: 12).monospacedDigit())
-                .frame(minWidth: 44, alignment: .trailing)
         }
         .menuStyle(.button)
         .buttonStyle(.borderless)
         .menuIndicator(.visible)
         .fixedSize()
+        // メニューの幅は文字の幅で変わる（数字の幅がそろわないことがあり、100% を超えると桁も増える）。
+        // 幅が変わると左の「実際のサイズ」ボタンがずれるので、一番長い「400%」でも収まる幅の枠に入れて、
+        // 右寄せで置く（枠の幅は変わらないので、左のボタンは動かない）
+        .frame(width: Self.slotWidth, alignment: .trailing)
         .help("Zoom Level")
         .accessibilityLabel("Zoom Level")
     }
