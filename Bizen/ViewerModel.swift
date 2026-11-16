@@ -38,6 +38,8 @@ final class ViewerModel: ObservableObject {
     private var slideshowTimer: Timer?
     /// スライドショーで次の画像へ進むまでの秒数（「設定」で変更できる）
     static let slideshowIntervalKey = "BizenSlideshowInterval"
+    /// 前後の画像へ移るときに横にスライドさせるか（設定で切り替える。最初はスライドしない）
+    static let slideTransitionKey = "BizenSlideTransition"
     static let defaultSlideshowInterval: TimeInterval = 3
     static let slideshowIntervalRange: ClosedRange<TimeInterval> = 1...30
     private var slideshowInterval: TimeInterval {
@@ -239,6 +241,7 @@ final class ViewerModel: ObservableObject {
         let target = current + delta
         guard files.indices.contains(target) else { return false }
         lastStepDirection = delta < 0 ? -1 : 1
+        canvas?.prepareSlide(direction: delta)   // 横にスライドして切り替える
         index = target
         return true
     }
@@ -249,6 +252,10 @@ final class ViewerModel: ObservableObject {
     /// サムネイル一覧で選んだ画像を表示する（一覧は開いたまま）
     func select(_ i: Int) {
         guard !isSlideshowRunning, files.indices.contains(i) else { return }
+        // 一覧の後ろの画像なら「次へ」、前の画像なら「前へ」の向きにスライドする
+        if let current = index, current != i {
+            canvas?.prepareSlide(direction: i > current ? 1 : -1)
+        }
         index = i
     }
 

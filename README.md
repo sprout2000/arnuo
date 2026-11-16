@@ -104,6 +104,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 
 - **Appearance**: Dark (default) or Light
+- **Animation**: Slide when switching images (off by default)
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
 

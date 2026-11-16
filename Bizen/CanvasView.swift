@@ -200,6 +200,7 @@ final class CanvasView: NSView {
         image = decoded?.image
         baseSize = decoded?.size ?? .zero
         startAnimationIfNeeded()
+        startPendingSlide()
         needsDisplay = true
         window?.invalidateCursorRects(for: self)
         if image != nil {
@@ -337,6 +338,7 @@ final class CanvasView: NSView {
     /// （連続して呼ばれた場合は目標値を積み重ね、現在の表示位置から追従する）
     func zoom(by factor: CGFloat, anchor: CGPoint? = nil, animated: Bool = true) {
         guard !zoomLocked, image != nil, pointSize.width > 0 else { return }
+        finishSlide()   // スライドの途中なら、終わった状態にしてからズームする
         cancelResetAnimation()
         let area = imageArea
         let anchor = anchor ?? CGPoint(x: area.midX, y: area.midY)
@@ -427,6 +429,7 @@ final class CanvasView: NSView {
     /// フィット表示へリセット（既定ではアニメーション付き）
     func resetZoom(animated: Bool = true) {
         guard !zoomLocked else { return }
+        finishSlide()
         cancelResetAnimation()
         cancelZoomAnimation()
         let startZoom = zoomFactor
@@ -480,6 +483,7 @@ final class CanvasView: NSView {
     /// キーボード用のパン。ビュー座標での移動量（正の dx は画像が右へ、正の dy は画像が下へ動く）
     func pan(dx: CGFloat, dy: CGFloat) {
         guard !zoomLocked, image != nil else { return }
+        finishSlide()
         cancelResetAnimation()
         cancelZoomAnimation()
         offset.x += dx
@@ -520,6 +524,25 @@ final class CanvasView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor.windowBackgroundColor.setFill()
         dirtyRect.fill()
+        guard let snapshot = slideSnapshot else {
+            drawImage(in: dirtyRect)
+            return
+        }
+        // スライド中: 前の画像（写し取ったもの）を押し出しながら、新しい画像を反対側から入れる
+        let width = bounds.width
+        let moved = width * slideEasedProgress * slideDirection
+        snapshot.draw(in: bounds.offsetBy(dx: -moved, dy: 0), from: .zero, operation: .sourceOver,
+                      fraction: 1, respectFlipped: true, hints: nil)
+        NSGraphicsContext.saveGraphicsState()
+        let transform = NSAffineTransform()
+        transform.translateX(by: width * slideDirection - moved, yBy: 0)
+        transform.concat()
+        drawImage(in: bounds)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// 画像を、いまの縮尺・位置・向きで描く
+    private func drawImage(in dirtyRect: NSRect) {
         guard let image else { return }
         let rect = imageRect
         guard rect.intersects(dirtyRect) else { return }
@@ -537,6 +560,81 @@ final class CanvasView: NSView {
                    from: .zero, operation: .sourceOver, fraction: 1,
                    respectFlipped: true, hints: nil)
         NSGraphicsContext.restoreGraphicsState()
+    }
+
+    // MARK: - 前後の画像へのスライド
+
+    /// スライドにかける時間（秒）
+    private static let slideDuration: TimeInterval = 0.25
+    /// 次の画像の読み込みにこれより長くかかったら、スライドせずにそのまま切り替える（秒）。
+    /// 大きな画像で、待たされたあとに遅れてスライドするのを避ける
+    private static let slideMaxWait: TimeInterval = 0.5
+
+    /// 次の画像が読み込まれたら始めるスライド
+    private struct PendingSlide {
+        let snapshot: NSImage
+        let direction: CGFloat
+        let requestedAt: TimeInterval
+    }
+    private var pendingSlide: PendingSlide?
+    /// スライド中の、前の画像を写し取ったもの（スライドしていないときは nil）
+    private var slideSnapshot: NSImage?
+    /// 1 = 次へ（左へ押し出す）、-1 = 前へ（右へ押し出す）
+    private var slideDirection: CGFloat = 1
+    private var slideStartedAt: TimeInterval = 0
+    private var slideTimer: Timer?
+
+    /// スライドの進み具合（0〜1）。終わりに向かってゆっくりになる
+    private var slideEasedProgress: CGFloat {
+        let t = min(max((ProcessInfo.processInfo.systemUptime - slideStartedAt) / Self.slideDuration, 0), 1)
+        return CGFloat(1 - pow(1 - t, 3))
+    }
+
+    /// 前後の画像へ移る直前に呼ぶ。いまの表示を写し取っておき、次の画像が読み込まれたらスライドさせる
+    /// - Parameter direction: 1 = 次へ、-1 = 前へ
+    func prepareSlide(direction: Int) {
+        finishSlide()   // 前のスライドの途中なら、終わった状態にしてから写し取る
+        pendingSlide = nil
+        // 設定でスライドを選んでいないとき（最初の状態）と、「視差効果を減らす」がオンのときは、スライドしない
+        guard UserDefaults.standard.bool(forKey: ViewerModel.slideTransitionKey),
+              image != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              bounds.width > 0, bounds.height > 0,
+              let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        cacheDisplay(in: bounds, to: rep)
+        let snapshot = NSImage(size: bounds.size)
+        snapshot.addRepresentation(rep)
+        pendingSlide = PendingSlide(snapshot: snapshot, direction: direction < 0 ? -1 : 1,
+                                    requestedAt: ProcessInfo.processInfo.systemUptime)
+    }
+
+    /// 次の画像が読み込まれたときに、用意しておいたスライドを始める
+    private func startPendingSlide() {
+        guard let pending = pendingSlide else { return }
+        pendingSlide = nil
+        guard image != nil,
+              ProcessInfo.processInfo.systemUptime - pending.requestedAt <= Self.slideMaxWait else { return }
+        slideSnapshot = pending.snapshot
+        slideDirection = pending.direction
+        slideStartedAt = ProcessInfo.processInfo.systemUptime
+        slideTimer?.invalidate()
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            self.needsDisplay = true
+            if ProcessInfo.processInfo.systemUptime - self.slideStartedAt >= Self.slideDuration {
+                self.finishSlide()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        slideTimer = timer
+    }
+
+    /// スライドをその場で終わらせる（新しい画像だけを表示する）
+    private func finishSlide() {
+        slideTimer?.invalidate()
+        slideTimer = nil
+        guard slideSnapshot != nil else { return }
+        slideSnapshot = nil
+        needsDisplay = true
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -601,6 +699,7 @@ final class CanvasView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard !zoomLocked else { return }
+        finishSlide()
         if event.clickCount == 2 {
             resetZoom()
             return

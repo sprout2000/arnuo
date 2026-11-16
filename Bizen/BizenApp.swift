@@ -109,6 +109,8 @@ struct SettingsView: View {
     private var skipTrashConfirmation = false
     @AppStorage(AppearanceMode.key)
     private var appearance: AppearanceMode = AppearanceMode.defaultMode
+    @AppStorage(ViewerModel.slideTransitionKey)
+    private var slideTransition = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -129,6 +131,14 @@ struct SettingsView: View {
                 .padding(6)
             } label: {
                 Text("Appearance").font(.headline)
+            }
+
+            GroupBox {
+                Toggle("Slide when switching images", isOn: $slideTransition)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
+            } label: {
+                Text("Animation").font(.headline)
             }
 
             GroupBox {
