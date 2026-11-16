@@ -931,6 +931,17 @@ final class ViewerModel: ObservableObject {
     func resetZoom() { canvas?.resetZoom() }
     func actualSize() { canvas?.actualSize() }
 
+    /// 「実際のサイズ」ボタン: ウィンドウに合わせた表示なら実際のサイズ（1:1）に、
+    /// それ以外（拡大・縮小している）ならウィンドウに合わせた表示に切り替える
+    func toggleActualSize() {
+        guard let canvas else { return }
+        if canvas.isFittedToWindow {
+            canvas.actualSize()
+        } else {
+            canvas.resetZoom()
+        }
+    }
+
     /// スライダーから縮尺を指定する
     func setZoomScale(_ scale: CGFloat) {
         zoom.scale = scale

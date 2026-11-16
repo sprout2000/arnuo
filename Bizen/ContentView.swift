@@ -534,7 +534,7 @@ private struct BottomToolbar: View {
             // 右端: 等倍表示・縮尺率のプルダウン・ズームスライダー（スライドショー中は使えない）
             let zoomDisabled = noImage || model.isSlideshowRunning
             Group {
-                BarButton("1.magnifyingglass", help: "Actual Size (1:1)") { model.actualSize() }
+                ActualSizeButton(model: model, zoom: model.zoom)
                 ZoomLevelMenu(model: model, zoom: model.zoom)
                 ZoomSlider(model: model, zoom: model.zoom)
             }
@@ -566,6 +566,24 @@ private struct BottomToolbar: View {
 }
 
 /// 現在の縮尺率を表示し、プルダウンで縮尺率を選べる欄
+/// 「実際のサイズ」と「ウィンドウに合わせる」を切り替えるボタン。
+/// ウィンドウに合わせた表示のときは「実際のサイズ」のアイコン、それ以外のときは「ウィンドウに合わせる」のアイコンにする
+private struct ActualSizeButton: View {
+    let model: ViewerModel
+    @ObservedObject var zoom: ZoomState
+
+    /// ウィンドウに合わせた表示か（いまの縮尺が、フィットの縮尺と同じ）
+    private var isFitted: Bool { abs(zoom.scale - zoom.minScale) < 1e-4 }
+
+    var body: some View {
+        // 同じボタンのままアイコンだけ変える（ポインターを乗せたときの表示が途切れないように）
+        BarButton(isFitted ? "1.magnifyingglass" : "arrow.down.right.and.arrow.up.left",
+                  help: isFitted ? "Actual Size (1:1)" : "Fit to Window") {
+            model.toggleActualSize()
+        }
+    }
+}
+
 private struct ZoomLevelMenu: View {
     let model: ViewerModel
     @ObservedObject var zoom: ZoomState
