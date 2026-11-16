@@ -752,6 +752,11 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - スライドショー
 
+    /// フルスクリーンにする・解除する（下部ツールバーの右端のボタン）
+    func toggleFullScreen() {
+        viewerWindow?.toggleFullScreen(nil)
+    }
+
     /// スライドショーボタン: 始めるときはフルスクリーンにし、止めるときはフルスクリーンも解除する
     /// （フルスクリーンを終えるとスライドショーも終わる）
     func toggleSlideshow() {

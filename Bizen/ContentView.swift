@@ -255,7 +255,7 @@ struct ContentView: View {
             }
             if fullScreenToolbarShown {
                 Divider()
-                BottomToolbar(model: model, onExifShownChange: { shown in
+                BottomToolbar(model: model, isFullScreen: true, onExifShownChange: { shown in
                     fullScreenExifShown = shown
                     if !shown { scheduleFullScreenToolbarHide() }
                 })
@@ -497,6 +497,8 @@ private extension View {
 private struct BottomToolbar: View {
     @ObservedObject var model: ViewerModel
     /// Exif 情報の吹き出しを開いた・閉じたときに呼ばれる（フルスクリーンで、開いている間はツールバーを隠さないため）
+    /// フルスクリーン中か（右端のフルスクリーンのボタンのアイコンを切り替える）
+    var isFullScreen = false
     var onExifShownChange: ((Bool) -> Void)? = nil
     /// Exif 情報の吹き出し（ポップオーバー）を表示しているか
     @State private var showExif = false
@@ -540,6 +542,14 @@ private struct BottomToolbar: View {
             }
             .disabled(zoomDisabled)
             .opacity(zoomDisabled ? 0.35 : 1)
+
+            // 右端: フルスクリーンにする・解除する（画像がなくても、スライドショー中でも使える。
+            // スライドショー中に解除すると、Esc と同じくスライドショーも終わる）
+            BarDivider()
+            BarButton(isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                      help: isFullScreen ? "Exit Full Screen (⌃⌘F)" : "Enter Full Screen (⌃⌘F)") {
+                model.toggleFullScreen()
+            }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
@@ -577,7 +587,8 @@ private struct ActualSizeButton: View {
 
     var body: some View {
         // 同じボタンのままアイコンだけ変える（ポインターを乗せたときの表示が途切れないように）
-        BarButton(isFitted ? "1.magnifyingglass" : "arrow.down.right.and.arrow.up.left",
+        // 「ウィンドウに合わせる」は、フルスクリーンを解除するボタン（内向きの矢印）と見分けられるように、虫めがねつきのアイコンにする
+        BarButton(isFitted ? "1.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass",
                   help: isFitted ? "Actual Size (1:1)" : "Fit to Window") {
             model.toggleActualSize()
         }
