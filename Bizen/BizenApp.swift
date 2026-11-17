@@ -134,9 +134,17 @@ struct SettingsView: View {
             }
 
             GroupBox {
-                Toggle("Slide when switching images", isOn: $slideTransition)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(6)
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Slide when switching images", isOn: $slideTransition)
+                    // スワイプもこの設定で使えるようになることを、トグルの下に添える
+                    Text("You can also swipe left or right with two fingers on a trackpad to move between images.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 20)   // トグルの文字にそろえる
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(6)
             } label: {
                 Text("Animation").font(.headline)
             }

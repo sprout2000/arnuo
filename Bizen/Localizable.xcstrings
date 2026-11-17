@@ -3760,6 +3760,53 @@
           }
         }
       }
+    },
+    "You can also swipe left or right with two fingers on a trackpad to move between images." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie können auch auf einem Trackpad mit zwei Fingern nach links oder rechts streichen, um zwischen Bildern zu wechseln."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can also swipe left or right with two fingers on a trackpad to move between images."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También puedes deslizar dos dedos hacia la izquierda o la derecha en un trackpad para cambiar de imagen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous pouvez aussi balayer vers la gauche ou la droite avec deux doigts sur un trackpad pour passer d’une image à l’autre."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックパッドを2本指で左右にスワイプして、画像を切り替えることもできます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você também pode passar dois dedos para a esquerda ou para a direita em um trackpad para trocar de imagem."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你也可以在触控板上用双指向左或向右轻扫来切换图像。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

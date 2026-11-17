@@ -248,10 +248,10 @@ final class ViewerModel: ObservableObject {
     }
 
     /// トラックパッドのスワイプで移れる前後の画像（1 = 次、-1 = 前）。スライドショー中や端の画像では nil
-    func neighborForSwipe(_ direction: Int) -> (url: URL, modified: Date?)? {
+    func neighborForSwipe(_ direction: Int) -> (url: URL, modified: Date?, quarterTurns: Int)? {
         guard !isSlideshowRunning, let index, files.indices.contains(index + direction) else { return nil }
         let url = files[index + direction]
-        return (url, modificationDates[url])
+        return (url, modificationDates[url], rotations[url] ?? 0)
     }
 
     /// トラックパッドのスワイプで前後の画像へ移る。移れたら true
@@ -692,6 +692,10 @@ final class ViewerModel: ObservableObject {
     @Published private var shareFiles: [ShareKey: URL] = [:]
     /// 作っている途中の共有用のファイル（同じものを二重に作らないように）
     private var preparingShareFiles: Set<ShareKey> = []
+    /// 少し待ってから共有用のファイルを作る処理（続けて回したときは、前のものを取り消す）
+    private var shareWork: DispatchWorkItem?
+    /// 回してから共有用のファイルを作り始めるまでの待ち時間（秒）
+    private static let shareDelay: TimeInterval = 0.4
 
     /// 共有用のファイルを置くフォルダ。前回の起動で残ったものは、最初に使うときに消す
     private static let shareRoot: URL = {
@@ -714,10 +718,36 @@ final class ViewerModel: ObservableObject {
         return shareFiles[key]
     }
 
-    /// 表示中の画像を回して見ているなら、回した向きの共有用のファイルを裏で作っておく
+    /// 表示中の画像を回して見ているなら、回した向きの共有用のファイルを裏で作っておく。
+    /// 続けて回したときや、すぐ別の画像に移ったときに作らないよう、少し待ってから作る。
+    /// 表示中の画像のもの以外は消す（一時フォルダにたまらないように）
     private func prepareShareFile() {
+        removeStaleShareFiles()
+        shareWork?.cancel()
+        shareWork = nil
         guard let key = currentShareKey, key.quarterTurns != 0,
               shareFiles[key] == nil, !preparingShareFiles.contains(key) else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.currentShareKey == key else { return }
+            self.makeShareFile(for: key)
+        }
+        shareWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.shareDelay, execute: work)
+    }
+
+    /// 表示中の画像（いまの向き）のもの以外の、共有用のファイルを消す
+    private func removeStaleShareFiles() {
+        let current = currentShareKey
+        let stale = shareFiles.filter { $0.key != current }
+        guard !stale.isEmpty else { return }
+        for (key, file) in stale where file != key.url {   // 作れずに元のファイルを使っているものは消さない
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+        shareFiles = shareFiles.filter { $0.key == current }
+    }
+
+    /// 回した向きの共有用のファイルを、裏で作る
+    private func makeShareFile(for key: ShareKey) {
         preparingShareFiles.insert(key)
         let folder = Self.shareRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         // ImageIO の内部の処理と優先度をそろえる（優先度の逆転を避ける。画像の読み込みと同じ）
@@ -727,6 +757,11 @@ final class ViewerModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.preparingShareFiles.remove(key)
+                // 作っている間に別の画像に移ったり、向きを変えたりしていたら、使わずに消す
+                guard self.currentShareKey == key else {
+                    if made != key.url { try? FileManager.default.removeItem(at: folder) }
+                    return
+                }
                 self.shareFiles[key] = made
             }
         }

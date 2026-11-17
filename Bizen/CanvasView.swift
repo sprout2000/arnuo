@@ -618,7 +618,7 @@ final class CanvasView: NSView {
     // MARK: - トラックパッドのスワイプで前後の画像へ
 
     /// スワイプで移れる前後の画像（1 = 次、-1 = 前）。ないとき・移れないとき（スライドショー中）は nil
-    var swipeNeighbor: ((Int) -> (url: URL, modified: Date?)?)?
+    var swipeNeighbor: ((Int) -> (url: URL, modified: Date?, quarterTurns: Int)?)?
     /// スワイプで前後の画像へ移ることが決まったときに呼ぶ（1 = 次へ、-1 = 前へ）。移れたら true
     var onSwipeCommit: ((Int) -> Bool)?
 
@@ -643,6 +643,8 @@ final class CanvasView: NSView {
         let image: NSImage
         /// 元の画像の大きさ（ピクセル）。ウィンドウに合わせた大きさを、本物の画像と同じにするため
         let size: CGSize
+        /// Bizen の中で右に回した回数（その画像を回して見ていたら、同じ向きで見せる）
+        let quarterTurns: Int
     }
     private var neighborPreviews: [Int: NeighborPreview] = [:]
 
@@ -802,16 +804,27 @@ final class CanvasView: NSView {
         let direction = swipeOffset < 0 ? 1 : -1
         guard let preview = neighborPreviews[direction] else { return }
         let area = imageArea
-        let size = preview.size
+        let turns = ((preview.quarterTurns % 4) + 4) % 4
+        // 回して見ている画像は、回したあとの幅と高さで合わせる
+        let size = turns % 2 == 0 ? preview.size : CGSize(width: preview.size.height, height: preview.size.width)
         guard size.width > 0, size.height > 0 else { return }
         // 本物の画像と同じく、ウィンドウに合わせる（元の大きさより大きくはしない）
         let scale = min(1, min(area.width / size.width, area.height / size.height))
         let w = size.width * scale, h = size.height * scale
         let shift = swipeOffset + CGFloat(direction) * bounds.width
-        let rect = CGRect(x: area.midX - w / 2 + shift, y: area.midY - h / 2, width: w, height: h)
-        preview.image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1,
-                           respectFlipped: true,
+        let center = CGPoint(x: area.midX + shift, y: area.midY)
+        // 中心を原点にして回してから描く（isFlipped なので、正の角度が時計回り）
+        NSGraphicsContext.saveGraphicsState()
+        let rotation = NSAffineTransform()
+        rotation.translateX(by: center.x, yBy: center.y)
+        rotation.rotate(byDegrees: CGFloat(turns) * 90)
+        rotation.concat()
+        let drawSize = turns % 2 == 0 ? CGSize(width: w, height: h) : CGSize(width: h, height: w)
+        preview.image.draw(in: CGRect(x: -drawSize.width / 2, y: -drawSize.height / 2,
+                                      width: drawSize.width, height: drawSize.height),
+                           from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
                            hints: [.interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)])
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     /// 前後の画像のサムネイルを用意する（サムネイル一覧と同じキャッシュを使う）
@@ -821,14 +834,16 @@ final class CanvasView: NSView {
                 neighborPreviews[direction] = nil
                 continue
             }
-            if neighborPreviews[direction]?.url == neighbor.url { continue }
+            if let preview = neighborPreviews[direction],
+               preview.url == neighbor.url, preview.quarterTurns == neighbor.quarterTurns { continue }
             neighborPreviews[direction] = nil
             Task { @MainActor [weak self] in
                 let image = await Thumbnailer.thumbnail(for: neighbor.url, modified: neighbor.modified)
                 guard let self, let image,
                       self.swipeNeighbor?(direction)?.url == neighbor.url else { return }
                 let size = Self.pixelSize(of: neighbor.url) ?? image.size
-                self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: image, size: size)
+                self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: image, size: size,
+                                                                   quarterTurns: neighbor.quarterTurns)
                 if self.swipeOffset != 0 { self.needsDisplay = true }
             }
         }
