@@ -16,6 +16,7 @@
 		<string>zh-Hans</string>
 		<string>zh-Hant</string>
 		<string>ar</string>
+		<string>hi</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Bizen</string>

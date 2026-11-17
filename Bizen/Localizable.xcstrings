@@ -34,6 +34,12 @@
             "value" : "« %@ » n’est pas un format pris en charge."
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” समर्थित फ़ॉर्मैट नहीं है।"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -97,6 +103,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déposez une image ici ou appuyez sur ⌘O pour en ouvrir une"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यहाँ इमेज ड्रॉप करें, या कोई इमेज खोलने के लिए ⌘O दबाएँ"
           }
         },
         "it" : {
@@ -164,6 +176,12 @@
             "value" : "Image"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इमेज"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -227,6 +245,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Placer le fichier actuel dans la corbeille"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वर्तमान फ़ाइल को ट्रैश में ले जाएँ"
           }
         },
         "it" : {
@@ -294,6 +318,12 @@
             "value" : "Placer dans la corbeille"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ट्रैश में ले जाएँ"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -357,6 +387,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Image suivante"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगली इमेज"
           }
         },
         "it" : {
@@ -424,6 +460,12 @@
             "value" : "Image suivante (J)"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अगली इमेज (J)"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -487,6 +529,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir un fichier"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइल खोलें"
           }
         },
         "it" : {
@@ -554,6 +602,12 @@
             "value" : "Ouvrir un fichier (⌘O)"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइल खोलें (⌘O)"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -617,6 +671,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "खोलें…"
           }
         },
         "it" : {
@@ -684,6 +744,12 @@
             "value" : "Image précédente"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पिछली इमेज"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -747,6 +813,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Image précédente (K)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "पिछली इमेज (K)"
           }
         },
         "it" : {
@@ -814,6 +886,12 @@
             "value" : "Pivoter vers la droite"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "दाईं ओर घुमाएँ"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -877,6 +955,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pivoter de 90° vers la droite (affichage uniquement)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "दाईं ओर 90° घुमाएँ (केवल दृश्य)"
           }
         },
         "it" : {
@@ -944,6 +1028,12 @@
             "value" : "Formats pris en charge : GIF, JPEG, PNG, SVG, ICO, WebP, HEIC, TIFF, BMP"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "समर्थित फ़ॉर्मैट: GIF, JPEG, PNG, SVG, ICO, WebP, HEIC, TIFF, BMP"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1007,6 +1097,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’ouvrir ce fichier"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह फ़ाइल नहीं खोली जा सकती"
           }
         },
         "it" : {
@@ -1074,6 +1170,12 @@
             "value" : "Imprimer"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्रिंट करें"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1137,6 +1239,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Imprimer (⌘P)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्रिंट करें (⌘P)"
           }
         },
         "it" : {
@@ -1204,6 +1312,12 @@
             "value" : "Imprimer…"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "प्रिंट करें…"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1267,6 +1381,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher/masquer les vignettes"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "थंबनेल दिखाएँ/छिपाएँ"
           }
         },
         "it" : {
@@ -1334,6 +1454,12 @@
             "value" : "Afficher/masquer les vignettes (H)"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "थंबनेल दिखाएँ/छिपाएँ (H)"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1397,6 +1523,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Placer « %@ » dans la corbeille ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” को ट्रैश में ले जाएँ?"
           }
         },
         "it" : {
@@ -1464,6 +1596,12 @@
             "value" : "Vous pouvez le restaurer depuis la corbeille dans le Finder."
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आप इसे Finder में ट्रैश से वापस ला सकते हैं।"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1527,6 +1665,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annuler"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रद्द करें"
           }
         },
         "it" : {
@@ -1594,6 +1738,12 @@
             "value" : "Ne plus afficher cet avertissement"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह चेतावनी फिर से न दिखाएँ"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1657,6 +1807,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrêter le diaporama (Esc)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्लाइडशो रोकें (Esc)"
           }
         },
         "it" : {
@@ -1724,6 +1880,12 @@
             "value" : "Zoom"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ज़ूम"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1787,6 +1949,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajuster à la fenêtre"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "विंडो में फ़िट करें"
           }
         },
         "it" : {
@@ -1854,6 +2022,12 @@
             "value" : "Niveau de zoom"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ज़ूम स्तर"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1917,6 +2091,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taille du fichier"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइल का आकार"
           }
         },
         "it" : {
@@ -1984,6 +2164,12 @@
             "value" : "Dimensions"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आयाम"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2047,6 +2233,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taille réelle (1:1)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वास्तविक आकार (1:1)"
           }
         },
         "it" : {
@@ -2114,6 +2306,12 @@
             "value" : "Informations Exif"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exif जानकारी"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2177,6 +2375,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher les informations Exif"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exif जानकारी दिखाएँ"
           }
         },
         "it" : {
@@ -2244,6 +2448,12 @@
             "value" : "Aucune information Exif"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कोई Exif जानकारी नहीं"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2307,6 +2517,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fabricant de l’appareil"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कैमरा निर्माता"
           }
         },
         "it" : {
@@ -2374,6 +2590,12 @@
             "value" : "Modèle de l’appareil"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "कैमरा मॉडल"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2437,6 +2659,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Objectif"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "लेंस"
           }
         },
         "it" : {
@@ -2504,6 +2732,12 @@
             "value" : "Date de prise de vue"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "लेने की तारीख"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2567,6 +2801,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temps d’exposition"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "एक्सपोज़र समय"
           }
         },
         "it" : {
@@ -2634,6 +2874,12 @@
             "value" : "Ouverture"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "F-नंबर"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2694,6 +2940,12 @@
           }
         },
         "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ISO"
+          }
+        },
+        "hi" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ISO"
@@ -2764,6 +3016,12 @@
             "value" : "Focale"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ोकल लंबाई"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2827,6 +3085,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flash"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़्लैश"
           }
         },
         "it" : {
@@ -2894,6 +3158,12 @@
             "value" : "Déclenché"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "चला"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -2957,6 +3227,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non déclenché"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "नहीं चला"
           }
         },
         "it" : {
@@ -3024,6 +3300,12 @@
             "value" : "Logiciel"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सॉफ़्टवेयर"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3087,6 +3369,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lieu"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्थान"
           }
         },
         "it" : {
@@ -3154,6 +3442,12 @@
             "value" : "Altitude"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऊँचाई"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3217,6 +3511,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de placer « %@ » dans la corbeille."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” को ट्रैश में नहीं ले जाया जा सका।"
           }
         },
         "it" : {
@@ -3284,6 +3584,12 @@
             "value" : "L’image a été retirée de la liste. Le fichier lui-même n’a pas été modifié."
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इमेज को सूची से हटा दिया गया है। फ़ाइल में कोई बदलाव नहीं किया गया।"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3347,6 +3653,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ठीक है"
           }
         },
         "it" : {
@@ -3414,6 +3726,12 @@
             "value" : "Impossible de trouver « %@ »."
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” नहीं मिल सकी।"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3477,6 +3795,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le fichier a peut-être été déplacé, renommé ou supprimé. L’image a été retirée de la liste."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हो सकता है फ़ाइल को ले जाया गया हो, उसका नाम बदला गया हो या उसे डिलीट किया गया हो। इमेज को सूची से हटा दिया गया है।"
           }
         },
         "it" : {
@@ -3544,6 +3868,12 @@
             "value" : "Diaporama"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्लाइडशो"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3607,6 +3937,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Intervalle"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अंतराल"
           }
         },
         "it" : {
@@ -3674,6 +4010,12 @@
             "value" : "Corbeille"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ट्रैश"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3737,6 +4079,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Demander avant de placer des fichiers dans la corbeille"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ाइलों को ट्रैश में ले जाने से पहले पूछें"
           }
         },
         "it" : {
@@ -3804,6 +4152,12 @@
             "value" : "Réglages"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सेटिंग्ज़"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3867,6 +4221,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réglages…"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "सेटिंग्ज़…"
           }
         },
         "it" : {
@@ -3934,6 +4294,12 @@
             "value" : "OK"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हो गया"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3997,6 +4363,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Appuyez sur Échap pour quitter le plein écran"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ुल स्क्रीन से बाहर निकलने के लिए Esc दबाएँ"
           }
         },
         "it" : {
@@ -4064,6 +4436,12 @@
             "value" : "Lancer le diaporama (plein écran)"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्लाइडशो शुरू करें (फ़ुल स्क्रीन)"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4127,6 +4505,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’ouvrir « %@ »."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” नहीं खोली जा सकती।"
           }
         },
         "it" : {
@@ -4194,6 +4578,12 @@
             "value" : "Le fichier est peut-être endommagé ou n’est pas une image."
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हो सकता है फ़ाइल क्षतिग्रस्त हो, या वह इमेज न हो।"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4257,6 +4647,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le fichier est peut-être endommagé ou n’est pas une image. L’image a été retirée de la liste."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हो सकता है फ़ाइल क्षतिग्रस्त हो, या वह इमेज न हो। इमेज को सूची से हटा दिया गया है।"
           }
         },
         "it" : {
@@ -4324,6 +4720,12 @@
             "value" : "Impossible d’ouvrir « %@ », car le fichier n’est pas téléchargé sur ce Mac."
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” नहीं खोली जा सकती क्योंकि वह इस Mac पर डाउनलोड नहीं की गई है।"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4387,6 +4789,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Téléchargez-le dans le Finder, puis ouvrez-le à nouveau."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसे Finder में डाउनलोड करें, फिर दोबारा खोलें।"
           }
         },
         "it" : {
@@ -4454,6 +4862,12 @@
             "value" : "Téléchargez-le dans le Finder, puis ouvrez-le à nouveau. L’image a été retirée de la liste."
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इसे Finder में डाउनलोड करें, फिर दोबारा खोलें। इमेज को सूची से हटा दिया गया है।"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4517,6 +4931,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’ouvrir « %@ », car il s’agit d’un fichier masqué."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” नहीं खोली जा सकती क्योंकि वह एक छिपी हुई फ़ाइल है।"
           }
         },
         "it" : {
@@ -4584,6 +5004,12 @@
             "value" : "Apparence"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रूप"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4647,6 +5073,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mode"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "मोड"
           }
         },
         "it" : {
@@ -4714,6 +5146,12 @@
             "value" : "Sombre"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "गहरा"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4777,6 +5215,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clair"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "हल्का"
           }
         },
         "it" : {
@@ -4844,6 +5288,12 @@
             "value" : "Partager"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "शेयर करें"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -4907,6 +5357,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partager l’image actuelle"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "वर्तमान इमेज शेयर करें"
           }
         },
         "it" : {
@@ -4974,6 +5430,12 @@
             "value" : "Activer le mode plein écran (⌃⌘F)"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ुल स्क्रीन में जाएँ (⌃⌘F)"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5037,6 +5499,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitter le mode plein écran (⌃⌘F)"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "फ़ुल स्क्रीन से बाहर निकलें (⌃⌘F)"
           }
         },
         "it" : {
@@ -5104,6 +5572,12 @@
             "value" : "Animation"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ऐनिमेशन"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5169,6 +5643,12 @@
             "value" : "Faire glisser lors du changement d’image"
           }
         },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इमेज बदलते समय स्लाइड करें"
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5232,6 +5712,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vous pouvez aussi balayer vers la gauche ou la droite avec deux doigts sur un trackpad pour passer d’une image à l’autre."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आप इमेज बदलने के लिए ट्रैकपैड पर दो उँगलियों से बाएँ या दाएँ स्वाइप भी कर सकते हैं।"
           }
         },
         "it" : {
