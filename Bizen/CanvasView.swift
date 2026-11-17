@@ -71,7 +71,6 @@ final class CanvasView: NSView {
         zoomFactor = 1
         offset = .zero
         needsDisplay = true
-        window?.invalidateCursorRects(for: self)
         notifyScale()
     }
 
@@ -79,6 +78,8 @@ final class CanvasView: NSView {
     /// ロックするときに拡大していたら、ウィンドウに合わせた表示に戻す
     var zoomLocked = false {
         didSet {
+            // スライドショーを始めた・止めたら、カーソル（手のひら・矢印）を決め直す
+            defer { if zoomLocked != oldValue { refreshCursor() } }
             guard zoomLocked, !oldValue else { return }
             zoomLocked = false      // 戻す処理（resetZoom）自体はロックの前に行う
             resetZoom()
@@ -120,7 +121,6 @@ final class CanvasView: NSView {
             if t >= 1 {
                 timer.invalidate()
                 self.insetTimer = nil
-                self.window?.invalidateCursorRects(for: self)
                 self.notifyScale()   // ウィンドウに合わせた縮尺が変わったので、縮尺率の表示を更新する
             }
         }
@@ -202,7 +202,7 @@ final class CanvasView: NSView {
         startAnimationIfNeeded()
         startPendingSlide()
         needsDisplay = true
-        window?.invalidateCursorRects(for: self)
+        refreshCursor()   // 画像が出た・消えたときに、手のひらと矢印を切り替える
         if image != nil {
             notifyScale()
         } else {
@@ -365,7 +365,6 @@ final class CanvasView: NSView {
             zoomFactor = newZoom
             offset = newOffset
             needsDisplay = true
-            window?.invalidateCursorRects(for: self)
             notifyScale()
         }
     }
@@ -395,7 +394,6 @@ final class CanvasView: NSView {
                 self.offset = self.targetOffset
                 self.cancelZoomAnimation()
                 self.needsDisplay = true
-                self.window?.invalidateCursorRects(for: self)
                 self.notifyScale()
             }
         }
@@ -440,7 +438,6 @@ final class CanvasView: NSView {
             zoomFactor = 1
             offset = .zero
             needsDisplay = true
-            window?.invalidateCursorRects(for: self)
             notifyScale()
             return
         }
@@ -460,7 +457,6 @@ final class CanvasView: NSView {
                 self.zoomFactor = 1
                 self.offset = .zero
                 self.cancelResetAnimation()
-                self.window?.invalidateCursorRects(for: self)
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -475,9 +471,61 @@ final class CanvasView: NSView {
     // MARK: - カーソル
 
     /// 画像を表示している間は常に手のひらカーソル
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        if image != nil { addCursorRect(bounds, cursor: .openHand) }
+    // MARK: - カーソル
+
+    /// カーソルを決めるための追跡領域
+    ///
+    /// 以前は cursor rect（resetCursorRects）で手のひらにしていたが、画像の上に重ねた SwiftUI のボタン
+    /// （前後へのボタン）などの上を通ると矢印に戻され、画像の上に戻っても手のひらにならないことがあった。
+    /// cursor rect は「その範囲に入ったとき」にしか効かないため。そこで、ポインターが動くたびに決め直す
+    private var cursorTrackingArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let cursorTrackingArea { removeTrackingArea(cursorTrackingArea) }
+        let area = NSTrackingArea(rect: .zero,
+                                  options: [.cursorUpdate, .mouseMoved, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        cursorTrackingArea = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        updateCursor(at: event.locationInWindow)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        updateCursor(at: event.locationInWindow)
+    }
+
+    /// いまのポインターの位置で、カーソルを決め直す（画像が変わったときや、ドラッグを終えたとき）
+    private func refreshCursor() {
+        guard let window, window.isKeyWindow else { return }
+        updateCursor(at: window.mouseLocationOutsideOfEventStream)
+    }
+
+    /// ポインターが画像の領域（ほかのボタンなどが重なっていないところ）にあれば、カーソルを決める。
+    /// 画像があれば手のひら、なければ（スライドショー中も）矢印。ボタンの上などでは何もしない
+    private func updateCursor(at locationInWindow: NSPoint) {
+        guard !isPanning, isDirectlyUnderPointer(locationInWindow) else { return }
+        if image != nil, !zoomLocked {
+            NSCursor.openHand.set()
+        } else {
+            NSCursor.arrow.set()
+        }
+    }
+
+    /// その位置で一番上にあるのがこのビュー（またはその中）か。上に SwiftUI のボタンなどが重なっていれば false
+    private func isDirectlyUnderPointer(_ locationInWindow: NSPoint) -> Bool {
+        guard let contentView = window?.contentView else { return false }
+        let point = contentView.superview?.convert(locationInWindow, from: nil) ?? locationInWindow
+        var view = contentView.hitTest(point)
+        while let current = view {
+            if current === self { return true }
+            view = current.superview
+        }
+        return false
     }
 
     /// キーボード用のパン。ビュー座標での移動量（正の dx は画像が右へ、正の dy は画像が下へ動く）
@@ -649,7 +697,6 @@ final class CanvasView: NSView {
             notifyOnNextLayout = false
             notifyScale()
         }
-        window?.invalidateCursorRects(for: self)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -709,7 +756,7 @@ final class CanvasView: NSView {
         lastDragPoint = convert(event.locationInWindow, from: nil)
         // パン中は握った手のカーソル
         if image != nil, !isPanning {
-            NSCursor.closedHand.push()
+            NSCursor.closedHand.set()
             isPanning = true
         }
     }
@@ -720,8 +767,8 @@ final class CanvasView: NSView {
 
     private func endPanning() {
         guard isPanning else { return }
-        NSCursor.pop()
         isPanning = false
+        refreshCursor()   // 手のひらに戻す（ポインターがボタンの上などに移っていれば、そのまま）
     }
 
     override func mouseDragged(with event: NSEvent) {
