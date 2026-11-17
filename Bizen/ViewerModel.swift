@@ -60,6 +60,9 @@ final class ViewerModel: ObservableObject {
     /// 開いている画像のフォルダの変更を見張る（消えたファイルを一覧から外すため）
     private var folderWatcher: DispatchSourceFileSystemObject?
     private var watchedFolder: URL?
+    /// 見張っているフォルダのファイル記述子。フォルダの名前が変わったり移動されたりしても、
+    /// 同じフォルダを指し続けるので、ここから新しい場所を調べられる
+    private var watchedFolderFD: Int32?
     private var refreshWork: DispatchWorkItem?
     private var keyMonitor: Any?
 
@@ -390,14 +393,51 @@ final class ViewerModel: ObservableObject {
         folderWatcher?.cancel()
         folderWatcher = nil
         watchedFolder = folder
+        watchedFolderFD = nil
         let fd = Darwin.open(folder.path, O_EVTONLY)
         guard fd >= 0 else { return }
+        watchedFolderFD = fd
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
         source.setEventHandler { [weak self] in self?.scheduleRefresh() }
         source.setCancelHandler { Darwin.close(fd) }
         source.resume()
         folderWatcher = source
+    }
+
+    /// 見張っているフォルダの名前が変わったり、移動されたりしたときの新しい場所。変わっていなければ nil。
+    /// ゴミ箱へ移されたときは、消えたのと同じに扱う（nil）
+    private func movedFolderLocation() -> URL? {
+        guard let fd = watchedFolderFD, let old = watchedFolder else { return nil }
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+        guard fcntl(fd, F_GETPATH, &buffer) != -1 else { return nil }
+        let path = String(cString: buffer)
+        guard !path.isEmpty, !path.contains("/.Trash/") else { return nil }
+        let moved = URL(fileURLWithPath: path, isDirectory: true)
+        guard moved.resolvingSymlinksInPath().path != old.resolvingSymlinksInPath().path,
+              FileManager.default.fileExists(atPath: moved.path) else { return nil }
+        return moved
+    }
+
+    /// フォルダの新しい場所に合わせて、一覧の画像の URL と、画像ごとの記録（回転・更新日時など）を付け替える。
+    /// 表示中の画像や回した向きは、そのまま引き継ぐ
+    private func relocateFolder(to folder: URL) {
+        // 新しい場所の一覧の URL を使う（あとで一覧を読み直したとき、同じ画像として扱われるように）
+        let listed = Self.imageFiles(in: folder) ?? []
+        var byName: [String: URL] = [:]
+        for url in listed { byName[url.lastPathComponent] = url }
+        func moved(_ url: URL) -> URL {
+            byName[url.lastPathComponent] ?? folder.appendingPathComponent(url.lastPathComponent)
+        }
+        func movedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] {
+            Dictionary(dictionary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        }
+        watchedFolder = folder
+        modificationDates = movedKeys(modificationDates)
+        rotations = movedKeys(rotations)
+        rejectedFiles = movedKeys(rejectedFiles)
+        validatedFiles = movedKeys(validatedFiles)
+        files = files.map(moved)   // 並びは変わらないので、index はそのまま
     }
 
     /// コピー中などは変更の通知が続けて届くので、落ち着いてからまとめて読み直す
@@ -410,6 +450,10 @@ final class ViewerModel: ObservableObject {
 
     /// フォルダを読み直して一覧を更新する。表示中の画像はそのまま選んでおく
     private func refreshFolder() {
+        // フォルダの名前が変わったり、別の場所へ移動されたりしていたら、新しい場所に付け替える
+        if let moved = movedFolderLocation() {
+            relocateFolder(to: moved)
+        }
         guard let folder = watchedFolder else { return }
         guard let listed = Self.imageFiles(in: folder) else {
             // フォルダ自体が消えたなどで読めないときは、なくなった画像だけを外す
@@ -450,6 +494,12 @@ final class ViewerModel: ObservableObject {
     private func checkCurrentFile() {
         guard let url = currentURL else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
+            // フォルダの名前が変わったり、移動されたりしただけなら、新しい場所に付け替える
+            // （フォルダの見張りが読み直すより先に、ここで気づくことがある）
+            if let moved = movedFolderLocation() {
+                relocateFolder(to: moved)
+                return
+            }
             // 見張っているフォルダで消えたファイルは、警告せずに飛ばして、同じ向きの次の画像を表示する
             // （フォルダの見張りが一覧を作り直すより先に、その画像へ移ったとき。スライドショーも止めない）
             // パスは、シンボリックリンクをたどった形で比べる（/var と /private/var のように、
@@ -677,6 +727,7 @@ final class ViewerModel: ObservableObject {
         folderWatcher?.cancel()
         folderWatcher = nil
         watchedFolder = nil
+        watchedFolderFD = nil
         refreshWork?.cancel()
         refreshWork = nil
         validationGeneration += 1   // 実行中の裏の確認の結果を捨てる
@@ -1019,6 +1070,18 @@ final class ViewerModel: ObservableObject {
         return true
     }
 
+    // MARK: - Exif のポップオーバー
+
+    /// Exif のポップオーバーを開いているか（開いている間は、キー操作を変える）
+    private var isExifShown = false
+    /// Exif のポップオーバーを閉じるよう、下部ツールバーに頼む（値が変わったら閉じる）
+    @Published private(set) var exifCloseRequest = 0
+
+    /// 下部ツールバーから、Exif のポップオーバーを開いた・閉じたことを知らせてもらう
+    func exifShownChanged(_ shown: Bool) {
+        isExifShown = shown
+    }
+
     // MARK: - キーボード
 
     func installKeyMonitor() {
@@ -1030,6 +1093,19 @@ final class ViewerModel: ObservableObject {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
+        // Exif のポップオーバーを開いている間は、Esc でポップオーバーだけを閉じる
+        // （フルスクリーンやスライドショーは終わらせない）。画像の切り替えや拡大・縮小のキーは効かないようにする
+        // （ポップオーバーの後ろで画像が変わり、中身だけが別の画像の情報になるのを防ぐ）
+        if isExifShown, let window = event.window,
+           window === viewerWindow || window.className.contains("Popover") {
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+            if event.keyCode == 53, modifiers.isEmpty {
+                exifCloseRequest += 1
+                return true
+            }
+            let isCommandArrow = modifiers == .command && (event.keyCode == 123 || event.keyCode == 124)
+            return modifiers.isEmpty || isCommandArrow
+        }
         // 開くダイアログや文字入力中は無視
         // 「設定」パネルなど、画像のウィンドウ以外では無視
         guard let window = event.window,

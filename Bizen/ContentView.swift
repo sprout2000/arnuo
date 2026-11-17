@@ -497,9 +497,9 @@ private extension View {
 /// ウィンドウ下端に固定するツールバー
 private struct BottomToolbar: View {
     @ObservedObject var model: ViewerModel
-    /// Exif 情報の吹き出しを開いた・閉じたときに呼ばれる（フルスクリーンで、開いている間はツールバーを隠さないため）
     /// フルスクリーン中か（右端のフルスクリーンのボタンのアイコンを切り替える）
     var isFullScreen = false
+    /// Exif 情報の吹き出しを開いた・閉じたときに呼ばれる（フルスクリーンで、開いている間はツールバーを隠さないため）
     var onExifShownChange: ((Bool) -> Void)? = nil
     /// Exif 情報の吹き出し（ポップオーバー）を表示しているか
     @State private var showExif = false
@@ -564,7 +564,14 @@ private struct BottomToolbar: View {
         // （フルスクリーンでは下部ツールバーごと隠れるので、このボタンも使えない）
         .overlay {
             BarButton("info.circle", help: "Show Exif Information", disabled: noImage) { showExif.toggle() }
-                .onChange(of: showExif) { onExifShownChange?(showExif) }
+                .onChange(of: showExif) {
+                    onExifShownChange?(showExif)
+                    model.exifShownChanged(showExif)   // 開いている間のキー操作を変えるため
+                }
+                // Esc が押されたら閉じる（キー操作はモデルが受け取って、ここに知らせる）
+                .onChange(of: model.exifCloseRequest) { showExif = false }
+                // 開いたままツールバーが消えたとき（フルスクリーンの切り替えなど）も、閉じたことを知らせる
+                .onDisappear { if showExif { model.exifShownChanged(false) } }
                 .popover(isPresented: $showExif, arrowEdge: .top) {
                     if let url = model.currentURL {
                         ExifPanel(url: url)
