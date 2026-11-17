@@ -247,6 +247,12 @@ final class ViewerModel: ObservableObject {
         return true
     }
 
+    /// 右から左に書く言語（アラビア語など）で表示しているか。
+    /// そのときは画面の左右が入れ替わり、「次」が左側になる
+    private var isRightToLeft: Bool {
+        NSApp.userInterfaceLayoutDirection == .rightToLeft
+    }
+
     /// トラックパッドのスワイプで移れる前後の画像（1 = 次、-1 = 前）。スライドショー中や端の画像では nil
     func neighborForSwipe(_ direction: Int) -> (url: URL, modified: Date?, quarterTurns: Int)? {
         guard !isSlideshowRunning, let index, files.indices.contains(index + direction) else { return nil }
@@ -1037,11 +1043,12 @@ final class ViewerModel: ObservableObject {
            event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
             return true
         }
-        // ⌘← / ⌘→: 前・次の画像へ移動（J / K と同じ）
+        // ⌘← / ⌘→: 前・次の画像へ移動（J / K と同じ）。
+        // 右から左に書く言語（アラビア語など）では、画面の並びに合わせて ← が次、→ が前
         if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
             switch event.keyCode {
-            case 123: previous(); return true   // ←
-            case 124: next(); return true       // →
+            case 123: isRightToLeft ? next() : previous(); return true   // ←
+            case 124: isRightToLeft ? previous() : next(); return true   // →
             default: return false
             }
         }
@@ -1058,8 +1065,9 @@ final class ViewerModel: ObservableObject {
 
         // ← / →: 「ウィンドウに合わせて表示」しているときはパンできないので、前・次の画像へ切り替える
         // （拡大しているときは、これまでどおりパン。スライドショー中は previous / next の中で無視される）
+        // （右から左に書く言語では、画面の並びに合わせて ← が次、→ が前）
         if event.keyCode == 123 || event.keyCode == 124, canvas?.isFittedToWindow ?? true {
-            event.keyCode == 123 ? previous() : next()
+            (event.keyCode == 123) != isRightToLeft ? previous() : next()
             return true
         }
 

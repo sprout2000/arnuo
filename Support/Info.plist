@@ -11,8 +11,11 @@
 		<string>de</string>
 		<string>fr</string>
 		<string>es</string>
+		<string>it</string>
 		<string>pt</string>
 		<string>zh-Hans</string>
+		<string>zh-Hant</string>
+		<string>ar</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Bizen</string>

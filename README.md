@@ -23,7 +23,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Moving images to the Trash (with confirmation)
 - Dark mode and light mode
 - Automatic updates of the image list when files are added, removed or replaced in the folder
-- Localization in English, Japanese, German, Spanish, French, Portuguese and Simplified Chinese
+- Localization in English, Japanese, German, Spanish, French, Italian, Portuguese, Simplified Chinese, Traditional Chinese and Arabic
 - Supported formats: `jpg`, `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `heif`, `avif` and `icns`
 
 <img width="480" alt="Thumbnail strip and Exif information in Bizen" src="./docs/20261115084408.png" />

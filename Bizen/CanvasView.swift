@@ -622,6 +622,11 @@ final class CanvasView: NSView {
     /// スワイプで前後の画像へ移ることが決まったときに呼ぶ（1 = 次へ、-1 = 前へ）。移れたら true
     var onSwipeCommit: ((Int) -> Bool)?
 
+    /// 画面の左右の向き。右から左に書く言語（アラビア語など）では -1 で、「次」の画像が左側になる
+    private var layoutSign: Int {
+        userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
+    }
+
     /// 2本指の動き1回分を、拡大・縮小とスワイプのどちらとして扱うか
     private enum ScrollGestureMode { case undecided, zoom, swipe }
     private var scrollGestureMode: ScrollGestureMode = .zoom
@@ -721,7 +726,8 @@ final class CanvasView: NSView {
 
     private func moveSwipe(by distance: CGFloat, at time: TimeInterval) {
         // 隣の画像がない側（最初・最後の画像）へは、動きを小さくして引っぱっている感じにする
-        let towardsDirection = (swipeOffset + distance) > 0 ? -1 : 1
+        // （右へ動かすと左側の画像が見える。左側が「前」か「次」かは、言語の書く向きで変わる）
+        let towardsDirection = ((swipeOffset + distance) > 0 ? -1 : 1) * layoutSign
         let resistance: CGFloat = swipeNeighbor?(towardsDirection) == nil ? 0.3 : 1
         swipeOffset += distance * resistance
         let dt = time - lastSwipeTime
@@ -738,7 +744,8 @@ final class CanvasView: NSView {
         scrollGestureMode = .zoom
         ignoresMomentum = true
         let width = bounds.width
-        let direction = swipeOffset < 0 ? 1 : -1   // 左へ動かしたら次の画像、右へ動かしたら前の画像
+        // 左へ動かしたら右側の画像（ふつうは次、右から左に書く言語では前）へ移る
+        let direction = (swipeOffset < 0 ? 1 : -1) * layoutSign
         let farEnough = abs(swipeOffset) > width * 0.5
         let flicked = abs(swipeVelocity) > 600 && (swipeVelocity < 0) == (swipeOffset < 0)
             && abs(swipeOffset) > 20
@@ -801,8 +808,8 @@ final class CanvasView: NSView {
         drawImage(in: bounds)
         NSGraphicsContext.restoreGraphicsState()
 
-        let direction = swipeOffset < 0 ? 1 : -1
-        guard let preview = neighborPreviews[direction] else { return }
+        let side = swipeOffset < 0 ? 1 : -1   // 見せる側（1 = 右側、-1 = 左側）
+        guard let preview = neighborPreviews[side * layoutSign] else { return }
         let area = imageArea
         let turns = ((preview.quarterTurns % 4) + 4) % 4
         // 回して見ている画像は、回したあとの幅と高さで合わせる
@@ -811,7 +818,7 @@ final class CanvasView: NSView {
         // 本物の画像と同じく、ウィンドウに合わせる（元の大きさより大きくはしない）
         let scale = min(1, min(area.width / size.width, area.height / size.height))
         let w = size.width * scale, h = size.height * scale
-        let shift = swipeOffset + CGFloat(direction) * bounds.width
+        let shift = swipeOffset + CGFloat(side) * bounds.width
         let center = CGPoint(x: area.midX + shift, y: area.midY)
         // 中心を原点にして回してから描く（isFlipped なので、正の角度が時計回り）
         NSGraphicsContext.saveGraphicsState()
@@ -918,7 +925,8 @@ final class CanvasView: NSView {
               pending.fromSwipe
                 || ProcessInfo.processInfo.systemUptime - pending.requestedAt <= Self.slideMaxWait else { return }
         slideSnapshot = pending.snapshot
-        slideDirection = pending.direction
+        // 画面上で動かす向き。右から左に書く言語では、「次」の画像は左から入ってくる
+        slideDirection = pending.direction * CGFloat(layoutSign)
         slideStartProgress = pending.startProgress
         slideStartedAt = ProcessInfo.processInfo.systemUptime
         slideTimer?.invalidate()

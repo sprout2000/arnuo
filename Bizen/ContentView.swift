@@ -75,13 +75,14 @@ struct ContentView: View {
                 .animation(.easeInOut(duration: 0.3), value: showEscHint)
             }
             // 前後の画像へ移動するボタンは、画像の左右にフローティング表示する
+            // （右から左に書く言語では左右が入れ替わる。矢印も向きが変わる chevron.backward / forward を使う）
             .overlay {
                 if model.files.count > 1 {
                     HStack {
-                        SideNavButton("chevron.left", help: "Previous Image (K)",
+                        SideNavButton("chevron.backward", help: "Previous Image (K)",
                                       disabled: !model.canGoPrevious || model.isSlideshowRunning, onHoverChange: navHover) { model.previous() }
                         Spacer(minLength: 0)
-                        SideNavButton("chevron.right", help: "Next Image (J)",
+                        SideNavButton("chevron.forward", help: "Next Image (J)",
                                       disabled: !model.canGoNext || model.isSlideshowRunning, onHoverChange: navHover) { model.next() }
                     }
                     .padding(.horizontal, 16)
