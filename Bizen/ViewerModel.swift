@@ -236,14 +236,28 @@ final class ViewerModel: ObservableObject {
 
     /// 前後へ移動する。端の画像では止まり、反対側の端へは戻らない
     @discardableResult
-    private func step(_ delta: Int) -> Bool {
+    private func step(_ delta: Int, slides: Bool = true) -> Bool {
         guard let current = index else { return false }
         let target = current + delta
         guard files.indices.contains(target) else { return false }
         lastStepDirection = delta < 0 ? -1 : 1
-        canvas?.prepareSlide(direction: delta)   // 横にスライドして切り替える
+        // 横にスライドして切り替える（スワイプのときは、画像の側がスライドを用意済み）
+        if slides { canvas?.prepareSlide(direction: delta) }
         index = target
         return true
+    }
+
+    /// トラックパッドのスワイプで移れる前後の画像（1 = 次、-1 = 前）。スライドショー中や端の画像では nil
+    func neighborForSwipe(_ direction: Int) -> (url: URL, modified: Date?)? {
+        guard !isSlideshowRunning, let index, files.indices.contains(index + direction) else { return nil }
+        let url = files[index + direction]
+        return (url, modificationDates[url])
+    }
+
+    /// トラックパッドのスワイプで前後の画像へ移る。移れたら true
+    func swipe(_ direction: Int) -> Bool {
+        guard !isSlideshowRunning else { return false }
+        return step(direction < 0 ? -1 : 1, slides: false)
     }
 
     /// 直前に移動した向き（1 = 次へ、-1 = 前へ）。消えたファイルを飛ばすときに、同じ向きへ進むために使う

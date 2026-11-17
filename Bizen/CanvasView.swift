@@ -200,6 +200,7 @@ final class CanvasView: NSView {
         image = decoded?.image
         baseSize = decoded?.size ?? .zero
         startAnimationIfNeeded()
+        resetSwipe()        // スワイプで動かしていた位置は、新しい画像では元に戻す
         startPendingSlide()
         needsDisplay = true
         refreshCursor()   // 画像が出た・消えたときに、手のひらと矢印を切り替える
@@ -573,7 +574,11 @@ final class CanvasView: NSView {
         NSColor.windowBackgroundColor.setFill()
         dirtyRect.fill()
         guard let snapshot = slideSnapshot else {
-            drawImage(in: dirtyRect)
+            if swipeOffset != 0 {
+                drawSwipe()
+            } else {
+                drawImage(in: dirtyRect)
+            }
             return
         }
         // スライド中: 前の画像（写し取ったもの）を押し出しながら、新しい画像を反対側から入れる
@@ -610,6 +615,235 @@ final class CanvasView: NSView {
         NSGraphicsContext.restoreGraphicsState()
     }
 
+    // MARK: - トラックパッドのスワイプで前後の画像へ
+
+    /// スワイプで移れる前後の画像（1 = 次、-1 = 前）。ないとき・移れないとき（スライドショー中）は nil
+    var swipeNeighbor: ((Int) -> (url: URL, modified: Date?)?)?
+    /// スワイプで前後の画像へ移ることが決まったときに呼ぶ（1 = 次へ、-1 = 前へ）。移れたら true
+    var onSwipeCommit: ((Int) -> Bool)?
+
+    /// 2本指の動き1回分を、拡大・縮小とスワイプのどちらとして扱うか
+    private enum ScrollGestureMode { case undecided, zoom, swipe }
+    private var scrollGestureMode: ScrollGestureMode = .zoom
+    /// どちらとして扱うか決めるまでの動きの合計
+    private var gestureTravel = CGSize.zero
+    /// スワイプで画像を横に動かしている量（ポイント。右へ動かすと正）
+    private var swipeOffset: CGFloat = 0
+    /// スワイプの最近の速さ（ポイント/秒。右へ動かすと正）
+    private var swipeVelocity: CGFloat = 0
+    private var lastSwipeTime: TimeInterval = 0
+    /// スワイプのあと、指を離してから続く慣性のスクロールを無視する（拡大・縮小にしない）
+    private var ignoresMomentum = false
+    /// スワイプをやめて、元の位置へ戻しているアニメーション
+    private var swipeSettleTimer: Timer?
+
+    /// スワイプ中に、隣に見せる前後の画像（サムネイル）
+    private struct NeighborPreview {
+        let url: URL
+        let image: NSImage
+        /// 元の画像の大きさ（ピクセル）。ウィンドウに合わせた大きさを、本物の画像と同じにするため
+        let size: CGSize
+    }
+    private var neighborPreviews: [Int: NeighborPreview] = [:]
+
+    /// スワイプを始めてよいか（設定でスライドを選んでいて、画像がウィンドウに合っているとき）
+    private var canSwipe: Bool {
+        UserDefaults.standard.bool(forKey: ViewerModel.slideTransitionKey)
+            && image != nil && !zoomLocked && isFittedToWindow && slideSnapshot == nil
+            && bounds.width > 0
+    }
+
+    /// トラックパッドの横の動きならスワイプとして扱い、true を返す。縦の動きやマウスのホイールは false（拡大・縮小）
+    private func handleSwipe(_ event: NSEvent) -> Bool {
+        // 指を離したあとの慣性のスクロール
+        if !event.momentumPhase.isEmpty {
+            guard ignoresMomentum else { return false }
+            if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
+                ignoresMomentum = false
+            }
+            return true
+        }
+        // マウスのホイールなど、指の動きの始まりと終わりがわからないもの
+        guard !event.phase.isEmpty, event.hasPreciseScrollingDeltas else { return false }
+
+        if event.phase.contains(.began) {
+            ignoresMomentum = false
+            gestureTravel = .zero
+            scrollGestureMode = canSwipe ? .undecided : .zoom
+        }
+        let ending = event.phase.contains(.ended) || event.phase.contains(.cancelled)
+
+        switch scrollGestureMode {
+        case .zoom:
+            return false
+        case .undecided:
+            // 少し動くまで待って、横の動きならスワイプ、縦の動きなら拡大・縮小にする
+            gestureTravel.width += event.scrollingDeltaX
+            gestureTravel.height += event.scrollingDeltaY
+            if ending {
+                scrollGestureMode = .zoom
+                return true
+            }
+            guard hypot(gestureTravel.width, gestureTravel.height) >= 6 else { return true }
+            if abs(gestureTravel.width) > abs(gestureTravel.height) * 1.2 {
+                scrollGestureMode = .swipe
+                beginSwipe(at: event.timestamp)
+                moveSwipe(by: fingerDistance(gestureTravel.width, event), at: event.timestamp)
+                return true
+            }
+            scrollGestureMode = .zoom
+            return false
+        case .swipe:
+            if ending {
+                endSwipe(cancelled: event.phase.contains(.cancelled))
+            } else {
+                moveSwipe(by: fingerDistance(event.scrollingDeltaX, event), at: event.timestamp)
+            }
+            return true
+        }
+    }
+
+    /// スクロールの量を、指の動いた向きの量にする（右へ動かすと正）。
+    /// 「ナチュラルなスクロール」の設定にかかわらず、画像は指に付いて動く
+    private func fingerDistance(_ delta: CGFloat, _ event: NSEvent) -> CGFloat {
+        event.isDirectionInvertedFromDevice ? delta : -delta
+    }
+
+    private func beginSwipe(at time: TimeInterval) {
+        swipeSettleTimer?.invalidate()
+        swipeSettleTimer = nil
+        swipeVelocity = 0
+        lastSwipeTime = time
+        loadNeighborPreviews()
+    }
+
+    private func moveSwipe(by distance: CGFloat, at time: TimeInterval) {
+        // 隣の画像がない側（最初・最後の画像）へは、動きを小さくして引っぱっている感じにする
+        let towardsDirection = (swipeOffset + distance) > 0 ? -1 : 1
+        let resistance: CGFloat = swipeNeighbor?(towardsDirection) == nil ? 0.3 : 1
+        swipeOffset += distance * resistance
+        let dt = time - lastSwipeTime
+        if dt > 0 {
+            // 速さは、なめらかにするため直前の値と混ぜる
+            swipeVelocity = swipeVelocity * 0.5 + (distance / CGFloat(dt)) * 0.5
+        }
+        lastSwipeTime = time
+        needsDisplay = true
+    }
+
+    /// 指を離したとき。半分以上動かしたか、勢いよく払ったら前後の画像へ移り、そうでなければ元に戻す
+    private func endSwipe(cancelled: Bool) {
+        scrollGestureMode = .zoom
+        ignoresMomentum = true
+        let width = bounds.width
+        let direction = swipeOffset < 0 ? 1 : -1   // 左へ動かしたら次の画像、右へ動かしたら前の画像
+        let farEnough = abs(swipeOffset) > width * 0.5
+        let flicked = abs(swipeVelocity) > 600 && (swipeVelocity < 0) == (swipeOffset < 0)
+            && abs(swipeOffset) > 20
+        guard !cancelled, swipeOffset != 0, swipeNeighbor?(direction) != nil, farEnough || flicked,
+              let rep = bitmapImageRepForCachingDisplay(in: bounds) else {
+            settleSwipeBack()
+            return
+        }
+        // いまの画像を、動かす前の位置で写し取る（スライドの続きで、これを押し出す）
+        let offset = swipeOffset
+        swipeOffset = 0
+        cacheDisplay(in: bounds, to: rep)
+        swipeOffset = offset
+        let snapshot = NSImage(size: bounds.size)
+        snapshot.addRepresentation(rep)
+        pendingSlide = PendingSlide(snapshot: snapshot, direction: CGFloat(direction),
+                                    requestedAt: ProcessInfo.processInfo.systemUptime,
+                                    startProgress: min(abs(offset) / width, 1), fromSwipe: true)
+        // 次の画像が読み込まれるまでは、指を離した位置のまま待つ（読み込めたら、そこからスライドで続ける）
+        if onSwipeCommit?(direction) != true {
+            pendingSlide = nil
+            settleSwipeBack()
+        }
+    }
+
+    /// スワイプをやめて、画像を元の位置へ戻す
+    private func settleSwipeBack() {
+        swipeSettleTimer?.invalidate()
+        var last = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let now = ProcessInfo.processInfo.systemUptime
+            let dt = min(now - last, 0.05)
+            last = now
+            self.swipeOffset *= CGFloat(exp(-dt / 0.06))   // 時定数 60ms で元の位置へ
+            if abs(self.swipeOffset) < 0.5 {
+                self.resetSwipe()
+            }
+            self.needsDisplay = true
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        swipeSettleTimer = timer
+    }
+
+    /// スワイプで動かした位置を、すぐ元に戻す
+    private func resetSwipe() {
+        swipeSettleTimer?.invalidate()
+        swipeSettleTimer = nil
+        guard swipeOffset != 0 else { return }
+        swipeOffset = 0
+        needsDisplay = true
+    }
+
+    /// スワイプ中の表示: いまの画像を指に付けて動かし、空いた側に前後の画像（サムネイル）を見せる
+    private func drawSwipe() {
+        NSGraphicsContext.saveGraphicsState()
+        let transform = NSAffineTransform()
+        transform.translateX(by: swipeOffset, yBy: 0)
+        transform.concat()
+        drawImage(in: bounds)
+        NSGraphicsContext.restoreGraphicsState()
+
+        let direction = swipeOffset < 0 ? 1 : -1
+        guard let preview = neighborPreviews[direction] else { return }
+        let area = imageArea
+        let size = preview.size
+        guard size.width > 0, size.height > 0 else { return }
+        // 本物の画像と同じく、ウィンドウに合わせる（元の大きさより大きくはしない）
+        let scale = min(1, min(area.width / size.width, area.height / size.height))
+        let w = size.width * scale, h = size.height * scale
+        let shift = swipeOffset + CGFloat(direction) * bounds.width
+        let rect = CGRect(x: area.midX - w / 2 + shift, y: area.midY - h / 2, width: w, height: h)
+        preview.image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1,
+                           respectFlipped: true,
+                           hints: [.interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)])
+    }
+
+    /// 前後の画像のサムネイルを用意する（サムネイル一覧と同じキャッシュを使う）
+    private func loadNeighborPreviews() {
+        for direction in [-1, 1] {
+            guard let neighbor = swipeNeighbor?(direction) else {
+                neighborPreviews[direction] = nil
+                continue
+            }
+            if neighborPreviews[direction]?.url == neighbor.url { continue }
+            neighborPreviews[direction] = nil
+            Task { @MainActor [weak self] in
+                let image = await Thumbnailer.thumbnail(for: neighbor.url, modified: neighbor.modified)
+                guard let self, let image,
+                      self.swipeNeighbor?(direction)?.url == neighbor.url else { return }
+                let size = Self.pixelSize(of: neighbor.url) ?? image.size
+                self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: image, size: size)
+                if self.swipeOffset != 0 { self.needsDisplay = true }
+            }
+        }
+    }
+
+    /// 画像の大きさ（ピクセル。EXIF の向きを反映）。ファイルの先頭の情報だけを読むので速い
+    private static func pixelSize(of url: URL) -> CGSize? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        return (5...8).contains(orientation) ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+    }
+
     // MARK: - 前後の画像へのスライド
 
     /// スライドにかける時間（秒）
@@ -623,6 +857,10 @@ final class CanvasView: NSView {
         let snapshot: NSImage
         let direction: CGFloat
         let requestedAt: TimeInterval
+        /// スライドをどこから始めるか（0〜1）。スワイプで途中まで動かしていたら、その続きから
+        var startProgress: CGFloat = 0
+        /// スワイプで決めたものか（読み込みに時間がかかっても、スライドで続ける）
+        var fromSwipe = false
     }
     private var pendingSlide: PendingSlide?
     /// スライド中の、前の画像を写し取ったもの（スライドしていないときは nil）
@@ -630,18 +868,20 @@ final class CanvasView: NSView {
     /// 1 = 次へ（左へ押し出す）、-1 = 前へ（右へ押し出す）
     private var slideDirection: CGFloat = 1
     private var slideStartedAt: TimeInterval = 0
+    private var slideStartProgress: CGFloat = 0
     private var slideTimer: Timer?
 
     /// スライドの進み具合（0〜1）。終わりに向かってゆっくりになる
     private var slideEasedProgress: CGFloat {
         let t = min(max((ProcessInfo.processInfo.systemUptime - slideStartedAt) / Self.slideDuration, 0), 1)
-        return CGFloat(1 - pow(1 - t, 3))
+        return slideStartProgress + (1 - slideStartProgress) * CGFloat(1 - pow(1 - t, 3))
     }
 
     /// 前後の画像へ移る直前に呼ぶ。いまの表示を写し取っておき、次の画像が読み込まれたらスライドさせる
     /// - Parameter direction: 1 = 次へ、-1 = 前へ
     func prepareSlide(direction: Int) {
         finishSlide()   // 前のスライドの途中なら、終わった状態にしてから写し取る
+        resetSwipe()    // スワイプを戻している途中なら、元の位置にしてから写し取る
         pendingSlide = nil
         // 設定でスライドを選んでいないとき（最初の状態）と、「視差効果を減らす」がオンのときは、スライドしない
         guard UserDefaults.standard.bool(forKey: ViewerModel.slideTransitionKey),
@@ -660,9 +900,11 @@ final class CanvasView: NSView {
         guard let pending = pendingSlide else { return }
         pendingSlide = nil
         guard image != nil,
-              ProcessInfo.processInfo.systemUptime - pending.requestedAt <= Self.slideMaxWait else { return }
+              pending.fromSwipe
+                || ProcessInfo.processInfo.systemUptime - pending.requestedAt <= Self.slideMaxWait else { return }
         slideSnapshot = pending.snapshot
         slideDirection = pending.direction
+        slideStartProgress = pending.startProgress
         slideStartedAt = ProcessInfo.processInfo.systemUptime
         slideTimer?.invalidate()
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
@@ -725,6 +967,12 @@ final class CanvasView: NSView {
     // MARK: - 入力
 
     override func scrollWheel(with event: NSEvent) {
+        if handleSwipe(event) { return }
+        zoomByScroll(event)
+    }
+
+    /// ホイール・トラックパッドの縦の動きで拡大・縮小する
+    private func zoomByScroll(_ event: NSEvent) {
         let delta: CGFloat
         let k: CGFloat
         if event.hasPreciseScrollingDeltas {
@@ -799,6 +1047,8 @@ struct ImageCanvas: NSViewRepresentable {
         view.onZoomStateChange = { [weak model] scale, minScale, maxScale in
             model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
         }
+        view.swipeNeighbor = { [weak model] direction in model?.neighborForSwipe(direction) }
+        view.onSwipeCommit = { [weak model] direction in model?.swipe(direction) ?? false }
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
         view.bottomInset = bottomInset

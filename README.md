@@ -68,13 +68,14 @@ The arrow keys switch images when the image fits the window, and pan the image w
 
 ### :computer_mouse: Mouse Operations
 
-|            Mouse             | Function                       |
-| :--------------------------: | :----------------------------- |
-|             Drag             | Pan                            |
-|            Wheel             | Zoom In / Out                  |
-|            Pinch             | Zoom In / Out (Trackpad)       |
-|         Double Click         | Fit to Window                  |
-| Wheel on the Thumbnail Strip | Scroll the Thumbnails Sideways |
+|              Mouse              | Function                                           |
+| :-----------------------------: | :------------------------------------------------- |
+|               Drag              | Pan                                                |
+|              Wheel              | Zoom In / Out                                      |
+|              Pinch              | Zoom In / Out (Trackpad)                           |
+| Two-Finger Swipe (Left / Right) | Previous / Next Image (Trackpad, when Slide is on) |
+|           Double Click          | Fit to Window                                      |
+|   Wheel on the Thumbnail Strip  | Scroll the Thumbnails Sideways                     |
 
 ### :desktop_computer: Toolbars
 
@@ -104,7 +105,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 
 - **Appearance**: Dark (default) or Light
-- **Animation**: Slide when switching images (off by default)
+- **Animation**: Slide when switching images, and move to the previous or next image with a two-finger swipe on a trackpad (off by default)
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
 
