@@ -314,7 +314,38 @@ final class ViewerModel: ObservableObject {
             reject(url)
             return
         }
+        playTrashSound()   // ゴミ箱に入れられたときだけ鳴らす（失敗したとき・取り消したときは鳴らさない）
         removeFromList(url)
+    }
+
+    /// ゴミ箱に入れたときの音（Dock のゴミ箱へドラッグしたときと同じ音）。
+    /// システムの音のファイルの場所は公開された決まりではない。
+    /// 見つからなければ（将来の macOS で場所が変わったときなど）nil で、音は鳴らさない
+    private static let trashSound: NSSound? = {
+        let folder = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds"
+        for name in ["dock/drag to trash.aif"] {
+            let path = folder + "/" + name
+            if FileManager.default.isReadableFile(atPath: path),
+               let sound = NSSound(contentsOfFile: path, byReference: true) {
+                return sound
+            }
+        }
+        return nil
+    }()
+
+    /// 「システム設定」→「サウンド」の「ユーザーインターフェイスのサウンドエフェクトを再生」がオンか。
+    /// 読めないときはオン（macOS の標準）として扱う
+    private static var userInterfaceSoundsEnabled: Bool {
+        let value = CFPreferencesCopyAppValue("com.apple.sound.uiaudio.enabled" as CFString,
+                                              kCFPreferencesAnyApplication)
+        return (value as? NSNumber)?.boolValue ?? true
+    }
+
+    /// ゴミ箱に入れたときの音を鳴らす（続けて入れたときは、前の音を止めて最初から鳴らす）
+    private func playTrashSound() {
+        guard Self.userInterfaceSoundsEnabled, let sound = Self.trashSound else { return }
+        sound.stop()
+        sound.play()
     }
 
     /// ゴミ箱への移動に失敗したことを警告する
