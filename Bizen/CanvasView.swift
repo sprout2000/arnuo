@@ -15,7 +15,14 @@ final class CanvasView: NSView {
     }
     private var url: URL? { source.url }
 
-    private var image: NSImage?
+    private var image: NSImage? {
+        didSet {
+            if image !== oldValue {
+                bitmapContents = nil
+                vectorContents = nil
+            }
+        }
+    }
     private var baseSize: CGSize = .zero
 
     /// フィット縮尺に対する倍率（1 = フィット表示 / 最小）
@@ -52,6 +59,40 @@ final class CanvasView: NSView {
     override var isOpaque: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // MARK: - レイヤー（GPU で描く）
+
+    /// 画像を載せるレイヤー。拡大・縮小・移動・回転はレイヤーの大きさと位置と変形で行い、
+    /// 実際に描くのは GPU に任せる（CPU で画像を描き直さないので、大きな画像でもなめらかに動く）
+    private let imageLayer = CALayer()
+    /// スライド中に押し出す、前の画像のレイヤー
+    private let snapshotLayer = CALayer()
+    /// スワイプ中に隣に見せる、前後の画像のレイヤー
+    private let neighborLayer = CALayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setUpLayers()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setUpLayers()
+    }
+
+    private func setUpLayers() {
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay   // needsDisplay = true で updateLayer() が呼ばれる
+        for sublayer in [snapshotLayer, neighborLayer, imageLayer] {
+            sublayer.contentsGravity = .resize
+            sublayer.minificationFilter = .trilinear   // 縮小はミップマップで、ちらつかずなめらかに
+            sublayer.magnificationFilter = .linear
+            sublayer.isHidden = true
+            layer?.addSublayer(sublayer)
+        }
+    }
+
+    override var wantsUpdateLayer: Bool { true }
 
     deinit {
         animationTimer?.invalidate()
@@ -175,6 +216,13 @@ final class CanvasView: NSView {
             return
         }
         let limit = displayPixelLimit
+        let key = DecodedKey(url: url, modified: source.modified, limit: limit)
+        // 先に読み込んであれば（前後の画像の先読み）、待たずにすぐ表示する
+        if let cached = decodedCache[key] {
+            apply(cached)
+            prefetchNeighbors()
+            return
+        }
         // ImageIO はデコードの途中で、内部の .default の処理を待つことがある。
         // こちらの優先度が高いと「優先度の逆転」になるので、同じ .default にそろえる。
         // メインスレッドから頼むと、何も指定しなければメインスレッドの高い優先度が引き継がれてしまうので、
@@ -183,7 +231,9 @@ final class CanvasView: NSView {
             let decoded = CanvasView.decodeImage(at: url, maxPixel: limit)
             DispatchQueue.main.async {
                 guard let self, generation == self.loadGeneration else { return }
+                if let decoded { self.decodedCache[key] = decoded }   // 戻ってきたときもすぐ表示できるように
                 self.apply(decoded)
+                self.prefetchNeighbors()
             }
         }
     }
@@ -198,6 +248,7 @@ final class CanvasView: NSView {
         zoomFactor = 1
         offset = .zero
         image = decoded?.image
+        bitmapContents = decoded?.cgImage   // ImageIO で読んだ画像は、そのままレイヤーに載せる
         baseSize = decoded?.size ?? .zero
         startAnimationIfNeeded()
         resetSwipe()        // スワイプで動かしていた位置は、新しい画像では元に戻す
@@ -215,6 +266,8 @@ final class CanvasView: NSView {
     /// 読み込んだ画像
     struct DecodedImage {
         let image: NSImage
+        /// ImageIO で読んだ画像そのもの（レイヤーにそのまま載せる）。NSImage で読んだものは nil
+        var cgImage: CGImage? = nil
         /// 元の画像の実寸（EXIF の向きを反映したピクセル数）。縮尺の計算はこの大きさで行う
         let size: CGSize
         /// 画面に合わせて縮小して読み込んだか
@@ -252,6 +305,7 @@ final class CanvasView: NSView {
                 let loaded = CGSize(width: cg.width, height: cg.height)
                 let reduced = length < fullLength
                 return DecodedImage(image: NSImage(cgImage: cg, size: loaded),
+                                    cgImage: cg,
                                     size: reduced ? fullSize : loaded,
                                     isReduced: reduced,
                                     loadedPixelLength: max(loaded.width, loaded.height))
@@ -276,7 +330,8 @@ final class CanvasView: NSView {
         let backing = window?.backingScaleFactor ?? 2
         // 今の縮尺で画面に表示される、画像の長い辺の大きさ（画面のピクセル数）
         let shownLength = max(baseSize.width, baseSize.height) * currentScale * backing
-        guard shownLength > loadedPixelLength * 1.05 else { return }
+        guard shownLength > loadedPixelLength * 1.05,
+              loadedPixelLength < CGFloat(Self.maxTextureLength) else { return }
         fullResolutionRequested = true
         let generation = loadGeneration
         // ImageIO はデコードの途中で、内部の .default の処理を待つことがある。
@@ -284,16 +339,21 @@ final class CanvasView: NSView {
         // メインスレッドから頼むと、何も指定しなければメインスレッドの高い優先度が引き継がれてしまうので、
         // .enforceQoS で .default に固定する
         DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
-            let decoded = CanvasView.decodeImage(at: url)
+            // GPU で扱える大きさ（長い辺 16384 ピクセル）までにする
+            let decoded = CanvasView.decodeImage(at: url, maxPixel: Self.maxTextureLength)
             DispatchQueue.main.async {
                 guard let self, generation == self.loadGeneration, let decoded else { return }
                 self.image = decoded.image
+                self.bitmapContents = decoded.cgImage
                 self.isReducedImage = false
                 self.loadedPixelLength = decoded.loadedPixelLength
                 self.needsDisplay = true
             }
         }
     }
+
+    /// GPU で一度に扱える画像の大きさ（長い辺のピクセル数）
+    private static let maxTextureLength = 16384
 
     /// 現在の縮尺と、その最小・最大値を通知（縮尺率の欄とスライダー用）
     private func notifyScale() {
@@ -568,51 +628,153 @@ final class CanvasView: NSView {
         offset.y = min(max(offset.y, -maxY), maxY)
     }
 
-    // MARK: - 描画
+    // MARK: - 描画（レイヤーの配置）
 
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.setFill()
-        dirtyRect.fill()
-        guard let snapshot = slideSnapshot else {
-            if swipeOffset != 0 {
-                drawSwipe()
-            } else {
-                drawImage(in: dirtyRect)
-            }
-            return
+    /// ビットマップの画像を、レイヤーに載せる形（CGImage）にしたもの
+    private var bitmapContents: CGImage?
+    /// SVG などのベクター画像を、表示する大きさで描いたもの（大きさが変わったら描き直す）
+    private var vectorContents: (image: CGImage, pixelSize: CGSize)?
+
+    /// ベクター画像か（SVG・PDF。拡大したときに、その大きさで描き直してくっきり見せる）
+    private var isVectorImage: Bool {
+        guard let image else { return false }
+        return image.representations.contains {
+            $0 is NSPDFImageRep || String(describing: type(of: $0)).contains("SVG")
         }
-        // スライド中: 前の画像（写し取ったもの）を押し出しながら、新しい画像を反対側から入れる
-        let width = bounds.width
-        let moved = width * slideEasedProgress * slideDirection
-        snapshot.draw(in: bounds.offsetBy(dx: -moved, dy: 0), from: .zero, operation: .sourceOver,
-                      fraction: 1, respectFlipped: true, hints: nil)
-        NSGraphicsContext.saveGraphicsState()
-        let transform = NSAffineTransform()
-        transform.translateX(by: width * slideDirection - moved, yBy: 0)
-        transform.concat()
-        drawImage(in: bounds)
-        NSGraphicsContext.restoreGraphicsState()
     }
 
-    /// 画像を、いまの縮尺・位置・向きで描く
-    private func drawImage(in dirtyRect: NSRect) {
-        guard let image else { return }
-        let rect = imageRect
-        guard rect.intersects(dirtyRect) else { return }
-        NSGraphicsContext.current?.imageInterpolation = currentScale > 4 ? .none : .high
-        // 表示矩形の中心を原点に回転してから描く（フリップ座標系では正の角度が時計回り）
-        let s = currentScale
-        let w = baseSize.width * s
-        let h = baseSize.height * s
-        NSGraphicsContext.saveGraphicsState()
-        let transform = NSAffineTransform()
-        transform.translateX(by: rect.midX, yBy: rect.midY)
-        transform.rotate(byDegrees: CGFloat(quarterTurns) * 90)
-        transform.concat()
-        image.draw(in: CGRect(x: -w / 2, y: -h / 2, width: w, height: h),
-                   from: .zero, operation: .sourceOver, fraction: 1,
-                   respectFlipped: true, hints: nil)
-        NSGraphicsContext.restoreGraphicsState()
+    /// レイヤーに載せる画像（表示する大きさ pixelSize に合わせる。ビットマップは大きさにかかわらず同じもの）
+    private func layerContents(pixelSize: CGSize) -> CGImage? {
+        guard let image else { return nil }
+        // アニメーション GIF は、いまのコマを載せる
+        if animationTimer != nil, let rep = image.representations.first as? NSBitmapImageRep {
+            return rep.cgImage
+        }
+        if let bitmapContents { return bitmapContents }
+        if isVectorImage {
+            let longest = CGFloat(Self.maxTextureLength)
+            var size = CGSize(width: max(1, pixelSize.width.rounded()), height: max(1, pixelSize.height.rounded()))
+            if max(size.width, size.height) > longest {
+                let ratio = longest / max(size.width, size.height)
+                size = CGSize(width: (size.width * ratio).rounded(), height: (size.height * ratio).rounded())
+            }
+            if let cached = vectorContents, cached.pixelSize == size { return cached.image }
+            var rect = CGRect(origin: .zero, size: size)
+            guard let rendered = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+            vectorContents = (rendered, size)
+            return rendered
+        }
+        // ICO・ICNS などは、一番大きな画像を選んでもらう
+        var rect = CGRect(origin: .zero, size: baseSize)
+        bitmapContents = image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        return bitmapContents
+    }
+
+    /// レイヤーの y 軸が、ビューと同じく下向きか（回転の向きを合わせるため）
+    private var isLayerGeometryFlipped: Bool {
+        convertToLayer(CGPoint(x: 0, y: 1)).y > convertToLayer(CGPoint.zero).y
+    }
+
+    /// 画像を、ビューの座標で rect（回転したあとの外枠）に、quarterTurns だけ時計回りに回して置く
+    private func place(_ target: CALayer, contents: CGImage?, in rect: CGRect, quarterTurns turns: Int) {
+        let turns = ((turns % 4) + 4) % 4
+        let unrotated = turns % 2 == 0 ? rect.size : CGSize(width: rect.height, height: rect.width)
+        target.contents = contents
+        target.bounds = CGRect(origin: .zero, size: unrotated)
+        target.position = convertToLayer(CGPoint(x: rect.midX, y: rect.midY))
+        let degrees = CGFloat(turns) * 90 * (isLayerGeometryFlipped ? 1 : -1)
+        target.setAffineTransform(CGAffineTransform(rotationAngle: degrees * .pi / 180))
+        target.isHidden = contents == nil
+    }
+
+    override func updateLayer() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)   // レイヤーの暗黙のアニメーションを止める（動きはこちらで付ける）
+        defer { CATransaction.commit() }
+
+        var background = NSColor.windowBackgroundColor.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            background = NSColor.windowBackgroundColor.cgColor
+        }
+        layer?.backgroundColor = background
+
+        let width = bounds.width
+        var imageShift: CGFloat = 0
+        // スライド中: 前の画像を押し出しながら、新しい画像を反対側から入れる
+        if let snapshot = slideSnapshot {
+            let moved = width * slideEasedProgress * slideDirection
+            snapshotLayer.contents = snapshot.contents
+            snapshotLayer.bounds = snapshot.bounds
+            snapshotLayer.position = snapshot.position
+            snapshotLayer.setAffineTransform(snapshot.transform)
+            snapshotLayer.magnificationFilter = snapshot.magnification
+            // 横に動かす量を、レイヤーの座標に直す（x 軸の向きはビューと同じ）
+            snapshotLayer.position.x -= moved
+            snapshotLayer.isHidden = snapshot.contents == nil
+            imageShift = width * slideDirection - moved
+        } else if !snapshotLayer.isHidden {
+            snapshotLayer.isHidden = true
+            snapshotLayer.contents = nil
+        }
+
+        // スワイプ中: いまの画像を指に付けて動かし、空いた側に前後の画像を見せる
+        if slideSnapshot == nil, swipeOffset != 0 {
+            imageShift = swipeOffset
+            placeNeighborLayer()
+        } else if !neighborLayer.isHidden {
+            neighborLayer.isHidden = true
+            neighborLayer.contents = nil
+        }
+
+        placeImageLayer(shift: imageShift)
+    }
+
+    /// 表示中の画像のレイヤーを、いまの縮尺・位置・向きで置く（shift だけ横にずらす）
+    private func placeImageLayer(shift: CGFloat) {
+        guard image != nil, pointSize.width > 0 else {
+            imageLayer.isHidden = true
+            imageLayer.contents = nil
+            return
+        }
+        let rect = imageRect.offsetBy(dx: shift, dy: 0)
+        let backing = window?.backingScaleFactor ?? 2
+        let unrotated = CGSize(width: baseSize.width * currentScale, height: baseSize.height * currentScale)
+        let contents = layerContents(pixelSize: CGSize(width: unrotated.width * backing,
+                                                       height: unrotated.height * backing))
+        // 400% を超えるような大きな拡大では、ピクセルの境目をくっきり見せる
+        imageLayer.magnificationFilter = currentScale > 4 ? .nearest : .linear
+        place(imageLayer, contents: contents, in: rect, quarterTurns: quarterTurns)
+    }
+
+    /// いまの画像のレイヤーの姿（スライドで押し出す前の画像として使う）。shift だけ横にずらした位置
+    private func imageLayerSnapshot() -> LayerSnapshot? {
+        guard image != nil, pointSize.width > 0 else { return nil }
+        let saved = (imageLayer.contents, imageLayer.bounds, imageLayer.position,
+                     imageLayer.affineTransform(), imageLayer.magnificationFilter, imageLayer.isHidden)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        placeImageLayer(shift: 0)
+        let snapshot = LayerSnapshot(contents: imageLayer.contents, bounds: imageLayer.bounds,
+                                     position: imageLayer.position, transform: imageLayer.affineTransform(),
+                                     magnification: imageLayer.magnificationFilter)
+        // 画面の表示は、次の updateLayer() まで変えない
+        imageLayer.contents = saved.0
+        imageLayer.bounds = saved.1
+        imageLayer.position = saved.2
+        imageLayer.setAffineTransform(saved.3)
+        imageLayer.magnificationFilter = saved.4
+        imageLayer.isHidden = saved.5
+        CATransaction.commit()
+        return snapshot
+    }
+
+    /// レイヤーの姿を写したもの（スライドで押し出す前の画像）
+    private struct LayerSnapshot {
+        let contents: Any?
+        let bounds: CGRect
+        let position: CGPoint
+        let transform: CGAffineTransform
+        let magnification: CALayerContentsFilter
     }
 
     // MARK: - トラックパッドのスワイプで前後の画像へ
@@ -645,7 +807,7 @@ final class CanvasView: NSView {
     /// スワイプ中に、隣に見せる前後の画像（サムネイル）
     private struct NeighborPreview {
         let url: URL
-        let image: NSImage
+        let image: CGImage
         /// 元の画像の大きさ（ピクセル）。ウィンドウに合わせた大きさを、本物の画像と同じにするため
         let size: CGSize
         /// Bizen の中で右に回した回数（その画像を回して見ていたら、同じ向きで見せる）
@@ -749,18 +911,13 @@ final class CanvasView: NSView {
         let farEnough = abs(swipeOffset) > width * 0.5
         let flicked = abs(swipeVelocity) > 600 && (swipeVelocity < 0) == (swipeOffset < 0)
             && abs(swipeOffset) > 20
+        // いまの画像を、動かす前の位置で写し取る（スライドの続きで、これを押し出す）
         guard !cancelled, swipeOffset != 0, swipeNeighbor?(direction) != nil, farEnough || flicked,
-              let rep = bitmapImageRepForCachingDisplay(in: bounds) else {
+              let snapshot = imageLayerSnapshot() else {
             settleSwipeBack()
             return
         }
-        // いまの画像を、動かす前の位置で写し取る（スライドの続きで、これを押し出す）
         let offset = swipeOffset
-        swipeOffset = 0
-        cacheDisplay(in: bounds, to: rep)
-        swipeOffset = offset
-        let snapshot = NSImage(size: bounds.size)
-        snapshot.addRepresentation(rep)
         pendingSlide = PendingSlide(snapshot: snapshot, direction: CGFloat(direction),
                                     requestedAt: ProcessInfo.processInfo.systemUptime,
                                     startProgress: min(abs(offset) / width, 1), fromSwipe: true)
@@ -799,17 +956,13 @@ final class CanvasView: NSView {
         needsDisplay = true
     }
 
-    /// スワイプ中の表示: いまの画像を指に付けて動かし、空いた側に前後の画像（サムネイル）を見せる
-    private func drawSwipe() {
-        NSGraphicsContext.saveGraphicsState()
-        let transform = NSAffineTransform()
-        transform.translateX(by: swipeOffset, yBy: 0)
-        transform.concat()
-        drawImage(in: bounds)
-        NSGraphicsContext.restoreGraphicsState()
-
+    /// スワイプ中に隣に見せる前後の画像のレイヤーを置く（いまの画像と同じく、ウィンドウに合わせた大きさ）
+    private func placeNeighborLayer() {
         let side = swipeOffset < 0 ? 1 : -1   // 見せる側（1 = 右側、-1 = 左側）
-        guard let preview = neighborPreviews[side * layoutSign] else { return }
+        guard let preview = neighborPreviews[side * layoutSign] else {
+            neighborLayer.isHidden = true
+            return
+        }
         let area = imageArea
         let turns = ((preview.quarterTurns % 4) + 4) % 4
         // 回して見ている画像は、回したあとの幅と高さで合わせる
@@ -819,19 +972,9 @@ final class CanvasView: NSView {
         let scale = min(1, min(area.width / size.width, area.height / size.height))
         let w = size.width * scale, h = size.height * scale
         let shift = swipeOffset + CGFloat(side) * bounds.width
-        let center = CGPoint(x: area.midX + shift, y: area.midY)
-        // 中心を原点にして回してから描く（isFlipped なので、正の角度が時計回り）
-        NSGraphicsContext.saveGraphicsState()
-        let rotation = NSAffineTransform()
-        rotation.translateX(by: center.x, yBy: center.y)
-        rotation.rotate(byDegrees: CGFloat(turns) * 90)
-        rotation.concat()
-        let drawSize = turns % 2 == 0 ? CGSize(width: w, height: h) : CGSize(width: h, height: w)
-        preview.image.draw(in: CGRect(x: -drawSize.width / 2, y: -drawSize.height / 2,
-                                      width: drawSize.width, height: drawSize.height),
-                           from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
-                           hints: [.interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)])
-        NSGraphicsContext.restoreGraphicsState()
+        let rect = CGRect(x: area.midX - w / 2 + shift, y: area.midY - h / 2, width: w, height: h)
+        neighborLayer.magnificationFilter = .linear
+        place(neighborLayer, contents: preview.image, in: rect, quarterTurns: turns)
     }
 
     /// 前後の画像のサムネイルを用意する（サムネイル一覧と同じキャッシュを使う）
@@ -844,12 +987,22 @@ final class CanvasView: NSView {
             if let preview = neighborPreviews[direction],
                preview.url == neighbor.url, preview.quarterTurns == neighbor.quarterTurns { continue }
             neighborPreviews[direction] = nil
+            // 先読みしてあれば、その画像を使う（サムネイルより細かい）
+            if let decoded = decodedCache.first(where: { $0.key.url == neighbor.url
+                                                         && $0.key.modified == neighbor.modified })?.value,
+               let cg = decoded.cgImage ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: cg, size: decoded.size,
+                                                              quarterTurns: neighbor.quarterTurns)
+                continue
+            }
             Task { @MainActor [weak self] in
                 let image = await Thumbnailer.thumbnail(for: neighbor.url, modified: neighbor.modified)
                 guard let self, let image,
-                      self.swipeNeighbor?(direction)?.url == neighbor.url else { return }
+                      let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                      self.swipeNeighbor?(direction)?.url == neighbor.url,
+                      self.neighborPreviews[direction] == nil else { return }
                 let size = Self.pixelSize(of: neighbor.url) ?? image.size
-                self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: image, size: size,
+                self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: cg, size: size,
                                                                    quarterTurns: neighbor.quarterTurns)
                 if self.swipeOffset != 0 { self.needsDisplay = true }
             }
@@ -866,6 +1019,50 @@ final class CanvasView: NSView {
         return (5...8).contains(orientation) ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
     }
 
+    // MARK: - 前後の画像の先読み
+
+    /// 先読みする前後の画像（次・前。スライドショー中は、次に表示する画像も）。モデルが答える
+    var prefetchCandidates: (() -> [(url: URL, modified: Date?)])?
+
+    /// 読み込んだ画像を見分けるもの（画像・更新日時・読み込んだ大きさの上限）
+    private struct DecodedKey: Hashable {
+        let url: URL
+        let modified: Date?
+        let limit: Int
+    }
+    /// 読み込んだ画像（表示中の画像と、その前後）。前後へ移ったときに、待たずに表示する
+    private var decodedCache: [DecodedKey: DecodedImage] = [:]
+    /// 先読みしている途中の画像
+    private var prefetching: Set<DecodedKey> = []
+
+    /// 表示中の画像の前後を裏で読み込んでおく。表示中と前後以外の画像は手放す（メモリを使いすぎないように）
+    private func prefetchNeighbors() {
+        let limit = displayPixelLimit
+        var wanted: Set<DecodedKey> = []
+        if let url { wanted.insert(DecodedKey(url: url, modified: source.modified, limit: limit)) }
+        let neighbors = (prefetchCandidates?() ?? []).map {
+            DecodedKey(url: $0.url, modified: $0.modified, limit: limit)
+        }
+        wanted.formUnion(neighbors)
+        decodedCache = decodedCache.filter { wanted.contains($0.key) }
+        for key in neighbors where decodedCache[key] == nil && !prefetching.contains(key) {
+            prefetching.insert(key)
+            // 表示中の画像の読み込みより後回しにする（優先度は低め。ImageIO の内部の処理を待っても逆転しない）
+            DispatchQueue.global(qos: .utility).async(qos: .utility, flags: .enforceQoS) { [weak self] in
+                let decoded = CanvasView.decodeImage(at: key.url, maxPixel: key.limit)
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.prefetching.remove(key)
+                    // 読み終わるまでに別の画像へ移っていて、もう前後でなければ手放す
+                    let stillWanted = (self.prefetchCandidates?() ?? []).contains {
+                        $0.url == key.url && $0.modified == key.modified
+                    }
+                    if stillWanted, let decoded { self.decodedCache[key] = decoded }
+                }
+            }
+        }
+    }
+
     // MARK: - 前後の画像へのスライド
 
     /// スライドにかける時間（秒）
@@ -876,7 +1073,7 @@ final class CanvasView: NSView {
 
     /// 次の画像が読み込まれたら始めるスライド
     private struct PendingSlide {
-        let snapshot: NSImage
+        let snapshot: LayerSnapshot
         let direction: CGFloat
         let requestedAt: TimeInterval
         /// スライドをどこから始めるか（0〜1）。スワイプで途中まで動かしていたら、その続きから
@@ -886,7 +1083,7 @@ final class CanvasView: NSView {
     }
     private var pendingSlide: PendingSlide?
     /// スライド中の、前の画像を写し取ったもの（スライドしていないときは nil）
-    private var slideSnapshot: NSImage?
+    private var slideSnapshot: LayerSnapshot?
     /// 1 = 次へ（左へ押し出す）、-1 = 前へ（右へ押し出す）
     private var slideDirection: CGFloat = 1
     private var slideStartedAt: TimeInterval = 0
@@ -909,10 +1106,7 @@ final class CanvasView: NSView {
         guard UserDefaults.standard.bool(forKey: ViewerModel.slideTransitionKey),
               image != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               bounds.width > 0, bounds.height > 0,
-              let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return }
-        cacheDisplay(in: bounds, to: rep)
-        let snapshot = NSImage(size: bounds.size)
-        snapshot.addRepresentation(rep)
+              let snapshot = imageLayerSnapshot() else { return }
         pendingSlide = PendingSlide(snapshot: snapshot, direction: direction < 0 ? -1 : 1,
                                     requestedAt: ProcessInfo.processInfo.systemUptime)
     }
@@ -966,12 +1160,13 @@ final class CanvasView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true   // 背景色（動的カラー）を再描画
+        needsDisplay = true   // 背景色（ダーク・ライト）を塗り直す
     }
 
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         clampOffset()
+        vectorContents = nil  // 画面の解像度が変わったら、SVG などを描き直す
         needsDisplay = true
     }
 
@@ -1071,6 +1266,7 @@ struct ImageCanvas: NSViewRepresentable {
             model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
         }
         view.swipeNeighbor = { [weak model] direction in model?.neighborForSwipe(direction) }
+        view.prefetchCandidates = { [weak model] in model?.prefetchCandidates() ?? [] }
         view.onSwipeCommit = { [weak model] direction in model?.swipe(direction) ?? false }
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)

@@ -263,6 +263,18 @@ final class ViewerModel: ObservableObject {
         return (url, modificationDates[url], rotations[url] ?? 0)
     }
 
+    /// 先読みしておく前後の画像（次・前）。スライドショー中は、最後の次は最初の画像
+    func prefetchCandidates() -> [(url: URL, modified: Date?)] {
+        guard let index, files.count > 1 else { return [] }
+        var indices = [index + 1, index - 1]
+        if isSlideshowRunning { indices[0] = (index + 1) % files.count }
+        var seen: Set<URL> = [files[index]]
+        return indices.compactMap { i in
+            guard files.indices.contains(i), seen.insert(files[i]).inserted else { return nil }
+            return (files[i], modificationDates[files[i]])
+        }
+    }
+
     /// トラックパッドのスワイプで前後の画像へ移る。移れたら true
     func swipe(_ direction: Int) -> Bool {
         guard !isSlideshowRunning else { return false }
