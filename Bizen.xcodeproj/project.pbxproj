@@ -157,13 +157,17 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
+				ar,
 				de,
 				en,
 				es,
 				fr,
+				hi,
+				it,
 				ja,
 				pt,
 				"zh-Hans",
+				"zh-Hant",
 			);
 			mainGroup = 6F708A269FAEB0AB5FA4C482;
 			minimizedProjectReferenceProxies = 1;
