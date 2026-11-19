@@ -70,12 +70,12 @@ The arrow keys switch images when the image fits the window, and pan the image w
 
 |              Mouse              | Function                                           |
 | :-----------------------------: | :------------------------------------------------- |
-|               Drag              | Pan                                                |
+|              Drag               | Pan                                                |
 |              Wheel              | Zoom In / Out                                      |
 |              Pinch              | Zoom In / Out (Trackpad)                           |
 | Two-Finger Swipe (Left / Right) | Previous / Next Image (Trackpad, when Slide is on) |
-|           Double Click          | Fit to Window                                      |
-|   Wheel on the Thumbnail Strip  | Scroll the Thumbnails Sideways                     |
+|          Double Click           | Fit to Window                                      |
+|  Wheel on the Thumbnail Strip   | Scroll the Thumbnails Sideways                     |
 
 ### :desktop_computer: Toolbars
 
