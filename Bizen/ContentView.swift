@@ -48,9 +48,9 @@ struct ContentView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            // フルスクリーンのときだけ、縮尺が変わったら画面下部の中央に縮尺率を表示する
+            // フルスクリーンのときだけ、ズームを操作したら画面下部の中央に縮尺率を表示する（スライドショー中は出さない）
             .overlay(alignment: .bottom) {
-                if isFullScreen, model.currentURL != nil {
+                if isFullScreen, model.currentURL != nil, !model.isSlideshowRunning {
                     ScalePopup(zoom: model.zoom)
                         // サムネイルバーや下部ツールバーが出ているときは、その上に出す
                         .padding(.bottom, (fullScreenThumbnailsShown ? ThumbnailStrip.height : 0)
@@ -350,14 +350,22 @@ private struct ScalePopup: View {
         }
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.2), value: percent)
+        // ズームを操作したら出す（それ以上拡大・縮小できないときも出す）。
+        // 縮尺が変わっただけ（画像の切り替え・ウィンドウの大きさの変化）では出さない
+        .onChange(of: zoom.userZoomCount) { show() }
+        // 出ている間は、ズームのアニメーションに合わせて数字を更新し、消えるまでの時間を延ばす
         .onChange(of: zoom.scale) {
-            // 縮尺率の欄と同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
-            percent = Int(floor(zoom.scale * 100 + 1e-6))
-            hideWork?.cancel()
-            let work = DispatchWorkItem { percent = nil }
-            hideWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+            if percent != nil { show() }
         }
+    }
+
+    private func show() {
+        // 縮尺率の欄と同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
+        percent = Int(floor(zoom.scale * 100 + 1e-6))
+        hideWork?.cancel()
+        let work = DispatchWorkItem { percent = nil }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 }
 

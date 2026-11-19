@@ -928,7 +928,7 @@ final class ViewerModel: ObservableObject {
         // 拡大していたら、まずウィンドウに合わせた表示に戻し（アニメーション 0.25 秒）、戻し終えてからスライドショーに入る
         if let canvas, !canvas.isFittedToWindow {
             isSlideshowStarting = true
-            canvas.resetZoom()
+            canvas.resetZoom(byUser: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 guard let self else { return }
                 self.isSlideshowStarting = false
@@ -1189,6 +1189,13 @@ final class ZoomState: ObservableObject {
     @Published var scale: CGFloat = 1
     @Published private(set) var minScale: CGFloat = 1
     @Published private(set) var maxScale: CGFloat = 4
+
+    /// 使う人がズームを操作した回数（フルスクリーンの縮尺率の表示を出すきっかけ）
+    @Published private(set) var userZoomCount = 0
+
+    func noteUserZoom() {
+        userZoomCount += 1
+    }
 
     func update(scale: CGFloat, minScale: CGFloat, maxScale: CGFloat) {
         if self.scale != scale { self.scale = scale }

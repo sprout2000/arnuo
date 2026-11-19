@@ -54,6 +54,9 @@ final class CanvasView: NSView {
     var onZoomStateChange: ((_ scale: CGFloat, _ minScale: CGFloat, _ maxScale: CGFloat) -> Void)?
     /// 最大の拡大率（4 = 400%）
     private let maxScale: CGFloat = 4
+    /// 使う人がズームを操作したときに呼ばれる（ホイール・ピンチ・キー・スライダー・ダブルクリックなど）。
+    /// 画像の切り替えやウィンドウの大きさの変化で縮尺が変わったときは呼ばれない（フルスクリーンの縮尺率の表示用）
+    var onUserZoom: (() -> Void)?
 
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
@@ -123,7 +126,7 @@ final class CanvasView: NSView {
             defer { if zoomLocked != oldValue { refreshCursor() } }
             guard zoomLocked, !oldValue else { return }
             zoomLocked = false      // 戻す処理（resetZoom）自体はロックの前に行う
-            resetZoom()
+            resetZoom(byUser: false)
             zoomLocked = true
         }
     }
@@ -399,6 +402,7 @@ final class CanvasView: NSView {
     /// （連続して呼ばれた場合は目標値を積み重ね、現在の表示位置から追従する）
     func zoom(by factor: CGFloat, anchor: CGPoint? = nil, animated: Bool = true) {
         guard !zoomLocked, image != nil, pointSize.width > 0 else { return }
+        onUserZoom?()   // それ以上拡大・縮小できないときも、縮尺率は表示する
         finishSlide()   // スライドの途中なら、終わった状態にしてからズームする
         cancelResetAnimation()
         let area = imageArea
@@ -486,8 +490,10 @@ final class CanvasView: NSView {
     }
 
     /// フィット表示へリセット（既定ではアニメーション付き）
-    func resetZoom(animated: Bool = true) {
+    /// - Parameter byUser: 使う人の操作か（スライドショーを始めるときなど、アプリが戻すときは false）
+    func resetZoom(animated: Bool = true, byUser: Bool = true) {
         guard !zoomLocked else { return }
+        if byUser { onUserZoom?() }
         finishSlide()
         cancelResetAnimation()
         cancelZoomAnimation()
@@ -1267,6 +1273,7 @@ struct ImageCanvas: NSViewRepresentable {
         }
         view.swipeNeighbor = { [weak model] direction in model?.neighborForSwipe(direction) }
         view.prefetchCandidates = { [weak model] in model?.prefetchCandidates() ?? [] }
+        view.onUserZoom = { [weak model] in model?.zoom.noteUserZoom() }
         view.onSwipeCommit = { [weak model] direction in model?.swipe(direction) ?? false }
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
