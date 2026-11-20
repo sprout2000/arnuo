@@ -59,4 +59,27 @@ struct FolderRenameTests {
         #expect(model.currentURL?.lastPathComponent == "a.png")
         #expect(model.currentURL?.deletingLastPathComponent().lastPathComponent == "moved")
     }
+
+    @Test("フォルダの名前を変えても、回した向きはそのまま")
+    func keepsRotationAfterRename() async throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        let album = try root.makeFolder("album")
+        try root.writeImage("album/a.png")
+        try root.writeImage("album/b.png")
+        model.open(url: root.file("album/a.png"))
+        model.rotateRight()
+        model.next()          // b.png は 2 回まわす
+        model.rotateRight()
+        model.rotateRight()
+
+        try FileManager.default.moveItem(at: album, to: root.file("renamed"))
+        try await waitUntilFolder(is: "renamed")
+
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+        #expect(model.currentRotation == 2)
+        model.previous()      // a.png へ戻る
+        #expect(model.currentURL?.lastPathComponent == "a.png")
+        #expect(model.currentRotation == 1)
+    }
 }
