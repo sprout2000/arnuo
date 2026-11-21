@@ -86,6 +86,41 @@ private struct AppearanceMenu: View {
     }
 }
 
+/// 前後の画像へ移るときのアニメーション（設定で選ぶ）
+enum TransitionStyle: String, CaseIterable, Identifiable {
+    /// アニメーションしない
+    case none
+    /// 横にスライドする（2本指スワイプも使える）
+    case slide
+    /// 前の画像が薄れながら、次の画像が浮かんでくる（最初の状態）
+    case crossfade
+
+    static let key = "BizenTransitionStyle"
+
+    var id: String { rawValue }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .none: "None"
+        case .slide: "Slide"
+        case .crossfade: "Crossfade"
+        }
+    }
+
+    /// まだ選んでいないときのアニメーション
+    static let defaultStyle: TransitionStyle = .crossfade
+
+    /// いまの設定。まだ選んでいなければクロスフェード。
+    /// 前の版の「画像を切り替えるときにスライドする」がオンなら、スライドとして引き継ぐ
+    static var current: TransitionStyle {
+        let defaults = UserDefaults.standard
+        if let style = defaults.string(forKey: key).flatMap(TransitionStyle.init(rawValue:)) {
+            return style
+        }
+        return defaults.bool(forKey: ViewerModel.slideTransitionKey) ? .slide : defaultStyle
+    }
+}
+
 /// メニューの「Move to Trash」（⌘Delete）。
 /// 画像がないときとスライドショー中はグレーにするため、モデルの変化を見張るビューにしている
 private struct TrashMenuItem: View {
@@ -109,8 +144,8 @@ struct SettingsView: View {
     private var skipTrashConfirmation = false
     @AppStorage(AppearanceMode.key)
     private var appearance: AppearanceMode = AppearanceMode.defaultMode
-    @AppStorage(ViewerModel.slideTransitionKey)
-    private var slideTransition = false
+    @AppStorage(TransitionStyle.key)
+    private var transition: TransitionStyle = TransitionStyle.current
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -134,14 +169,22 @@ struct SettingsView: View {
             }
 
             GroupBox {
-                VStack(alignment: .leading, spacing: 4) {
-                    Toggle("Slide when switching images", isOn: $slideTransition)
-                    // スワイプもこの設定で使えるようになることを、トグルの下に添える
-                    Text("You can also swipe left or right with two fingers on a trackpad to move between images.")
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 10) {
+                        Text("When switching images")
+                        Spacer(minLength: 12)
+                        Picker("When switching images", selection: $transition) {
+                            ForEach(TransitionStyle.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    // 2本指スワイプは、スライドを選んだときだけ使えることを添える
+                    Text("With Slide, you can also swipe left or right with two fingers on a trackpad to move between images.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, 20)   // トグルの文字にそろえる
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(6)

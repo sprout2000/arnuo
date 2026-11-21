@@ -5610,144 +5610,357 @@
         }
       }
     },
-    "Slide when switching images" : {
+    "When switching images" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "التمرير الجانبي عند التبديل بين الصور"
+            "value" : "عند التبديل بين الصور"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beim Bildwechsel seitlich verschieben"
+            "value" : "Beim Bildwechsel"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slide when switching images"
+            "value" : "When switching images"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deslizar al cambiar de imagen"
+            "value" : "Al cambiar de imagen"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faire glisser lors du changement d’image"
+            "value" : "Lors du changement d’image"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "इमेज बदलते समय स्लाइड करें"
+            "value" : "इमेज बदलते समय"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scorri lateralmente quando cambi immagine"
+            "value" : "Quando cambi immagine"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画像を切り替えるときにスライドする"
+            "value" : "画像を切り替えるとき"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deslizar ao trocar de imagem"
+            "value" : "Ao trocar de imagem"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切换图像时滑动显示"
+            "value" : "切换图像时"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "切換影像時滑動顯示"
+            "value" : "切換影像時"
           }
         }
       }
     },
-    "You can also swipe left or right with two fingers on a trackpad to move between images." : {
+    "None" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يمكنك أيضًا التحريك بإصبعين إلى اليمين أو اليسار على لوحة التعقب للتنقل بين الصور."
+            "value" : "بدون"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sie können auch auf einem Trackpad mit zwei Fingern nach links oder rechts streichen, um zwischen Bildern zu wechseln."
+            "value" : "Keine"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You can also swipe left or right with two fingers on a trackpad to move between images."
+            "value" : "None"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "También puedes deslizar dos dedos hacia la izquierda o la derecha en un trackpad para cambiar de imagen."
+            "value" : "Ninguna"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous pouvez aussi balayer vers la gauche ou la droite avec deux doigts sur un trackpad pour passer d’une image à l’autre."
+            "value" : "Aucune"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "आप इमेज बदलने के लिए ट्रैकपैड पर दो उँगलियों से बाएँ या दाएँ स्वाइप भी कर सकते हैं।"
+            "value" : "कोई नहीं"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Puoi anche scorrere con due dita verso sinistra o destra sul trackpad per passare da un’immagine all’altra."
+            "value" : "Nessuna"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "トラックパッドを2本指で左右にスワイプして、画像を切り替えることもできます。"
+            "value" : "なし"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Você também pode passar dois dedos para a esquerda ou para a direita em um trackpad para trocar de imagem."
+            "value" : "Nenhuma"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你也可以在触控板上用双指向左或向右轻扫来切换图像。"
+            "value" : "无"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你也可以在觸控式軌跡板上用兩指向左或向右滑動來切換影像。"
+            "value" : "無"
+          }
+        }
+      }
+    },
+    "Slide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تمرير جانبي"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schieben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deslizar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glisser"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्लाइड"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scorrimento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スライド"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deslizar"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "滑動"
+          }
+        }
+      }
+    },
+    "Crossfade" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تلاشٍ متقاطع"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überblenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crossfade"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fundido"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fondu enchaîné"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "क्रॉसफ़ेड"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dissolvenza incrociata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クロスフェード"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transição suave"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "交叉淡化"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "交叉淡化"
+          }
+        }
+      }
+    },
+    "With Slide, you can also swipe left or right with two fingers on a trackpad to move between images." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عند اختيار التمرير الجانبي، يمكنك أيضًا التحريك بإصبعين إلى اليمين أو اليسار على لوحة التعقب للتنقل بين الصور."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit „Schieben“ können Sie auch auf einem Trackpad mit zwei Fingern nach links oder rechts streichen, um zwischen Bildern zu wechseln."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With Slide, you can also swipe left or right with two fingers on a trackpad to move between images."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con Deslizar, también puedes deslizar dos dedos hacia la izquierda o la derecha en un trackpad para cambiar de imagen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec Glisser, vous pouvez aussi balayer vers la gauche ou la droite avec deux doigts sur un trackpad pour passer d’une image à l’autre."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्लाइड चुनने पर, आप इमेज बदलने के लिए ट्रैकपैड पर दो उँगलियों से बाएँ या दाएँ स्वाइप भी कर सकते हैं।"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con Scorrimento, puoi anche scorrere con due dita verso sinistra o destra sul trackpad per passare da un’immagine all’altra."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「スライド」を選ぶと、トラックパッドを2本指で左右にスワイプして、画像を切り替えることもできます。"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com Deslizar, você também pode passar dois dedos para a esquerda ou para a direita em um trackpad para trocar de imagem."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择“滑动”时，你也可以在触控板上用双指向左或向右轻扫来切换图像。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇「滑動」時，你也可以在觸控式軌跡板上用兩指向左或向右滑動來切換影像。"
           }
         }
       }

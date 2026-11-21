@@ -706,18 +706,27 @@ final class CanvasView: NSView {
 
         let width = bounds.width
         var imageShift: CGFloat = 0
-        // スライド中: 前の画像を押し出しながら、新しい画像を反対側から入れる
+        imageLayer.opacity = 1
+        snapshotLayer.opacity = 1
         if let snapshot = slideSnapshot {
-            let moved = width * slideEasedProgress * slideDirection
             snapshotLayer.contents = snapshot.contents
             snapshotLayer.bounds = snapshot.bounds
             snapshotLayer.position = snapshot.position
             snapshotLayer.setAffineTransform(snapshot.transform)
             snapshotLayer.magnificationFilter = snapshot.magnification
-            // 横に動かす量を、レイヤーの座標に直す（x 軸の向きはビューと同じ）
-            snapshotLayer.position.x -= moved
             snapshotLayer.isHidden = snapshot.contents == nil
-            imageShift = width * slideDirection - moved
+            let progress = slideEasedProgress
+            if slideStyle == .crossfade {
+                // クロスフェード中: 前の画像をその場で薄くしながら、新しい画像を濃くする
+                snapshotLayer.opacity = Float(1 - progress)
+                imageLayer.opacity = Float(progress)
+            } else {
+                // スライド中: 前の画像を押し出しながら、新しい画像を反対側から入れる
+                let moved = width * progress * slideDirection
+                // 横に動かす量を、レイヤーの座標に直す（x 軸の向きはビューと同じ）
+                snapshotLayer.position.x -= moved
+                imageShift = width * slideDirection - moved
+            }
         } else if !snapshotLayer.isHidden {
             snapshotLayer.isHidden = true
             snapshotLayer.contents = nil
@@ -823,7 +832,7 @@ final class CanvasView: NSView {
 
     /// スワイプを始めてよいか（設定でスライドを選んでいて、画像がウィンドウに合っているとき）
     private var canSwipe: Bool {
-        UserDefaults.standard.bool(forKey: ViewerModel.slideTransitionKey)
+        TransitionStyle.current == .slide
             && image != nil && !zoomLocked && isFittedToWindow && slideSnapshot == nil
             && bounds.width > 0
     }
@@ -1086,12 +1095,16 @@ final class CanvasView: NSView {
         var startProgress: CGFloat = 0
         /// スワイプで決めたものか（読み込みに時間がかかっても、スライドで続ける）
         var fromSwipe = false
+        /// スライドかクロスフェードか
+        var style: TransitionStyle = .slide
     }
     private var pendingSlide: PendingSlide?
     /// スライド中の、前の画像を写し取ったもの（スライドしていないときは nil）
     private var slideSnapshot: LayerSnapshot?
     /// 1 = 次へ（左へ押し出す）、-1 = 前へ（右へ押し出す）
     private var slideDirection: CGFloat = 1
+    /// いまの切り替えのアニメーション（スライドかクロスフェード）
+    private var slideStyle: TransitionStyle = .slide
     private var slideStartedAt: TimeInterval = 0
     private var slideStartProgress: CGFloat = 0
     private var slideTimer: Timer?
@@ -1108,13 +1121,16 @@ final class CanvasView: NSView {
         finishSlide()   // 前のスライドの途中なら、終わった状態にしてから写し取る
         resetSwipe()    // スワイプを戻している途中なら、元の位置にしてから写し取る
         pendingSlide = nil
-        // 設定でスライドを選んでいないとき（最初の状態）と、「視差効果を減らす」がオンのときは、スライドしない
-        guard UserDefaults.standard.bool(forKey: ViewerModel.slideTransitionKey),
-              image != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-              bounds.width > 0, bounds.height > 0,
+        // 設定で「なし」を選んでいるときは、アニメーションしない（最初の状態はクロスフェード）
+        var style = TransitionStyle.current
+        guard style != .none, image != nil, bounds.width > 0, bounds.height > 0,
               let snapshot = imageLayerSnapshot() else { return }
+        // 「視差効果を減らす」がオンのときは、横に動くスライドの代わりに、動きのないクロスフェードにする
+        if style == .slide, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            style = .crossfade
+        }
         pendingSlide = PendingSlide(snapshot: snapshot, direction: direction < 0 ? -1 : 1,
-                                    requestedAt: ProcessInfo.processInfo.systemUptime)
+                                    requestedAt: ProcessInfo.processInfo.systemUptime, style: style)
     }
 
     /// 次の画像が読み込まれたときに、用意しておいたスライドを始める
@@ -1128,6 +1144,7 @@ final class CanvasView: NSView {
         // 画面上で動かす向き。右から左に書く言語では、「次」の画像は左から入ってくる
         slideDirection = pending.direction * CGFloat(layoutSign)
         slideStartProgress = pending.startProgress
+        slideStyle = pending.style
         slideStartedAt = ProcessInfo.processInfo.systemUptime
         slideTimer?.invalidate()
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in

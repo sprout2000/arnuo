@@ -105,7 +105,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 
 - **Appearance**: Dark (default) or Light
-- **Animation**: Slide when switching images, and move to the previous or next image with a two-finger swipe on a trackpad (off by default)
+- **Animation**: How to switch images — None, Slide or Crossfade (default). With Slide, you can also move to the previous or next image with a two-finger swipe on a trackpad
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
 

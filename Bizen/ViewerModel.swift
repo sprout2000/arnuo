@@ -38,7 +38,8 @@ final class ViewerModel: ObservableObject {
     private var slideshowTimer: Timer?
     /// スライドショーで次の画像へ進むまでの秒数（「設定」で変更できる）
     static let slideshowIntervalKey = "BizenSlideshowInterval"
-    /// 前後の画像へ移るときに横にスライドさせるか（設定で切り替える。最初はスライドしない）
+    /// 前の版の設定「画像を切り替えるときにスライドする」の保存名。
+    /// いまは TransitionStyle（なし・スライド・クロスフェード）で選ぶ。前の版でオンにしていたら、スライドとして引き継ぐ
     static let slideTransitionKey = "BizenSlideTransition"
     static let defaultSlideshowInterval: TimeInterval = 3
     static let slideshowIntervalRange: ClosedRange<TimeInterval> = 1...30
