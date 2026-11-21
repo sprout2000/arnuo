@@ -432,7 +432,9 @@ final class ViewerModel: ObservableObject {
         guard let fd = watchedFolderFD, let old = watchedFolder else { return nil }
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fcntl(fd, F_GETPATH, &buffer) != -1 else { return nil }
-        let path = String(cString: buffer)
+        // 終わりの 0 までを、UTF-8 の文字列として読む
+        let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+        let path = String(decoding: bytes, as: UTF8.self)
         guard !path.isEmpty, !path.contains("/.Trash/") else { return nil }
         let moved = URL(fileURLWithPath: path, isDirectory: true)
         guard moved.resolvingSymlinksInPath().path != old.resolvingSymlinksInPath().path,

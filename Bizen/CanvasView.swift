@@ -1339,9 +1339,8 @@ struct ImageCanvas: NSViewRepresentable {
 @MainActor
 func makeMainTimer(interval: TimeInterval, repeats: Bool,
                    _ body: @escaping @MainActor (Timer) -> Void) -> Timer {
-    // body はメインアクターの上でしか呼ばないので、Timer のブロック（@Sendable）に持ち込んでも安全
-    nonisolated(unsafe) let body = body
-    return Timer(timeInterval: interval, repeats: repeats) { timer in
+    // Swift 6 では、メインアクターの関数（body）はそのまま Timer のブロック（@Sendable）に持ち込める
+    Timer(timeInterval: interval, repeats: repeats) { timer in
         nonisolated(unsafe) let timer = timer
         MainActor.assumeIsolated { body(timer) }
     }
