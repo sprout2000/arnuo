@@ -767,6 +767,7 @@ struct ImageInfo {
         }
         switch ext {
         case "jpg", "jpeg": return "JPEG"
+        case "jxl": return "JPEG XL"
         case "tif", "tiff": return "TIFF"
         default: return ext.uppercased()
         }

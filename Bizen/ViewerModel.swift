@@ -9,11 +9,11 @@ final class ViewerModel: ObservableObject {
     static let shared = ViewerModel()
 
     nonisolated static let supportedExtensions: Set<String> = [
-        "gif", "jpg", "jpeg", "png", "svg", "ico", "icns", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"
+        "gif", "jpg", "jpeg", "jxl", "png", "svg", "ico", "icns", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"
     ]
-    /// AVIF は macOS 13 から標準で読めるが、UTType に定数がないので識別子から作る
+    /// AVIF は macOS 13 から、JPEG XL は macOS 14 から標準で読めるが、UTType に定数がないので識別子から作る
     nonisolated static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp]
-        + [UTType("public.avif")].compactMap { $0 }
+        + [UTType("public.avif"), UTType("public.jpeg-xl")].compactMap { $0 }
 
     @Published private(set) var files: [URL] = [] {
         didSet { prepareShareFile() }
@@ -218,7 +218,7 @@ final class ViewerModel: ObservableObject {
         let alert = NSAlert()
         alert.messageText = String(localized: "This file can’t be opened")
         alert.informativeText = String(localized: "“\(url.lastPathComponent)” is not a supported format.")
-            + "\n" + String(localized: "Supported formats: GIF, JPEG, PNG, SVG, ICO, WebP, HEIC, TIFF, BMP")
+            + "\n" + String(localized: "Supported formats: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP")
         alert.runModal()
     }
 

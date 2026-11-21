@@ -29,6 +29,19 @@ struct FormattingTests {
         #expect(ImageInfo.formatName(of: try folder.writeText("icon.svg", minimalSVG)) == "SVG")
     }
 
+    @Test("JPEG XL の拡張子は「JPEG XL」と表示する")
+    func formatNameForJPEGXL() throws {
+        let folder = try TemporaryFolder()
+        // 中身の読めないファイルでも、拡張子から名前を決める
+        #expect(ImageInfo.formatName(of: try folder.writeText("photo.jxl", "dummy")) == "JPEG XL")
+    }
+
+    @Test("JPEG XL は「開く」の画面で選べる種類に入っている")
+    func jpegXLIsSelectable() {
+        let identifiers = ViewerModel.supportedTypes.map(\.identifier)
+        #expect(identifiers.contains("public.jpeg-xl"))
+    }
+
     // MARK: - Exif の値
 
     @Test("1 秒未満の露出時間は分数で表す",
