@@ -1081,7 +1081,9 @@ final class CanvasView: NSView {
     // MARK: - 前後の画像へのスライド
 
     /// スライドにかける時間（秒）
-    private static let slideDuration: TimeInterval = 0.25
+    fileprivate static let slideDuration: TimeInterval = 0.25
+    /// いまの切り替えにかける時間（秒）。スライドショーでは長めにする
+    private var currentSlideDuration: TimeInterval = CanvasView.slideDuration
     /// 次の画像の読み込みにこれより長くかかったら、スライドせずにそのまま切り替える（秒）。
     /// 大きな画像で、待たされたあとに遅れてスライドするのを避ける
     private static let slideMaxWait: TimeInterval = 0.5
@@ -1097,6 +1099,8 @@ final class CanvasView: NSView {
         var fromSwipe = false
         /// スライドかクロスフェードか
         var style: TransitionStyle = .slide
+        /// かける時間（秒）
+        var duration: TimeInterval = CanvasView.slideDuration
     }
     private var pendingSlide: PendingSlide?
     /// スライド中の、前の画像を写し取ったもの（スライドしていないときは nil）
@@ -1111,18 +1115,21 @@ final class CanvasView: NSView {
 
     /// スライドの進み具合（0〜1）。終わりに向かってゆっくりになる
     private var slideEasedProgress: CGFloat {
-        let t = min(max((ProcessInfo.processInfo.systemUptime - slideStartedAt) / Self.slideDuration, 0), 1)
+        let t = min(max((ProcessInfo.processInfo.systemUptime - slideStartedAt) / currentSlideDuration, 0), 1)
         return slideStartProgress + (1 - slideStartProgress) * CGFloat(1 - pow(1 - t, 3))
     }
 
     /// 前後の画像へ移る直前に呼ぶ。いまの表示を写し取っておき、次の画像が読み込まれたらスライドさせる
-    /// - Parameter direction: 1 = 次へ、-1 = 前へ
-    func prepareSlide(direction: Int) {
+    /// - Parameters:
+    ///   - direction: 1 = 次へ、-1 = 前へ
+    ///   - style: 設定にかかわらず使うアニメーション（スライドショーのクロスフェードなど）。nil なら設定のもの
+    ///   - duration: かける時間（秒）。nil ならふつうの長さ
+    func prepareSlide(direction: Int, style forcedStyle: TransitionStyle? = nil, duration: TimeInterval? = nil) {
         finishSlide()   // 前のスライドの途中なら、終わった状態にしてから写し取る
         resetSwipe()    // スワイプを戻している途中なら、元の位置にしてから写し取る
         pendingSlide = nil
         // 設定で「なし」を選んでいるときは、アニメーションしない（最初の状態はクロスフェード）
-        var style = TransitionStyle.current
+        var style = forcedStyle ?? TransitionStyle.current
         guard style != .none, image != nil, bounds.width > 0, bounds.height > 0,
               let snapshot = imageLayerSnapshot() else { return }
         // 「視差効果を減らす」がオンのときは、横に動くスライドの代わりに、動きのないクロスフェードにする
@@ -1130,7 +1137,15 @@ final class CanvasView: NSView {
             style = .crossfade
         }
         pendingSlide = PendingSlide(snapshot: snapshot, direction: direction < 0 ? -1 : 1,
-                                    requestedAt: ProcessInfo.processInfo.systemUptime, style: style)
+                                    requestedAt: ProcessInfo.processInfo.systemUptime, style: style,
+                                    duration: duration ?? Self.slideDuration)
+    }
+
+    /// 切り替えのアニメーションを、その場で終わらせる（キーを押し続けて次々に送るとき）
+    func cancelTransition() {
+        pendingSlide = nil
+        finishSlide()
+        resetSwipe()
     }
 
     /// 次の画像が読み込まれたときに、用意しておいたスライドを始める
@@ -1145,12 +1160,13 @@ final class CanvasView: NSView {
         slideDirection = pending.direction * CGFloat(layoutSign)
         slideStartProgress = pending.startProgress
         slideStyle = pending.style
+        currentSlideDuration = pending.duration
         slideStartedAt = ProcessInfo.processInfo.systemUptime
         slideTimer?.invalidate()
         let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             self.needsDisplay = true
-            if ProcessInfo.processInfo.systemUptime - self.slideStartedAt >= Self.slideDuration {
+            if ProcessInfo.processInfo.systemUptime - self.slideStartedAt >= self.currentSlideDuration {
                 self.finishSlide()
             }
         }

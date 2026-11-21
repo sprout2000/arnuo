@@ -245,8 +245,13 @@ final class ViewerModel: ObservableObject {
         let target = current + delta
         guard files.indices.contains(target) else { return false }
         lastStepDirection = delta < 0 ? -1 : 1
-        // 横にスライドして切り替える（スワイプのときは、画像の側がスライドを用意済み）
-        if slides { canvas?.prepareSlide(direction: delta) }
+        // 横にスライドして切り替える（スワイプのときは、画像の側がスライドを用意済み）。
+        // キーを押し続けて次々に送っているときは、アニメーションせずにすぐ切り替える
+        if isNavigationKeyRepeat {
+            canvas?.cancelTransition()
+        } else if slides {
+            canvas?.prepareSlide(direction: delta)
+        }
         index = target
         return true
     }
@@ -950,6 +955,9 @@ final class ViewerModel: ObservableObject {
         }
     }
 
+    /// スライドショーのクロスフェードにかける時間（秒）
+    private static let slideshowFadeDuration: TimeInterval = 0.5
+
     func startSlideshow() {
         guard files.count > 1 else { return }
         isSlideshowRunning = true
@@ -969,6 +977,8 @@ final class ViewerModel: ObservableObject {
             guard let self, let current = self.index, !self.files.isEmpty else { return }
             // スライドショーだけは、最後の画像の次は最初の画像に戻って繰り返す
             self.lastStepDirection = 1
+            // スライドショーでは、設定にかかわらずクロスフェードで切り替える（写真を眺めるので、ゆっくりめに）
+            self.canvas?.prepareSlide(direction: 1, style: .crossfade, duration: Self.slideshowFadeDuration)
             self.index = (current + 1) % self.files.count
         }
         RunLoop.main.add(timer, forMode: .common)   // メニュー表示中なども止まらないようにする
@@ -1105,7 +1115,12 @@ final class ViewerModel: ObservableObject {
         }
     }
 
+    /// いま処理しているキーが、押し続けによる繰り返しか（そのときは切り替えのアニメーションをしない）
+    private var isNavigationKeyRepeat = false
+
     private func handle(_ event: NSEvent) -> Bool {
+        isNavigationKeyRepeat = event.isARepeat
+        defer { isNavigationKeyRepeat = false }
         // Exif のポップオーバーを開いている間は、Esc でポップオーバーだけを閉じる
         // （フルスクリーンやスライドショーは終わらせない）。画像の切り替えや拡大・縮小のキーは効かないようにする
         // （ポップオーバーの後ろで画像が変わり、中身だけが別の画像の情報になるのを防ぐ）
