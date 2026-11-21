@@ -176,16 +176,14 @@ struct SettingsView: View {
 
             GroupBox {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 10) {
-                        Text("When switching images")
-                        Spacer(minLength: 12)
-                        Picker("When switching images", selection: $transition) {
-                            ForEach(TransitionStyle.allCases) { Text($0.title).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
+                    // 見出しは切り替えボタンの上に置き、長い言語でも折り返さないようにする
+                    Text("When switching images")
+                    Picker("When switching images", selection: $transition) {
+                        ForEach(TransitionStyle.allCases) { Text($0.title).tag($0) }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
                     // 2本指スワイプは、スライドを選んだときだけ使えることを添える
                     Text("With Slide, you can also swipe left or right with two fingers on a trackpad to move between images.")
                         .font(.caption)
