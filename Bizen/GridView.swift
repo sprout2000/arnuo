@@ -99,8 +99,9 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class WheelView: NSView {
-        private var monitor: Any?
-        private var styleObserver: NSObjectProtocol?
+        // deinit（メインアクターの外）から外せるよう nonisolated(unsafe) にしている
+        nonisolated(unsafe) private var monitor: Any?
+        nonisolated(unsafe) private var styleObserver: NSObjectProtocol?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }   // クリックはサムネイルへ通す
 
@@ -121,7 +122,8 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
                     styleObserver = NotificationCenter.default.addObserver(
                         forName: NSScroller.preferredScrollerStyleDidChangeNotification,
                         object: nil, queue: .main) { [weak self] _ in
-                            DispatchQueue.main.async { self?.configureScroller() }
+                            // 通知はメインキューで届く
+                            MainActor.assumeIsolated { self?.configureScroller() }
                         }
                 }
             }
@@ -145,7 +147,10 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
             if !scrollView.autohidesScrollers { scrollView.autohidesScrollers = true }   // はみ出さないときは出さない
         }
 
-        deinit { removeMonitor() }
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            if let styleObserver { NotificationCenter.default.removeObserver(styleObserver) }
+        }
 
         private func removeMonitor() {
             if let monitor { NSEvent.removeMonitor(monitor) }
@@ -257,7 +262,8 @@ enum Thumbnailer {
 
     /// サムネイルの保存先。使うメモリの合計に上限を設け、超えたら古いものから捨てる
     /// （200 ピクセルのサムネイルなら 1 枚およそ 0.1〜0.16 MB なので、1,000 枚以上を保存できる）
-    private static let cache: NSCache<NSString, NSImage> = {
+    /// NSCache は複数のスレッドから使っても安全なので、nonisolated(unsafe) にしている
+    nonisolated(unsafe) private static let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.totalCostLimit = 200 * 1024 * 1024   // 200 MB
         return cache

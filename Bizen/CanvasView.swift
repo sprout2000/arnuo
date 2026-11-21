@@ -35,9 +35,9 @@ final class CanvasView: NSView {
     }
     private var offset: CGPoint = .zero
     private var lastDragPoint: CGPoint = .zero
-    private var animationTimer: Timer?
-    private var resetTimer: Timer?
-    private var zoomTimer: Timer?
+    nonisolated(unsafe) private var animationTimer: Timer?
+    nonisolated(unsafe) private var resetTimer: Timer?
+    nonisolated(unsafe) private var zoomTimer: Timer?
     private var targetZoom: CGFloat = 1
     private var targetOffset: CGPoint = .zero
     private var isPanning = false
@@ -98,6 +98,7 @@ final class CanvasView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     deinit {
+        // タイマーは nonisolated(unsafe) にしてあるので、deinit（メインアクターの外）からも止められる
         animationTimer?.invalidate()
         resetTimer?.invalidate()
         zoomTimer?.invalidate()
@@ -154,7 +155,7 @@ final class CanvasView: NSView {
         let end = bottomInset
         let duration: TimeInterval = 0.2
         let began = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+        let timer = makeMainTimer(interval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             let t = min(1, (ProcessInfo.processInfo.systemUptime - began) / duration)
             let eased = t * t * (3 - 2 * t)   // 始めと終わりをゆっくりにする
@@ -227,17 +228,13 @@ final class CanvasView: NSView {
             return
         }
         // ImageIO はデコードの途中で、内部の .default の処理を待つことがある。
-        // こちらの優先度が高いと「優先度の逆転」になるので、同じ .default にそろえる。
-        // メインスレッドから頼むと、何も指定しなければメインスレッドの高い優先度が引き継がれてしまうので、
-        // .enforceQoS で .default に固定する
-        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
-            let decoded = CanvasView.decodeImage(at: url, maxPixel: limit)
-            DispatchQueue.main.async {
-                guard let self, generation == self.loadGeneration else { return }
-                if let decoded { self.decodedCache[key] = decoded }   // 戻ってきたときもすぐ表示できるように
-                self.apply(decoded)
-                self.prefetchNeighbors()
-            }
+        // こちらの優先度が高いと「優先度の逆転」になるので、同じ .medium（.default 相当）にそろえる
+        Task { [weak self] in
+            let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: limit, priority: .medium)
+            guard let self, generation == self.loadGeneration else { return }
+            if let decoded { self.decodedCache[key] = decoded }   // 戻ってきたときもすぐ表示できるように
+            self.apply(decoded)
+            self.prefetchNeighbors()
         }
     }
 
@@ -267,7 +264,8 @@ final class CanvasView: NSView {
     }
 
     /// 読み込んだ画像
-    struct DecodedImage {
+    /// 読み込んだ画像。作ったあとは変えないので、スレッドをまたいで渡してよい（@unchecked Sendable）
+    struct DecodedImage: @unchecked Sendable {
         let image: NSImage
         /// ImageIO で読んだ画像そのもの（レイヤーにそのまま載せる）。NSImage で読んだものは nil
         var cgImage: CGImage? = nil
@@ -285,7 +283,7 @@ final class CanvasView: NSView {
     /// maxPixel を指定すると、元の画像がそれより大きいときは長い辺がその大きさになるよう縮小して読む。
     /// アニメーション GIF（コマ送りに NSBitmapImageRep が必要）、SVG（ImageIO で扱えない）、
     /// ICO・ICNS（複数サイズから最適なものを NSImage が選ぶ）は NSImage で読む（縮小しない）
-    static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
+    nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
         let ext = url.pathExtension.lowercased()
         if !["gif", "svg", "ico", "icns"].contains(ext),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -338,25 +336,29 @@ final class CanvasView: NSView {
         fullResolutionRequested = true
         let generation = loadGeneration
         // ImageIO はデコードの途中で、内部の .default の処理を待つことがある。
-        // こちらの優先度が高いと「優先度の逆転」になるので、同じ .default にそろえる。
-        // メインスレッドから頼むと、何も指定しなければメインスレッドの高い優先度が引き継がれてしまうので、
-        // .enforceQoS で .default に固定する
-        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
+        // こちらの優先度が高いと「優先度の逆転」になるので、同じ .medium（.default 相当）にそろえる
+        Task { [weak self] in
             // GPU で扱える大きさ（長い辺 16384 ピクセル）までにする
-            let decoded = CanvasView.decodeImage(at: url, maxPixel: Self.maxTextureLength)
-            DispatchQueue.main.async {
-                guard let self, generation == self.loadGeneration, let decoded else { return }
-                self.image = decoded.image
-                self.bitmapContents = decoded.cgImage
-                self.isReducedImage = false
-                self.loadedPixelLength = decoded.loadedPixelLength
-                self.needsDisplay = true
-            }
+            let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: CanvasView.maxTextureLength,
+                                                              priority: .medium)
+            guard let self, generation == self.loadGeneration, let decoded else { return }
+            self.image = decoded.image
+            self.bitmapContents = decoded.cgImage
+            self.isReducedImage = false
+            self.loadedPixelLength = decoded.loadedPixelLength
+            self.needsDisplay = true
         }
     }
 
     /// GPU で一度に扱える画像の大きさ（長い辺のピクセル数）
-    private static let maxTextureLength = 16384
+    nonisolated private static let maxTextureLength = 16384
+
+    /// 画像を裏で読み込む（メインスレッドを止めないように）。
+    /// ImageIO はデコードの途中で内部の .default の処理を待つことがあるので、優先度は .medium（.default 相当）以下にする
+    nonisolated private static func decodeInBackground(at url: URL, maxPixel: Int?,
+                                                       priority: TaskPriority) async -> DecodedImage? {
+        await Task.detached(priority: priority) { decodeImage(at: url, maxPixel: maxPixel) }.value
+    }
 
     /// 現在の縮尺と、その最小・最大値を通知（縮尺率の欄とスライダー用）
     private func notifyScale() {
@@ -380,7 +382,7 @@ final class CanvasView: NSView {
 
     private func scheduleNextFrame(_ rep: NSBitmapImageRep, count: Int) {
         let duration = (rep.value(forProperty: .currentFrameDuration) as? Double) ?? 0.1
-        let timer = Timer(timeInterval: max(duration, 0.02), repeats: false) { [weak self] _ in
+        let timer = makeMainTimer(interval: max(duration, 0.02), repeats: false) { [weak self] _ in
             guard let self else { return }
             let current = (rep.value(forProperty: .currentFrame) as? Int) ?? 0
             rep.setProperty(.currentFrame, withValue: (current + 1) % count)
@@ -434,14 +436,17 @@ final class CanvasView: NSView {
         }
     }
 
+    /// ズームのアニメーションで、前のコマの時刻
+    private var zoomAnimationLastTime: TimeInterval = 0
+
     private func startZoomAnimation() {
         guard zoomTimer == nil else { return }
-        var last = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+        zoomAnimationLastTime = ProcessInfo.processInfo.systemUptime
+        let timer = makeMainTimer(interval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             let now = ProcessInfo.processInfo.systemUptime
-            let dt = min(now - last, 0.05)
-            last = now
+            let dt = min(now - self.zoomAnimationLastTime, 0.05)
+            self.zoomAnimationLastTime = now
             let k = CGFloat(1 - exp(-dt / 0.06))      // 時定数 60ms の指数的な追従
             // 倍率は対数空間で補間（拡大も縮小も速度感が揃う）
             self.zoomFactor = exp(log(self.zoomFactor) + (log(self.targetZoom) - log(self.zoomFactor)) * k)
@@ -511,7 +516,7 @@ final class CanvasView: NSView {
 
         let duration: TimeInterval = 0.25
         let startTime = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+        let timer = makeMainTimer(interval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             let progress = min(1, (ProcessInfo.processInfo.systemUptime - startTime) / duration)
             let eased = 1 - pow(1 - progress, 3)                       // ease-out
@@ -944,14 +949,17 @@ final class CanvasView: NSView {
     }
 
     /// スワイプをやめて、画像を元の位置へ戻す
+    /// スワイプを戻すアニメーションで、前のコマの時刻
+    private var swipeSettleLastTime: TimeInterval = 0
+
     private func settleSwipeBack() {
         swipeSettleTimer?.invalidate()
-        var last = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+        swipeSettleLastTime = ProcessInfo.processInfo.systemUptime
+        let timer = makeMainTimer(interval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             let now = ProcessInfo.processInfo.systemUptime
-            let dt = min(now - last, 0.05)
-            last = now
+            let dt = min(now - self.swipeSettleLastTime, 0.05)
+            self.swipeSettleLastTime = now
             self.swipeOffset *= CGFloat(exp(-dt / 0.06))   // 時定数 60ms で元の位置へ
             if abs(self.swipeOffset) < 0.5 {
                 self.resetSwipe()
@@ -1063,17 +1071,16 @@ final class CanvasView: NSView {
         for key in neighbors where decodedCache[key] == nil && !prefetching.contains(key) {
             prefetching.insert(key)
             // 表示中の画像の読み込みより後回しにする（優先度は低め。ImageIO の内部の処理を待っても逆転しない）
-            DispatchQueue.global(qos: .utility).async(qos: .utility, flags: .enforceQoS) { [weak self] in
-                let decoded = CanvasView.decodeImage(at: key.url, maxPixel: key.limit)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.prefetching.remove(key)
-                    // 読み終わるまでに別の画像へ移っていて、もう前後でなければ手放す
-                    let stillWanted = (self.prefetchCandidates?() ?? []).contains {
-                        $0.url == key.url && $0.modified == key.modified
-                    }
-                    if stillWanted, let decoded { self.decodedCache[key] = decoded }
+            Task { [weak self] in
+                let decoded = await CanvasView.decodeInBackground(at: key.url, maxPixel: key.limit,
+                                                                  priority: .utility)
+                guard let self else { return }
+                self.prefetching.remove(key)
+                // 読み終わるまでに別の画像へ移っていて、もう前後でなければ手放す
+                let stillWanted = (self.prefetchCandidates?() ?? []).contains {
+                    $0.url == key.url && $0.modified == key.modified
                 }
+                if stillWanted, let decoded { self.decodedCache[key] = decoded }
             }
         }
     }
@@ -1081,7 +1088,7 @@ final class CanvasView: NSView {
     // MARK: - 前後の画像へのスライド
 
     /// スライドにかける時間（秒）
-    fileprivate static let slideDuration: TimeInterval = 0.25
+    nonisolated fileprivate static let slideDuration: TimeInterval = 0.25
     /// いまの切り替えにかける時間（秒）。スライドショーでは長めにする
     private var currentSlideDuration: TimeInterval = CanvasView.slideDuration
     /// 次の画像の読み込みにこれより長くかかったら、スライドせずにそのまま切り替える（秒）。
@@ -1163,7 +1170,7 @@ final class CanvasView: NSView {
         currentSlideDuration = pending.duration
         slideStartedAt = ProcessInfo.processInfo.systemUptime
         slideTimer?.invalidate()
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+        let timer = makeMainTimer(interval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             self.needsDisplay = true
             if ProcessInfo.processInfo.systemUptime - self.slideStartedAt >= self.currentSlideDuration {
@@ -1322,5 +1329,20 @@ struct ImageCanvas: NSViewRepresentable {
         view.bottomInset = bottomInset
         view.zoomLocked = zoomLocked   // スライドショー中はズームできない
         model.canvas = view
+    }
+}
+
+/// メインスレッドの RunLoop で動くタイマーを作る（追加はそれぞれの呼び出し側で行う）。
+/// Timer のブロックは、どのスレッドで呼ばれるか型の上ではわからないので、Swift 6 ではメインアクターの
+/// 値に触れない。メインの RunLoop に追加したタイマーはメインスレッドで動くので、
+/// MainActor.assumeIsolated で「メインアクターの上で動いている」と示してから中の処理を呼ぶ
+@MainActor
+func makeMainTimer(interval: TimeInterval, repeats: Bool,
+                   _ body: @escaping @MainActor (Timer) -> Void) -> Timer {
+    // body はメインアクターの上でしか呼ばないので、Timer のブロック（@Sendable）に持ち込んでも安全
+    nonisolated(unsafe) let body = body
+    return Timer(timeInterval: interval, repeats: repeats) { timer in
+        nonisolated(unsafe) let timer = timer
+        MainActor.assumeIsolated { body(timer) }
     }
 }

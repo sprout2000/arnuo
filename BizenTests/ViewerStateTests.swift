@@ -206,6 +206,7 @@ struct ViewerStateTests {
 
 private extension TemporaryFolder {
     /// 一覧に入っている URL（/private/var/… のように、書き方が file(_:) と違うことがあるため）
+    @MainActor
     func fileInList(_ name: String, of model: ViewerModel) -> URL {
         model.files.first { $0.lastPathComponent == name } ?? file(name)
     }

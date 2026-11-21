@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 final class TemporaryFolder {
     let url: URL
     /// フォルダを消す直前に呼ぶ後片付け（画像を開いていた ViewerModel を閉じるなど）
-    var beforeRemoval: (() -> Void)?
+    var beforeRemoval: (@MainActor @Sendable () -> Void)?
 
     init() throws {
         url = FileManager.default.temporaryDirectory
@@ -19,11 +19,27 @@ final class TemporaryFolder {
     deinit {
         // 先に画像を閉じてフォルダの見張りをやめてから、フォルダを消す
         // （逆の順だと、見張りが「画像が見つかりません」の警告を出してしまう）
-        beforeRemoval?()
-        try? FileManager.default.removeItem(at: url)
+        guard let beforeRemoval else {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        // 画像を閉じる処理はメインアクターで行う。
+        // deinit はメインスレッドで呼ばれるとは限らない（テストの後片付けは裏のスレッドで行われることがある）ので、
+        // メインスレッドならその場で、そうでなければメインアクターに頼んでから、フォルダを消す
+        let url = url
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { beforeRemoval() }
+            try? FileManager.default.removeItem(at: url)
+        } else {
+            Task { @MainActor in
+                beforeRemoval()
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
     }
 
     /// このフォルダの画像を開く model を、フォルダを消す前に閉じるようにする
+    @MainActor
     func closesBeforeRemoval(_ model: ViewerModel) {
         beforeRemoval = { [model] in model.close() }
     }

@@ -414,7 +414,8 @@ private struct ExifPanel: View {
 }
 
 /// （テストから使えるよう internal にしている）
-struct ExifRow {
+/// （作ったあとは変えないので、スレッドをまたいで渡してよい）
+struct ExifRow: @unchecked Sendable {
     let label: LocalizedStringKey
     let value: String
 
@@ -892,7 +893,8 @@ struct WindowConfigurator: NSViewRepresentable {
     private final class WindowObserverView: NSView {
         private static let key = "BizenWindowFrame"
         private var canSave = false
-        private var observers: [NSObjectProtocol] = []
+        /// 通知の登録。deinit（メインアクターの外）から外せるよう nonisolated(unsafe) にしている
+        nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -913,13 +915,14 @@ struct WindowConfigurator: NSViewRepresentable {
                 NSWindow.didMoveNotification,
                 NSWindow.willCloseNotification
             ]
+            // 通知はメインキュー（queue: .main）で届くので、メインアクターの上で動いていると示してから保存する
             for name in names {
                 observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    self?.saveFrame()
+                    MainActor.assumeIsolated { self?.saveFrame() }
                 })
             }
             observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-                self?.saveFrame()
+                MainActor.assumeIsolated { self?.saveFrame() }
             })
 
             // SwiftUI の初期サイズ適用より後に復元し、その後で保存を有効にする

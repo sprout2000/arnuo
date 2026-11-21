@@ -69,6 +69,7 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 
     /// アプリ全体（ウィンドウ・メニュー・ダイアログ）の見た目を切り替える
+    @MainActor
     func apply() {
         NSApp.appearance = NSAppearance(named: self == .dark ? .darkAqua : .aqua)
     }

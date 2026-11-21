@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 @testable import Bizen
 
 /// 開けるファイルの判定（対応形式・隠しファイル・中身の確認）
+@MainActor
 @Suite("File support")
 struct FileSupportTests {
     let model = ViewerModel()

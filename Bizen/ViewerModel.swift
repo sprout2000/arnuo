@@ -3,14 +3,16 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// 画面の状態を持つモデル。画面（SwiftUI・AppKit）からしか使わないので、メインアクターに置く
+@MainActor
 final class ViewerModel: ObservableObject {
     static let shared = ViewerModel()
 
-    static let supportedExtensions: Set<String> = [
+    nonisolated static let supportedExtensions: Set<String> = [
         "gif", "jpg", "jpeg", "png", "svg", "ico", "icns", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"
     ]
     /// AVIF は macOS 13 から標準で読めるが、UTType に定数がないので識別子から作る
-    static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp]
+    nonisolated static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp]
         + [UTType("public.avif")].compactMap { $0 }
 
     @Published private(set) var files: [URL] = [] {
@@ -37,12 +39,12 @@ final class ViewerModel: ObservableObject {
     @Published private(set) var isSlideshowRunning = false
     private var slideshowTimer: Timer?
     /// スライドショーで次の画像へ進むまでの秒数（「設定」で変更できる）
-    static let slideshowIntervalKey = "BizenSlideshowInterval"
+    nonisolated static let slideshowIntervalKey = "BizenSlideshowInterval"
     /// 前の版の設定「画像を切り替えるときにスライドする」の保存名。
     /// いまは TransitionStyle（なし・スライド・クロスフェード）で選ぶ。前の版でオンにしていたら、スライドとして引き継ぐ
-    static let slideTransitionKey = "BizenSlideTransition"
-    static let defaultSlideshowInterval: TimeInterval = 3
-    static let slideshowIntervalRange: ClosedRange<TimeInterval> = 1...30
+    nonisolated static let slideTransitionKey = "BizenSlideTransition"
+    nonisolated static let defaultSlideshowInterval: TimeInterval = 3
+    nonisolated static let slideshowIntervalRange: ClosedRange<TimeInterval> = 1...30
     private var slideshowInterval: TimeInterval {
         let value = UserDefaults.standard.object(forKey: Self.slideshowIntervalKey) as? Double
             ?? Self.defaultSlideshowInterval
@@ -169,7 +171,7 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    private static func modificationDates(of urls: [URL]) -> [URL: Date] {
+    nonisolated private static func modificationDates(of urls: [URL]) -> [URL: Date] {
         var dates: [URL: Date] = [:]
         for url in urls {
             if let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
@@ -180,7 +182,7 @@ final class ViewerModel: ObservableObject {
     }
 
     /// 隠しファイルか（名前が「.」で始まるもの、Finder で隠す設定のもの）
-    static func isHidden(_ url: URL) -> Bool {
+    nonisolated static func isHidden(_ url: URL) -> Bool {
         if url.lastPathComponent.hasPrefix(".") { return true }
         return (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true
     }
@@ -199,7 +201,7 @@ final class ViewerModel: ObservableObject {
 
     /// フォルダ内の対応画像（名前順）。フォルダを読めないときは nil
     /// （テストから使えるよう internal にしている）
-    static func imageFiles(in folder: URL) -> [URL]? {
+    nonisolated static func imageFiles(in folder: URL) -> [URL]? {
         guard let urls = try? FileManager.default.contentsOfDirectory(
             at: folder,
             includingPropertiesForKeys: [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey],
@@ -312,7 +314,7 @@ final class ViewerModel: ObservableObject {
 
     /// 「今後、この警告を表示しない」がチェックされたら true を保存する
     /// 「設定」の「ゴミ箱に移動する前に確認する」と共通（true なら確認しない）
-    static let skipTrashConfirmationKey = "BizenSkipTrashConfirmation"
+    nonisolated static let skipTrashConfirmationKey = "BizenSkipTrashConfirmation"
 
     /// 確認ダイアログを表示してからゴミ箱へ移動する
     func moveToTrash() {
@@ -417,7 +419,8 @@ final class ViewerModel: ObservableObject {
         watchedFolderFD = fd
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
-        source.setEventHandler { [weak self] in self?.scheduleRefresh() }
+        // 見張りの知らせはメインキュー（queue: .main）で届くので、メインアクターの上で動いていると示す
+        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.scheduleRefresh() } }
         source.setCancelHandler { Darwin.close(fd) }
         source.resume()
         folderWatcher = source
@@ -461,7 +464,8 @@ final class ViewerModel: ObservableObject {
     /// コピー中などは変更の通知が続けて届くので、落ち着いてからまとめて読み直す
     private func scheduleRefresh() {
         refreshWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.refreshFolder() }
+        // メインキューで動かす（asyncAfter に渡す）ので、メインアクターの上で動いていると示す
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.refreshFolder() } }
         refreshWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
@@ -544,20 +548,18 @@ final class ViewerModel: ObservableObject {
         // ネットワーク上のフォルダなどで画面が止まらないよう、中身の確認は裏で行う
         // ImageIO の内部の処理（.default）を待つことがあるので、優先度の逆転にならないよう .default に固定する
         // （.enforceQoS がないと、頼んだメインスレッドの高い優先度が引き継がれてしまう）
-        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
-            let readable = ViewerModel.isReadableImage(url)
-            DispatchQueue.main.async {
-                guard let self, self.files.contains(url) else { return }
-                if readable {
-                    self.validatedFiles[url] = modified
-                    return
-                }
-                // 確認している間に別の画像へ移っていたら、警告は出さずに一覧から外す
-                let isCurrent = self.currentURL == url
-                if isCurrent { self.stopSlideshow() }
-                self.reject(url)
-                if isCurrent { self.showUnreadableAlert(for: url, removedFromList: true) }
+        Task { [weak self] in
+            let readable = await Task.detached(priority: .medium) { ViewerModel.isReadableImage(url) }.value
+            guard let self, self.files.contains(url) else { return }
+            if readable {
+                self.validatedFiles[url] = modified
+                return
             }
+            // 確認している間に別の画像へ移っていたら、警告は出さずに一覧から外す
+            let isCurrent = self.currentURL == url
+            if isCurrent { self.stopSlideshow() }
+            self.reject(url)
+            if isCurrent { self.showUnreadableAlert(for: url, removedFromList: true) }
         }
     }
 
@@ -620,7 +622,7 @@ final class ViewerModel: ObservableObject {
 
     /// Mac に実体があるか。iCloud Drive などのファイルで、ダウンロードされていなければ false
     /// （ファイルの中身は読まないので、確かめてもダウンロードは始まらない）
-    static func isDownloaded(_ url: URL) -> Bool {
+    nonisolated static func isDownloaded(_ url: URL) -> Bool {
         // URL は読み取った値を覚えているので、最新の状態を読み直す
         var url = url
         url.removeAllCachedResourceValues()
@@ -648,25 +650,24 @@ final class ViewerModel: ObservableObject {
         guard !targets.isEmpty else { return }
 
         // 裏の確認は急がないので .utility に固定する（頼んだメインスレッドの優先度を引き継がないように）
-        DispatchQueue.global(qos: .utility).async(qos: .utility, flags: .enforceQoS) { [weak self] in
+        Task { [weak self] in
             let batchSize = 20
             for start in stride(from: 0, to: targets.count, by: batchSize) {
                 // 新しい確認が始まっていたら、ここで打ち切る
-                var isStale = false
-                DispatchQueue.main.sync { isStale = self == nil || generation != self?.validationGeneration }
-                if isStale { return }
+                guard let model = self, generation == model.validationGeneration else { return }
+                _ = model
 
-                let batch = targets[start..<min(start + batchSize, targets.count)]
-                let results = batch.map { ($0, ViewerModel.isReadableImage($0)) }
-                DispatchQueue.main.async {
-                    guard let self, generation == self.validationGeneration else { return }
-                    for (url, readable) in results {
-                        if readable {
-                            self.validatedFiles[url] = dates[url] ?? .distantPast
-                        } else if url != self.currentURL {
-                            // 表示中の画像は、表示の前の確認（警告あり）に任せる
-                            self.reject(url)
-                        }
+                let batch = Array(targets[start..<min(start + batchSize, targets.count)])
+                let results = await Task.detached(priority: .utility) {
+                    batch.map { ($0, ViewerModel.isReadableImage($0)) }
+                }.value
+                guard let self, generation == self.validationGeneration else { return }
+                for (url, readable) in results {
+                    if readable {
+                        self.validatedFiles[url] = dates[url] ?? .distantPast
+                    } else if url != self.currentURL {
+                        // 表示中の画像は、表示の前の確認（警告あり）に任せる
+                        self.reject(url)
                     }
                 }
             }
@@ -674,7 +675,7 @@ final class ViewerModel: ObservableObject {
     }
 
     /// ImageIO で実際に読める画像か。ファイル全体ではなく、先頭部分だけを読んで形式を見分ける
-    static func isReadableImage(_ url: URL) -> Bool {
+    nonisolated static func isReadableImage(_ url: URL) -> Bool {
         // 確認の途中で Mac から実体が消えたファイルは、読むとダウンロードが始まるので確かめない
         // （一覧からは、表示の前の確認で外れる）
         if let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?
@@ -699,7 +700,7 @@ final class ViewerModel: ObservableObject {
 
     /// SVG ファイルか。長いコメントや DOCTYPE が先頭にあっても見つけられるよう 64KB まで読み、
     /// UTF-16 で保存されたもの（先頭に BOM があるもの）にも対応する
-    private static func isSVG(_ url: URL) -> Bool {
+    nonisolated private static func isSVG(_ url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
         guard let head = try? handle.read(upToCount: 64 * 1024), !head.isEmpty else { return false }
@@ -773,7 +774,7 @@ final class ViewerModel: ObservableObject {
     private static let shareDelay: TimeInterval = 0.4
 
     /// 共有用のファイルを置くフォルダ。前回の起動で残ったものは、最初に使うときに消す
-    private static let shareRoot: URL = {
+    nonisolated private static let shareRoot: URL = {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("BizenShare", isDirectory: true)
         try? FileManager.default.removeItem(at: url)
         return url
@@ -802,9 +803,12 @@ final class ViewerModel: ObservableObject {
         shareWork = nil
         guard let key = currentShareKey, key.quarterTurns != 0,
               shareFiles[key] == nil, !preparingShareFiles.contains(key) else { return }
+        // メインキューで動かす（asyncAfter に渡す）ので、メインアクターの上で動いていると示す
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.currentShareKey == key else { return }
-            self.makeShareFile(for: key)
+            MainActor.assumeIsolated {
+                guard let self, self.currentShareKey == key else { return }
+                self.makeShareFile(for: key)
+            }
         }
         shareWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.shareDelay, execute: work)
@@ -826,19 +830,19 @@ final class ViewerModel: ObservableObject {
         preparingShareFiles.insert(key)
         let folder = Self.shareRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         // ImageIO の内部の処理と優先度をそろえる（優先度の逆転を避ける。画像の読み込みと同じ）
-        DispatchQueue.global(qos: .default).async(qos: .default, flags: .enforceQoS) { [weak self] in
+        Task { [weak self] in
             // 作れなかったときは、元のファイルを共有する
-            let made = Self.makeRotatedCopy(of: key.url, quarterTurns: key.quarterTurns, in: folder) ?? key.url
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.preparingShareFiles.remove(key)
-                // 作っている間に別の画像に移ったり、向きを変えたりしていたら、使わずに消す
-                guard self.currentShareKey == key else {
-                    if made != key.url { try? FileManager.default.removeItem(at: folder) }
-                    return
-                }
-                self.shareFiles[key] = made
+            let made = await Task.detached(priority: .medium) {
+                ViewerModel.makeRotatedCopy(of: key.url, quarterTurns: key.quarterTurns, in: folder) ?? key.url
+            }.value
+            guard let self else { return }
+            self.preparingShareFiles.remove(key)
+            // 作っている間に別の画像に移ったり、向きを変えたりしていたら、使わずに消す
+            guard self.currentShareKey == key else {
+                if made != key.url { try? FileManager.default.removeItem(at: folder) }
+                return
             }
+            self.shareFiles[key] = made
         }
     }
 
@@ -846,7 +850,7 @@ final class ViewerModel: ObservableObject {
     /// JPEG・HEIC・HEIF・TIFF は、画像には手を加えず、向きの情報（EXIF）だけを書き換えてコピーする（画質が落ちない）。
     /// それ以外（PNG・GIF・WebP など、向きの情報を見ないアプリが多い形式）は、回した画像を PNG で書き出す
     /// - Parameter quarterTurns: Bizen の中で右に回した回数（1〜3）
-    static func makeRotatedCopy(of url: URL, quarterTurns: Int, in folder: URL) -> URL? {
+    nonisolated static func makeRotatedCopy(of url: URL, quarterTurns: Int, in folder: URL) -> URL? {
         let turns = ((quarterTurns % 4) + 4) % 4
         guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -880,7 +884,7 @@ final class ViewerModel: ObservableObject {
     }
 
     /// EXIF の向き（1〜8）を、右（時計回り）に quarterTurns 回まわしたときの向き
-    static func rotatedOrientation(_ orientation: Int, quarterTurns: Int) -> Int {
+    nonisolated static func rotatedOrientation(_ orientation: Int, quarterTurns: Int) -> Int {
         // 右に1回まわしたときの向き（左右反転を含む向きも、反転したまま回る）
         let clockwise = [1: 6, 2: 7, 3: 8, 4: 5, 5: 2, 6: 3, 7: 4, 8: 1]
         var result = (1...8).contains(orientation) ? orientation : 1
@@ -891,7 +895,7 @@ final class ViewerModel: ObservableObject {
     }
 
     /// 画像を右（時計回り）に 90° ずつ回す
-    static func rotate(_ image: CGImage, quarterTurns: Int) -> CGImage? {
+    nonisolated static func rotate(_ image: CGImage, quarterTurns: Int) -> CGImage? {
         let turns = ((quarterTurns % 4) + 4) % 4
         guard turns != 0 else { return image }
         let w = image.width, h = image.height
@@ -973,7 +977,7 @@ final class ViewerModel: ObservableObject {
     private func restartSlideshowTimer() {
         guard isSlideshowRunning else { return }
         slideshowTimer?.invalidate()
-        let timer = Timer(timeInterval: slideshowInterval, repeats: true) { [weak self] _ in
+        let timer = makeMainTimer(interval: slideshowInterval, repeats: true) { [weak self] _ in
             guard let self, let current = self.index, !self.files.isEmpty else { return }
             // スライドショーだけは、最後の画像の次は最初の画像に戻って繰り返す
             self.lastStepDirection = 1
@@ -1201,6 +1205,7 @@ final class ViewerModel: ObservableObject {
 }
 
 /// 現在の縮尺（1 = 100%）と、その最小（フィット）・最大値
+@MainActor
 final class ZoomState: ObservableObject {
     @Published var scale: CGFloat = 1
     @Published private(set) var minScale: CGFloat = 1
