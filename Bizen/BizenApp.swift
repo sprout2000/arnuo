@@ -110,10 +110,15 @@ enum TransitionStyle: String, CaseIterable, Identifiable {
     /// まだ選んでいないときのアニメーション
     static let defaultStyle: TransitionStyle = .crossfade
 
-    /// いまの設定。まだ選んでいなければクロスフェード。
-    /// 前の版の「画像を切り替えるときにスライドする」がオンなら、スライドとして引き継ぐ
+    /// いまの設定（ふだんの設定から読む）
     static var current: TransitionStyle {
-        let defaults = UserDefaults.standard
+        resolve(in: .standard)
+    }
+
+    /// 保存場所 defaults から、アニメーションの設定を読む。まだ選んでいなければクロスフェード。
+    /// 前の版の「画像を切り替えるときにスライドする」がオンなら、スライドとして引き継ぐ。
+    /// （テストでは、使い捨ての保存場所を渡して、ふだんの設定を書き換えずに確かめる）
+    static func resolve(in defaults: UserDefaults) -> TransitionStyle {
         if let style = defaults.string(forKey: key).flatMap(TransitionStyle.init(rawValue:)) {
             return style
         }
