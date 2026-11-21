@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// ウィンドウ下部に横並びで表示するサムネイル一覧
 struct ThumbnailStrip: View {
@@ -269,6 +270,16 @@ enum Thumbnailer {
         return cache
     }()
 
+    /// 埋め込みの小さな画像を使わず、初めから元の画像からサムネイルを作る形式か。
+    /// HEIF（HEIC を含む）・AVIF・JPEG XL は、埋め込みの画像から作ろうとすると失敗してエラーのログが出ることが多い。
+    /// 失敗すると、画像をまるごと読み込む最後の手段に回ってしまい、メモリを多く使い、描くときにも時間がかかる
+    static func makesThumbnailFromImage(_ source: CGImageSource) -> Bool {
+        guard let type = CGImageSourceGetType(source) as String?,
+              let utType = UTType(type) else { return false }
+        let fromImage = [UTType.heif, .heic] + [UTType("public.avif"), UTType("public.jpeg-xl")].compactMap { $0 }
+        return fromImage.contains { utType.conforms(to: $0) }
+    }
+
     /// 更新日時もキャッシュのキーに含め、上書きされたファイルは新しく作り直す
     static func thumbnail(for url: URL, modified: Date? = nil,
                           maxPixel: CGFloat = Thumbnailer.defaultMaxPixel) async -> NSImage? {
@@ -281,9 +292,18 @@ enum Thumbnailer {
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxPixel
             ]
+            // 元の画像から作るときの設定
+            var alwaysOptions = options
+            alwaysOptions[kCGImageSourceCreateThumbnailFromImageIfAbsent] = nil
+            alwaysOptions[kCGImageSourceCreateThumbnailFromImageAlways] = true
             if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let cg = CGImageSourceCreateThumbnailAtIndex(
-                   source, Thumbnailer.largestImageIndex(of: source, url: url), options as CFDictionary) {
+               case let index = Thumbnailer.largestImageIndex(of: source, url: url),
+               let cg = Thumbnailer.makesThumbnailFromImage(source)
+                   // HEIF・AVIF・JPEG XL は、埋め込みの小さな画像からは作れないことが多いので、初めから元の画像から作る
+                   ? CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary)
+                   // それ以外は埋め込みの小さな画像を使い、失敗したら元の画像から作る
+                   : CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
+                       ?? CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary) {
                 // メモリ上の大きさ（1 ピクセル 4 バイト）を、保存先の上限の計算に使う
                 let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
                 return (image, cg.bytesPerRow * cg.height)
