@@ -24,7 +24,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Dark mode and light mode
 - Automatic updates of the image list when files are added, removed or replaced in the folder
 - Localization in English, Japanese, German, Spanish, French, Italian, Portuguese, Simplified Chinese, Traditional Chinese, Arabic and Hindi
-- Supported formats: `jpg`, `jxl` (JPEG XL), `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `heif`, `avif` and `icns`
+- Supported formats: `jpg`, `jxl` (JPEG XL), `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `heif`, `avif`, `icns`, `jp2` (JPEG 2000), `psd`, `tga` and camera RAW (`dng`, `cr2`, `cr3`, `nef`, `arw`, `raf`, `orf`, `rw2` and more)
 
 <img width="480" alt="Thumbnail strip and Exif information in Bizen" src="./docs/20261115084408.png" />
 

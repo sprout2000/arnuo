@@ -272,11 +272,13 @@ enum Thumbnailer {
 
     /// 埋め込みの小さな画像を使わず、初めから元の画像からサムネイルを作る形式か。
     /// HEIF（HEIC を含む）・AVIF・JPEG XL は、埋め込みの画像から作ろうとすると失敗してエラーのログが出ることが多い。
-    /// 失敗すると、画像をまるごと読み込む最後の手段に回ってしまい、メモリを多く使い、描くときにも時間がかかる
+    /// 失敗すると、画像をまるごと読み込む最後の手段に回ってしまい、メモリを多く使い、描くときにも時間がかかる。
+    /// Photoshop（PSD）に埋め込まれた画像はとても小さく、サムネイルがぼやけるので、これも元の画像から作る
     static func makesThumbnailFromImage(_ source: CGImageSource) -> Bool {
         guard let type = CGImageSourceGetType(source) as String?,
               let utType = UTType(type) else { return false }
-        let fromImage = [UTType.heif, .heic] + [UTType("public.avif"), UTType("public.jpeg-xl")].compactMap { $0 }
+        let fromImage = [UTType.heif, .heic]
+            + ["public.avif", "public.jpeg-xl", "com.adobe.photoshop-image"].compactMap { UTType($0) }
         return fromImage.contains { utType.conforms(to: $0) }
     }
 
@@ -299,7 +301,7 @@ enum Thumbnailer {
             if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                case let index = Thumbnailer.largestImageIndex(of: source, url: url),
                let cg = Thumbnailer.makesThumbnailFromImage(source)
-                   // HEIF・AVIF・JPEG XL は、埋め込みの小さな画像からは作れないことが多いので、初めから元の画像から作る
+                   // HEIF・AVIF・JPEG XL・PSD は、埋め込みの画像が使えない・小さすぎることが多いので、初めから元の画像から作る
                    ? CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary)
                    // それ以外は埋め込みの小さな画像を使い、失敗したら元の画像から作る
                    : CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)

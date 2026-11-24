@@ -66,6 +66,10 @@
 				<string>public.avif</string>
 				<string>public.tiff</string>
 				<string>com.microsoft.bmp</string>
+				<string>public.jpeg-2000</string>
+				<string>com.adobe.photoshop-image</string>
+				<string>com.truevision.tga-image</string>
+				<string>public.camera-raw-image</string>
 			</array>
 		</dict>
 	</array>

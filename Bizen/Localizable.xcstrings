@@ -5894,73 +5894,73 @@
         }
       }
     },
-    "Supported formats: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP" : {
+    "Supported formats: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "التنسيقات المدعومة: GIF وJPEG وJPEG XL وPNG وSVG وICO وICNS وWebP وHEIC وHEIF وAVIF وTIFF وBMP"
+            "value" : "التنسيقات المدعومة: GIF وJPEG وJPEG XL وPNG وSVG وICO وICNS وWebP وHEIC وHEIF وAVIF وTIFF وBMP وJPEG 2000 وPSD وTGA وRAW"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unterstützte Formate: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP"
+            "value" : "Unterstützte Formate: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Supported formats: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP"
+            "value" : "Supported formats: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Formatos compatibles: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP"
+            "value" : "Formatos compatibles: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Formats pris en charge : GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP"
+            "value" : "Formats pris en charge : GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "समर्थित फ़ॉर्मैट: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP"
+            "value" : "समर्थित फ़ॉर्मैट: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Formati supportati: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP"
+            "value" : "Formati supportati: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "対応形式: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP"
+            "value" : "対応形式: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Formatos compatíveis: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP"
+            "value" : "Formatos compatíveis: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "支持的格式：GIF、JPEG、JPEG XL、PNG、SVG、ICO、ICNS、WebP、HEIC、HEIF、AVIF、TIFF、BMP"
+            "value" : "支持的格式：GIF、JPEG、JPEG XL、PNG、SVG、ICO、ICNS、WebP、HEIC、HEIF、AVIF、TIFF、BMP、JPEG 2000、PSD、TGA、RAW"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "支援的格式：GIF、JPEG、JPEG XL、PNG、SVG、ICO、ICNS、WebP、HEIC、HEIF、AVIF、TIFF、BMP"
+            "value" : "支援的格式：GIF、JPEG、JPEG XL、PNG、SVG、ICO、ICNS、WebP、HEIC、HEIF、AVIF、TIFF、BMP、JPEG 2000、PSD、TGA、RAW"
           }
         }
       }

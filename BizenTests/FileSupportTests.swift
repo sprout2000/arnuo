@@ -12,14 +12,15 @@ struct FileSupportTests {
     // MARK: - 対応形式
 
     @Test("対応形式の拡張子なら開ける（大文字・小文字を区別しない）",
-          arguments: ["a.png", "b.JPG", "c.jpeg", "d.HeIc", "e.avif", "f.webp", "g.tif", "h.icns", "i.jxl", "j.JXL"])
+          arguments: ["a.png", "b.JPG", "c.jpeg", "d.HeIc", "e.avif", "f.webp", "g.tif", "h.icns", "i.jxl", "j.JXL",
+                     "k.jp2", "l.psd", "m.TGA", "n.dng", "o.CR3", "p.nef", "q.arw", "r.raf"])
     func supportedExtensions(name: String) throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText(name, "dummy")
         #expect(model.isSupported(url))
     }
 
-    @Test("対応していない拡張子は開けない", arguments: ["a.txt", "b.psd", "c.pdf", "noextension"])
+    @Test("対応していない拡張子は開けない", arguments: ["a.txt", "b.xcf", "c.pdf", "noextension"])
     func unsupportedExtensions(name: String) throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText(name, "dummy")

@@ -8,12 +8,32 @@ import UniformTypeIdentifiers
 final class ViewerModel: ObservableObject {
     static let shared = ViewerModel()
 
-    nonisolated static let supportedExtensions: Set<String> = [
-        "gif", "jpg", "jpeg", "jxl", "png", "svg", "ico", "icns", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp"
+    nonisolated static let supportedExtensions: Set<String> = Set([
+        "gif", "jpg", "jpeg", "jxl", "png", "svg", "ico", "icns", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp",
+        // JPEG 2000・Photoshop・TGA
+        "jp2", "j2k", "jpf", "jpx", "psd", "tga"
+    ]).union(rawExtensions)
+
+    /// カメラの RAW の拡張子。macOS 標準の RAW 処理で読める、主なカメラメーカーのもの
+    nonisolated static let rawExtensions: Set<String> = [
+        "dng",                  // Adobe（多くのスマートフォンやカメラ）
+        "cr2", "cr3", "crw",    // Canon
+        "nef", "nrw",           // Nikon
+        "arw", "srf", "sr2",    // Sony
+        "raf",                  // Fujifilm
+        "orf",                  // OM System・Olympus
+        "rw2", "rwl",           // Panasonic・Leica
+        "pef",                  // Pentax
+        "srw",                  // Samsung
+        "3fr", "fff",           // Hasselblad
+        "iiq"                   // Phase One
     ]
+
     /// AVIF は macOS 13 から、JPEG XL は macOS 14 から標準で読めるが、UTType に定数がないので識別子から作る
-    nonisolated static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp]
-        + [UTType("public.avif"), UTType("public.jpeg-xl")].compactMap { $0 }
+    nonisolated static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp,
+                                                       .rawImage]
+        + ["public.avif", "public.jpeg-xl", "public.jpeg-2000", "com.adobe.photoshop-image", "com.truevision.tga-image"]
+            .compactMap { UTType($0) }
 
     @Published private(set) var files: [URL] = [] {
         didSet { prepareShareFile() }
@@ -218,7 +238,7 @@ final class ViewerModel: ObservableObject {
         let alert = NSAlert()
         alert.messageText = String(localized: "This file can’t be opened")
         alert.informativeText = String(localized: "“\(url.lastPathComponent)” is not a supported format.")
-            + "\n" + String(localized: "Supported formats: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP")
+            + "\n" + String(localized: "Supported formats: GIF, JPEG, JPEG XL, PNG, SVG, ICO, ICNS, WebP, HEIC, HEIF, AVIF, TIFF, BMP, JPEG 2000, PSD, TGA, RAW")
         alert.runModal()
     }
 
