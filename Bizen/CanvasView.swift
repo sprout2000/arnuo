@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// ズーム・パン・ダブルクリックリセットを担う画像表示ビュー
 final class CanvasView: NSView {
@@ -202,6 +203,10 @@ final class CanvasView: NSView {
     private var loadedPixelLength: CGFloat = 0
     /// 元の大きさでの読み直しを始めたか（1 枚につき 1 回だけ）
     private var fullResolutionRequested = false
+    /// 画像を表示し始めた読み込みの番号（RAW のプレビューを先に出したかどうかを見分ける）
+    private var displayedGeneration = 0
+    /// RAW に入っているプレビュー画像を、現像が終わるまでの間だけ表示しているか
+    private var showingRawPreview = false
 
     /// 最初に読み込む大きさの上限（画面の長い辺のピクセル数）。
     /// 1 億画素を超えるような大きな画像でも、ふだんは画面に合う大きさだけメモリに展開する
@@ -227,18 +232,53 @@ final class CanvasView: NSView {
             prefetchNeighbors()
             return
         }
+        // RAW は現像に時間がかかるので、中に入っているプレビュー画像（カメラが作った JPEG）を先に表示し、
+        // 現像が終わったら差し替える
+        if ViewerModel.rawExtensions.contains(url.pathExtension.lowercased()) {
+            Task { [weak self] in
+                let preview = await Task.detached(priority: .medium) {
+                    CanvasView.decodeRawPreview(at: url, maxPixel: limit)
+                }.value
+                // 現像のほうが先に終わっていたら、プレビューは使わない
+                guard let self, generation == self.loadGeneration,
+                      self.displayedGeneration != generation, let preview else { return }
+                self.displayedGeneration = generation
+                self.apply(preview)
+                self.showingRawPreview = true
+            }
+        }
         // ImageIO はデコードの途中で、内部の .default の処理を待つことがある。
         // こちらの優先度が高いと「優先度の逆転」になるので、同じ .medium（.default 相当）にそろえる
         Task { [weak self] in
             let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: limit, priority: .medium)
             guard let self, generation == self.loadGeneration else { return }
             if let decoded { self.decodedCache[key] = decoded }   // 戻ってきたときもすぐ表示できるように
-            self.apply(decoded)
+            if self.displayedGeneration == generation {
+                // RAW のプレビューを表示中なら、縮尺や表示位置はそのままで、現像した画像に差し替える
+                // （拡大して、元の大きさの画像がもう届いていたら差し替えない）
+                if self.showingRawPreview, let decoded { self.replaceRawPreview(with: decoded) }
+            } else {
+                self.displayedGeneration = generation
+                self.apply(decoded)
+            }
             self.prefetchNeighbors()
         }
     }
 
+    /// RAW のプレビュー画像を、現像した画像に差し替える（縮尺や表示位置は変えない）
+    private func replaceRawPreview(with decoded: DecodedImage) {
+        showingRawPreview = false
+        image = decoded.image
+        bitmapContents = decoded.cgImage
+        isReducedImage = decoded.isReduced
+        loadedPixelLength = decoded.loadedPixelLength
+        needsDisplay = true
+        // プレビューの表示中に拡大していたら、必要に応じて元の大きさで読み直す
+        loadFullResolutionIfNeeded()
+    }
+
     private func apply(_ decoded: DecodedImage?) {
+        showingRawPreview = false
         isReducedImage = decoded?.isReduced ?? false
         loadedPixelLength = decoded?.loadedPixelLength ?? 0
         fullResolutionRequested = false
@@ -324,6 +364,43 @@ final class CanvasView: NSView {
                             loadedPixelLength: max(size.width, size.height))
     }
 
+    /// RAW に入っているプレビュー画像（カメラが作った JPEG）を読み込む。現像するより、ずっと速い。
+    /// RAW でないとき、プレビューが小さすぎる（ぼやける）とき、縦横比が元の画像と違う（切り抜かれている）ときは nil。
+    /// 実寸は元の RAW の大きさにし、縮小して読み込んだ扱いにする（拡大すると元の大きさで読み直す）
+    nonisolated static func decodeRawPreview(at url: URL, maxPixel: Int) -> DecodedImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
+              type.conforms(to: .rawImage),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        let fullSize = (5...8).contains(orientation)
+            ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,   // 入っているプレビューを使い、現像しない
+            kCGImageSourceCreateThumbnailWithTransform: true,       // EXIF の向きを反映
+            kCGImageSourceThumbnailMaxPixelSize: min(maxPixel, max(w, h)),
+            kCGImageSourceShouldCacheImmediately: true
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let loadedLength = max(cg.width, cg.height)
+        // 一覧用の小さなサムネイルしか入っていないと、引き伸ばしてぼやけるので使わない
+        guard loadedLength >= min(rawPreviewMinimumLength, maxPixel) else { return nil }
+        // 縦横比が元の画像とほぼ同じか（カメラの設定で切り抜かれたプレビューだと、ゆがんで見える）
+        let previewRatio = CGFloat(cg.width) / CGFloat(cg.height)
+        let fullRatio = fullSize.width / fullSize.height
+        guard abs(previewRatio / fullRatio - 1) < 0.02 else { return nil }
+        return DecodedImage(image: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)),
+                            cgImage: cg,
+                            size: fullSize,
+                            isReduced: true,
+                            loadedPixelLength: CGFloat(loadedLength))
+    }
+
+    /// RAW のプレビューとして使う画像の、長い辺の最小のピクセル数
+    nonisolated static let rawPreviewMinimumLength = 1024
+
     /// 拡大して、縮小して読み込んだ画像では細かさが足りなくなったら、元の大きさで読み直す。
     /// 読み直している間は、縮小した画像を引き伸ばして表示しておく（縮尺や表示位置はそのまま）
     private func loadFullResolutionIfNeeded() {
@@ -342,6 +419,7 @@ final class CanvasView: NSView {
             let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: CanvasView.maxTextureLength,
                                                               priority: .medium)
             guard let self, generation == self.loadGeneration, let decoded else { return }
+            self.showingRawPreview = false   // 元の大きさの画像が届いたら、あとから届く現像の結果では差し替えない
             self.image = decoded.image
             self.bitmapContents = decoded.cgImage
             self.isReducedImage = false
