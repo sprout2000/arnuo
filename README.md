@@ -33,7 +33,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 You can download the latest version of _Bizen_ from the releases page here:
 [https://github.com/sprout2000/Bizen/releases](https://github.com/sprout2000/Bizen/releases)
 
-_Bizen_ requires macOS 14 Sonoma or later.
+_Bizen_ requires macOS 14 Sonoma or later and a Mac with Apple silicon. Intel-based Macs are not supported.
 
 ### Installation
 
@@ -114,6 +114,7 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 Requirements:
 
 - macOS 14 Sonoma or later
+- A Mac with Apple silicon
 - Xcode 16 or later
 
 ```sh
