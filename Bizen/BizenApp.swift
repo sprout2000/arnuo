@@ -25,6 +25,10 @@ struct BizenApp: App {
             CommandGroup(after: .newItem) {
                 TrashMenuItem(model: model)
             }
+            // 名前を付けて保存（⇧⌘S）・画像のサイズ変更・プログラムから開く
+            CommandGroup(replacing: .saveItem) {
+                ExportMenuItems(model: model, showsShortcuts: true)
+            }
             CommandGroup(replacing: .printItem) {
                 Button("Print…") { model.printCurrent() }
                     .keyboardShortcut("p", modifiers: .command)
