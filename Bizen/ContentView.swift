@@ -128,22 +128,36 @@ struct ContentView: View {
                 }
             }
         }
+        // 編集画面: ふだんの表示の上に重ねる（閉じると、元の表示のまま戻る）
+        .overlay {
+            if let session = model.editSession {
+                EditView(model: model, session: session)
+                    .background(Color(nsColor: .windowBackgroundColor))
+            }
+        }
         .frame(minWidth: 960, minHeight: 640)
         // ウィンドウ上部（タイトルバー）のツールバー
         .toolbar {
-            // 左寄せ: 開く・右に回転・共有・印刷
+            // 左寄せ: 編集・開く・右に回転・共有・印刷・そのほか
             ToolbarItemGroup(placement: .navigation) {
+                Button { model.startEditing() } label: {
+                    Label("Edit", systemImage: "slider.horizontal.3")
+                }
+                .help("Edit Image (⌘E)")
+                .disabled(!model.canExport)
+
                 Button { model.openPanel() } label: {
                     Label("Open File", systemImage: "folder")
                 }
                 .help("Open File (⌘O)")
+                .disabled(model.isEditing)
 
                 // 回転は表示のみ。ファイルは変更しない
                 Button { model.rotateRight() } label: {
                     Label("Rotate Right", systemImage: "rotate.right")
                 }
                 .help("Rotate Right 90° (view only)")
-                .disabled(model.currentURL == nil || model.isComparing)
+                .disabled(model.currentURL == nil || model.isComparing || model.isEditing)
 
                 // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中の画像を共有する。
                 // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは無効）。
@@ -152,13 +166,13 @@ struct ContentView: View {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
                 .help("Share the Current Image")
-                .disabled(model.shareURL == nil)
+                .disabled(model.shareURL == nil || model.isEditing)
 
                 Button { model.printCurrent() } label: {
                     Label("Print", systemImage: "printer")
                 }
                 .help("Print (⌘P)")
-                .disabled(model.currentURL == nil || model.isComparing)
+                .disabled(model.currentURL == nil || model.isComparing || model.isEditing)
 
                 // そのほかの操作: 名前を付けて保存・画像のサイズ変更・ほかのアプリで開く
                 Menu {
@@ -177,7 +191,7 @@ struct ContentView: View {
                     Label("Move to Trash", systemImage: "trash")
                 }
                 .help("Move the Current File to the Trash")
-                .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing)
+                .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing)
             }
         }
         // 比較表示中は、並べている画像の枚数を出す
