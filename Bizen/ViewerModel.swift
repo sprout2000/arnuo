@@ -60,6 +60,8 @@ final class ViewerModel: ObservableObject {
     @Published var showSettings = false
     /// 「画像のサイズ変更」のパネル（シート）を表示しているか
     @Published var showResize = false
+    /// 編集中の画像と、その編集の内容（編集していなければ nil）
+    @Published private(set) var editSession: EditSession?
     /// 「プログラムから開く」に並べるアプリ（拡張子ごと。メニューを描くたびに探さないよう覚えておく）
     var openWithApplicationsCache: [String: [URL]] = [:]
     /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
@@ -127,6 +129,8 @@ final class ViewerModel: ObservableObject {
     @discardableResult
     func open(url: URL) -> Bool {
         let url = url.standardizedFileURL
+        // 編集中に別の画像を開いたら、編集はやめる
+        editSession = nil
         // Finder から開いたとき、AppDelegate と SwiftUI（onOpenURL）の両方に届くことがある
         let now = ProcessInfo.processInfo.systemUptime
         if let last = lastOpened, last.url == url, now - last.time < 1 { return true }
@@ -257,8 +261,8 @@ final class ViewerModel: ObservableObject {
 
     /// スライドショー中は、キー操作・ボタン・メニューのどれからも前後に移動できない
     /// 比較表示中も、前後には移動しない（並べている画像が変わらないように）
-    func next() { guard !isSlideshowRunning, !isComparing else { return }; step(1) }
-    func previous() { guard !isSlideshowRunning, !isComparing else { return }; step(-1) }
+    func next() { guard !isSlideshowRunning, !isComparing, !isEditing else { return }; step(1) }
+    func previous() { guard !isSlideshowRunning, !isComparing, !isEditing else { return }; step(-1) }
 
     /// 次の画像があるか（最後の画像では false。フォルダ内はループしない）
     var canGoNext: Bool {
@@ -420,7 +424,7 @@ final class ViewerModel: ObservableObject {
     func moveToTrash() {
         // スライドショー中は無効（ツールバーのボタン・メニューの ⌘Delete とも）
         // 比較表示中も無効（どの画像を移すのかがはっきりしないため）
-        guard !isSlideshowRunning, !isComparing, let url = currentURL else { return }
+        guard !isSlideshowRunning, !isComparing, !isEditing, let url = currentURL else { return }
         if UserDefaults.standard.bool(forKey: Self.skipTrashConfirmationKey) {
             trash(url)
             return
@@ -1033,7 +1037,7 @@ final class ViewerModel: ObservableObject {
     /// （フルスクリーンを終えるとスライドショーも終わる）
     func toggleSlideshow() {
         // 比較表示中は始めない（止めるのは、いつでもできる）
-        if isComparing, !isSlideshowRunning { return }
+        if isComparing || isEditing, !isSlideshowRunning { return }
         if isSlideshowRunning {
             stopSlideshow()
             // フルスクリーン中に下部ツールバーのボタンで止めたときは、元の画面に戻る
@@ -1108,7 +1112,7 @@ final class ViewerModel: ObservableObject {
     func printCurrent() {
         // 表示と同じ読み込み方（EXIF の向きを反映）で読む
         // 比較表示中は印刷しない（どの画像を印刷するのかがはっきりしないため）
-        guard !isComparing, let url = currentURL,
+        guard !isComparing, !isEditing, let url = currentURL,
               let source = CanvasView.decodeImage(at: url)?.image else { return }
         let image = Self.rotated(source, quarterTurns: currentRotation)
 
@@ -1162,7 +1166,7 @@ final class ViewerModel: ObservableObject {
     func rotateRight() { rotate(by: 1) }
 
     private func rotate(by delta: Int) {
-        guard !isComparing, let url = currentURL else { return }
+        guard !isComparing, !isEditing, let url = currentURL else { return }
         rotations[url] = (((rotations[url] ?? 0) + delta) % 4 + 4) % 4
     }
 
@@ -1254,6 +1258,8 @@ final class ViewerModel: ObservableObject {
               viewerWindow == nil || window === viewerWindow,
               !(window is NSPanel),
               !(window.firstResponder is NSText) else { return false }
+        // 編集中は、キー操作を編集画面に任せる（Esc は「キャンセル」）
+        if isEditing { return false }
         // ⌘Delete（ゴミ箱に移動）を押し続けたときのキーリピートは無視する。
         // 押し続けても画像が次々にゴミ箱へ移らず、押すたびに 1 枚だけ移るようにする
         // （ここで止めると、メニューのキーボードショートカットにも届かない）
@@ -1375,17 +1381,57 @@ extension ViewerModel {
     /// 名前を付けて保存・サイズ変更・ほかのアプリで開くを使えるか
     /// （比較表示中やスライドショー中は、どの画像が対象かがはっきりしないので使えない）
     var canExport: Bool {
-        currentURL != nil && !isComparing && !isSlideshowRunning
+        currentURL != nil && !isComparing && !isSlideshowRunning && !isEditing
+    }
+
+    // MARK: 編集
+
+    /// 編集画面を開いているか
+    var isEditing: Bool { editSession != nil }
+
+    /// 表示中の画像の編集を始める。回して見ていれば、その向きから始める
+    func startEditing() {
+        guard canExport, let url = currentURL else { return }
+        if isExifShown { exifCloseRequest += 1 }
+        editSession = EditSession(url: url, quarterTurns: currentRotation)
+    }
+
+    /// 編集をやめて、ふだんの表示に戻る（編集の内容は捨てる）
+    func endEditing() {
+        editSession = nil
+    }
+
+    /// 編集した画像を、名前と形式を選んでコピーとして保存する。保存できたら編集を終える（元のファイルは変えない）
+    func saveEditedCopy() {
+        guard let session = editSession else { return }
+        let url = session.url
+        let settings = session.settings
+        presentSavePanel(for: url, size: nil, suffix: "-edited", export: { destination, format in
+            EditRenderer.export(from: url, settings: settings, to: destination, format: format)
+        }, completion: { [weak self] in
+            self?.endEditing()
+        })
     }
 
     /// 表示中の画像を、名前と形式を選んで保存する。回して見ていれば、その向きで保存する
     func saveAs() {
-        presentSavePanel(maxPixel: nil, size: nil)
+        guard canExport, let url = currentURL else { return }
+        let quarterTurns = currentRotation
+        presentSavePanel(for: url, size: nil, export: { destination, format in
+            ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: nil,
+                                    to: destination, format: format)
+        })
     }
 
     /// 表示中の画像を、指定した大きさに縮小して保存する（元のファイルは変えない）
     func saveResized(width: Int, height: Int) {
-        presentSavePanel(maxPixel: max(width, height), size: (width, height))
+        guard canExport, let url = currentURL else { return }
+        let quarterTurns = currentRotation
+        let maxPixel = max(width, height)
+        presentSavePanel(for: url, size: (width, height), export: { destination, format in
+            ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: maxPixel,
+                                    to: destination, format: format)
+        })
     }
 
     /// サイズ変更の元にする、表示中の画像の大きさ（EXIF の向きと、表示上の回転を反映したピクセル数）
@@ -1394,24 +1440,30 @@ extension ViewerModel {
         return Self.exportSize(of: url, quarterTurns: currentRotation)
     }
 
-    private func presentSavePanel(maxPixel: Int?, size: (width: Int, height: Int)?) {
-        guard canExport, let url = currentURL else { return }
-        let quarterTurns = currentRotation
+    /// 保存の画面を出し、選んだ場所と形式で書き出す
+    /// - Parameters:
+    ///   - url: 元の画像（最初に出す名前と形式、保存先のフォルダに使う）
+    ///   - export: 書き出す処理（裏のスレッドで動かす）
+    ///   - completion: 保存できたときに呼ぶ
+    private func presentSavePanel(for url: URL, size: (width: Int, height: Int)?, suffix: String? = nil,
+                                  export: @escaping @Sendable (URL, ExportFormat) -> Bool,
+                                  completion: (() -> Void)? = nil) {
         let panel = NSSavePanel()
         let accessory = SaveFormatAccessory(panel: panel, format: ExportFormat.matching(url))
         panel.accessoryView = accessory.view
         panel.directoryURL = url.deletingLastPathComponent()
-        panel.nameFieldStringValue = Self.exportFileName(for: url, format: accessory.format, size: size)
+        panel.nameFieldStringValue = Self.exportFileName(for: url, format: accessory.format, size: size, suffix: suffix)
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         let format = accessory.format
         Task { [weak self] in
-            let saved = await Task.detached(priority: .userInitiated) {
-                ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: maxPixel,
-                                        to: destination, format: format)
-            }.value
-            if !saved { self?.showSaveFailedAlert(for: destination) }
+            let saved = await Task.detached(priority: .userInitiated) { export(destination, format) }.value
+            if saved {
+                completion?()
+            } else {
+                self?.showSaveFailedAlert(for: destination)
+            }
         }
     }
 
@@ -1426,9 +1478,10 @@ extension ViewerModel {
 
     /// 保存の画面に最初に出す名前。サイズ変更では、名前の後ろに大きさを付ける（例: photo-1280x853.jpg）
     nonisolated static func exportFileName(for url: URL, format: ExportFormat,
-                                           size: (width: Int, height: Int)?) -> String {
+                                           size: (width: Int, height: Int)?, suffix: String? = nil) -> String {
         var name = url.deletingPathExtension().lastPathComponent
         if let size { name += "-\(size.width)x\(size.height)" }
+        if let suffix { name += suffix }
         return name + "." + format.fileExtension
     }
 
@@ -1475,13 +1528,19 @@ extension ViewerModel {
             image = scaled
         }
         guard let rotated = rotate(image, quarterTurns: quarterTurns) else { return false }
+        return writeImage(rotated, metadataFrom: url, to: destinationURL, format: format)
+    }
 
+    /// 画像をファイルに書き出す。元の画像の Exif などの情報を引き継ぐ。
+    /// 同じフォルダの隠しファイルに書き終えてから入れ替えるので、上書きでも途中で失敗して壊れることはない
+    nonisolated static func writeImage(_ image: CGImage, metadataFrom url: URL,
+                                       to destinationURL: URL, format: ExportFormat) -> Bool {
         let folder = destinationURL.deletingLastPathComponent()
         // 同じフォルダの隠しファイルに書いてから入れ替える（一覧には出ない）
         let temporaryURL = folder.appendingPathComponent(".bizen-\(UUID().uuidString).\(format.fileExtension)")
         guard let destination = CGImageDestinationCreateWithURL(
             temporaryURL as CFURL, format.type.identifier as CFString, 1, nil) else { return false }
-        CGImageDestinationAddImage(destination, rotated, exportProperties(of: url, format: format) as CFDictionary)
+        CGImageDestinationAddImage(destination, image, exportProperties(of: url, format: format) as CFDictionary)
         guard CGImageDestinationFinalize(destination) else {
             try? FileManager.default.removeItem(at: temporaryURL)
             return false

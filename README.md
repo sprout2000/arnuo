@@ -17,6 +17,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Comparing up to four images side by side, zooming and panning them together
 - Full screen slideshow
 - 90° rotation of the view (the file is not changed)
+- Editing: crop, rotate, flip, straighten, adjust light and color, and apply filters (saved as a copy)
 - Exif information
 - Sharing (rotated images are shared in the rotated orientation)
 - Printing
@@ -60,6 +61,7 @@ If macOS says that _Bizen_ can’t be opened because the developer can’t be ve
 |                              <kbd>0</kbd>                               | Fit to Window                                |
 |               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                       |
 |                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                    |
+|                       <kbd>Cmd</kbd>+<kbd>E</kbd>                       | Edit Image                                   |
 |                 <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>S</kbd>                 | Save As                                      |
 |                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                        |
 |                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                |
@@ -82,7 +84,7 @@ The arrow keys switch images when the image fits the window, and pan the image w
 
 ### :desktop_computer: Toolbars
 
-- **Top toolbar**: Open, Rotate Right, Share, Print, More (Save As, Resize Image and Open With) and Move to Trash
+- **Top toolbar**: Edit, Open, Rotate Right, Share, Print, More (Save As, Resize Image and Open With) and Move to Trash
 - **Bottom toolbar**: Thumbnails, Slideshow, image information, Exif information, zoom controls and Full Screen
 
 To show the Exif information of the current image, click the ⓘ button in the center of the bottom toolbar.
@@ -116,6 +118,15 @@ In full screen, the image fills the screen and the toolbars are hidden.
 - Zooming and panning one image zooms and pans the others in the same way, so you can compare the same part of each image.
 - When you deselect images until only one is left, the comparison ends and that image is shown. Press <kbd>Esc</kbd> to end the comparison and return to the image you were viewing.
 - While comparing, moving to the previous or next image, rotating, sharing, printing, moving to the Trash, the slideshow and the Exif information are not available.
+
+### :art: Editing
+
+Click the Edit button in the top toolbar, or press <kbd>Cmd</kbd>+<kbd>E</kbd>, to edit the current image.
+
+- **Crop & Rotate**: Drag the corners, edges or inside of the frame to crop. Choose an aspect ratio (Free, Original, Square, 4:3, 3:2 or 16:9) and switch between portrait and landscape. Rotate, flip and straighten the image.
+- **Adjustment**: Change the exposure, brightness, contrast, highlights, shadows, vignette, saturation, warmth and tint. Double-click a slider to reset it.
+- **Filter**: Choose one of nine filters, such as Mono, Noir and Sepia, and change its intensity.
+- Click **Save as Copy** to save the edited image in JPEG, PNG, HEIC or TIFF. The original file is not changed. Click **Reset** to undo all edits, or **Cancel** (or press <kbd>Esc</kbd>) to stop editing.
 
 ### :gear: Settings
 

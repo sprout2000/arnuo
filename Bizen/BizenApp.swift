@@ -38,6 +38,8 @@ struct BizenApp: App {
                 AppearanceMenu()
             }
             CommandMenu("Image") {
+                EditMenuItem(model: model)
+                Divider()
                 Button("Next Image") { model.next() }
                     .keyboardShortcut("n", modifiers: .control)
                 Button("Previous Image") { model.previous() }
@@ -139,7 +141,18 @@ private struct TrashMenuItem: View {
     var body: some View {
         Button("Move to Trash") { model.moveToTrash() }
             .keyboardShortcut(.delete, modifiers: .command)
-            .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing)
+            .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing)
+    }
+}
+
+/// メニューの「Edit Image」（⌘E）。画像がないときや比較表示中などはグレーにする
+private struct EditMenuItem: View {
+    @ObservedObject var model: ViewerModel
+
+    var body: some View {
+        Button("Edit Image") { model.startEditing() }
+            .keyboardShortcut("e", modifiers: .command)
+            .disabled(!model.canExport)
     }
 }
 
