@@ -17,7 +17,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Comparing up to four images side by side, zooming and panning them together
 - Full screen slideshow
 - 90° rotation of the view (the file is not changed)
-- Editing: crop, rotate, flip, straighten, adjust light and color, and apply filters (saved as a copy)
+- Editing: crop, rotate, flip, straighten, adjust light and color, apply filters, draw on images, and blur, remove or replace the background (saved as a copy)
 - Exif information
 - Sharing (rotated images are shared in the rotated orientation)
 - Printing
@@ -84,7 +84,7 @@ The arrow keys switch images when the image fits the window, and pan the image w
 
 ### :desktop_computer: Toolbars
 
-- **Top toolbar**: Edit, Open, Rotate Right, Share, Print, More (Save As, Resize Image and Open With) and Move to Trash
+- **Top toolbar**: Open, Rotate Right, Share, Print, Edit, More (Save As, Resize Image and Open With) and Move to Trash
 - **Bottom toolbar**: Thumbnails, Slideshow, image information, Exif information, zoom controls and Full Screen
 
 To show the Exif information of the current image, click the ⓘ button in the center of the bottom toolbar.
@@ -126,6 +126,8 @@ Click the Edit button in the top toolbar, or press <kbd>Cmd</kbd>+<kbd>E</kbd>, 
 - **Crop & Rotate**: Drag the corners, edges or inside of the frame to crop. Choose an aspect ratio (Free, Original, Square, 4:3, 3:2 or 16:9) and switch between portrait and landscape. Rotate, flip and straighten the image.
 - **Adjustment**: Change the exposure, brightness, contrast, highlights, shadows, vignette, saturation, warmth and tint. Double-click a slider to reset it.
 - **Filter**: Choose one of nine filters, such as Mono, Noir and Sepia, and change its intensity.
+- **Markup**: Draw on the image with the pen or highlighter, choosing the color and size. Use the eraser to remove a line, Undo to remove the last line, or Clear All Markup.
+- **Background**: Keep the people or objects in the photo and blur, remove or replace the background with a color. The subject is found on your Mac with macOS's Vision framework. To keep a removed background transparent, save as PNG, HEIC or TIFF.
 - Click **Save as Copy** to save the edited image in JPEG, PNG, HEIC or TIFF. The original file is not changed. Click **Reset** to undo all edits, or **Cancel** (or press <kbd>Esc</kbd>) to stop editing.
 
 ### :gear: Settings

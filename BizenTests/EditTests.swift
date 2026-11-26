@@ -169,6 +169,140 @@ struct EditTests {
         #expect(CropAspect.free.ratio(original: 2) == nil)
     }
 
+    // MARK: - マークアップ
+
+    @Test("ペンで描いた線が、画像に描き込まれる")
+    func penStrokeIsDrawn() throws {
+        var settings = EditSettings()
+        // 右半分（青）の上に、赤い縦線を引く
+        settings.strokes = [MarkupStroke(tool: .pen, color: .red, width: 0.1,
+                                         points: [CGPoint(x: 0.75, y: 0.1), CGPoint(x: 0.75, y: 0.9)])]
+        let result = try #require(EditRenderer.render(try twoColorImage(), settings))
+        #expect(isRed(try pixel(result, x: 30, y: 10)))
+        #expect(isBlue(try pixel(result, x: 37, y: 10)))
+    }
+
+    @Test("線は、切り抜いたあとの画像でも同じものの上に描かれる")
+    func strokeFollowsCrop() throws {
+        var settings = EditSettings()
+        settings.crop = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)   // 右半分（青）だけにする
+        settings.strokes = [MarkupStroke(tool: .pen, color: .red, width: 0.1,
+                                         points: [CGPoint(x: 0.75, y: 0.1), CGPoint(x: 0.75, y: 0.9)])]
+        let result = try #require(EditRenderer.render(try twoColorImage(), settings))
+        #expect(result.width == 20 && result.height == 20)
+        #expect(isRed(try pixel(result, x: 10, y: 10)))   // 切り抜いた画像の中央
+        #expect(isBlue(try pixel(result, x: 2, y: 10)))
+    }
+
+    @Test("画面に表示するときは、線を描き込まない（画面の側で重ねて描く）")
+    func previewOmitsMarkup() throws {
+        var settings = EditSettings()
+        settings.strokes = [MarkupStroke(tool: .pen, color: .red, width: 0.1,
+                                         points: [CGPoint(x: 0.75, y: 0.1), CGPoint(x: 0.75, y: 0.9)])]
+        let result = try #require(EditRenderer.render(try twoColorImage(), settings, drawsMarkup: false))
+        #expect(isBlue(try pixel(result, x: 30, y: 10)))
+    }
+
+    @Test("位置を右に回すと、左上は右上に、右上は右下に移る")
+    func rotatedPoint() {
+        #expect(EditRenderer.rotatedPoint(CGPoint(x: 0, y: 0), clockwiseTurns: 1) == CGPoint(x: 1, y: 0))
+        #expect(EditRenderer.rotatedPoint(CGPoint(x: 1, y: 0), clockwiseTurns: 1) == CGPoint(x: 1, y: 1))
+        #expect(EditRenderer.rotatedPoint(CGPoint(x: 0, y: 0), clockwiseTurns: -1) == CGPoint(x: 0, y: 1))
+        #expect(EditRenderer.rotatedPoint(CGPoint(x: 0.2, y: 0.3), clockwiseTurns: 4) == CGPoint(x: 0.2, y: 0.3))
+    }
+
+    @Test("画像を回したり裏返したりすると、マークアップの線も一緒に動く")
+    @MainActor
+    func strokesFollowRotationAndFlip() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png")
+        let session = EditSession(url: url, quarterTurns: 0)
+        session.settings.strokes = [MarkupStroke(tool: .pen, color: .red, width: 0.01, points: [CGPoint(x: 0, y: 0)])]
+        session.rotate(by: 1)
+        #expect(session.settings.strokes.first?.points == [CGPoint(x: 1, y: 0)])
+        session.flipHorizontally()
+        #expect(session.settings.strokes.first?.points == [CGPoint(x: 0, y: 0)])
+        session.flipVertically()
+        #expect(session.settings.strokes.first?.points == [CGPoint(x: 0, y: 1)])
+    }
+
+    @Test("「元に戻す」で最後の線が消え、「すべて消去」で全部消える")
+    @MainActor
+    func undoAndClearMarkup() throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        session.drawMarkup(at: CGPoint(x: 0.1, y: 0.1))
+        session.drawMarkup(at: CGPoint(x: 0.2, y: 0.2))
+        session.endMarkup()
+        session.drawMarkup(at: CGPoint(x: 0.8, y: 0.8))
+        session.endMarkup()
+        #expect(session.settings.strokes.count == 2)
+        #expect(session.settings.strokes.first?.points.count == 2)
+        session.undoStroke()
+        #expect(session.settings.strokes.count == 1)
+        session.clearMarkup()
+        #expect(session.settings.strokes.isEmpty)
+    }
+
+    @Test("消しゴムでなぞった線だけが消える")
+    @MainActor
+    func eraserRemovesTouchedStroke() throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        session.settings.strokes = [
+            MarkupStroke(tool: .pen, color: .red, width: 0.01, points: [CGPoint(x: 0.1, y: 0.1)]),
+            MarkupStroke(tool: .pen, color: .blue, width: 0.01, points: [CGPoint(x: 0.9, y: 0.9)])
+        ]
+        session.markupTool = .eraser
+        session.drawMarkup(at: CGPoint(x: 0.1, y: 0.1))
+        session.endMarkup()
+        #expect(session.settings.strokes.map(\.color) == [.blue])
+    }
+
+    // MARK: - 背景
+
+    /// 左半分が白（写っているもの）、右半分が黒（背景）の範囲の画像
+    private func leftHalfMask(width: Int = 40, height: Int = 20) throws -> CGImage {
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
+        return try #require(context.makeImage())
+    }
+
+    @Test("背景を置き換えると、写っているものはそのままで、背景だけが選んだ色になる")
+    func replaceBackground() throws {
+        var settings = EditSettings()
+        settings.background = .color
+        settings.backgroundColor = .white
+        let result = try #require(EditRenderer.render(try twoColorImage(), settings, mask: try leftHalfMask()))
+        #expect(isRed(try pixel(result, x: 5, y: 10)))
+        let background = try pixel(result, x: 35, y: 10)
+        #expect(background.red > 230 && background.green > 230 && background.blue > 230)
+    }
+
+    @Test("範囲が見つかっていなければ、背景は変えない")
+    func backgroundWithoutMask() throws {
+        var settings = EditSettings()
+        settings.background = .color
+        let result = try #require(EditRenderer.render(try twoColorImage(), settings, mask: nil))
+        #expect(isBlue(try pixel(result, x: 35, y: 10)))
+    }
+
+    @Test("JPEG で保存するときは、透明な部分を白にする")
+    func jpegFlattensTransparency() throws {
+        var settings = EditSettings()
+        settings.background = .remove
+        let removed = try #require(EditRenderer.render(try twoColorImage(), settings, mask: try leftHalfMask()))
+        let flattened = try #require(ViewerModel.flattenedOnWhite(removed))
+        let background = try pixel(flattened, x: 35, y: 10)
+        #expect(background.red > 230 && background.green > 230 && background.blue > 230)
+        #expect(isRed(try pixel(flattened, x: 5, y: 10)))
+    }
+
     // MARK: - 保存
 
     @Test("編集した画像を、元の大きさから作って保存する（元のファイルは変えない）")
