@@ -1406,7 +1406,9 @@ extension ViewerModel {
         guard let session = editSession else { return }
         let url = session.url
         let settings = session.settings
-        presentSavePanel(for: url, size: nil, suffix: "-edited", export: { destination, format in
+        // 背景を消したときは、透明を残せる PNG を最初に選んでおく
+        let preferred: ExportFormat? = settings.background == .remove ? .png : nil
+        presentSavePanel(for: url, size: nil, suffix: "-edited", preferredFormat: preferred, export: { destination, format in
             EditRenderer.export(from: url, settings: settings, to: destination, format: format)
         }, completion: { [weak self] in
             self?.endEditing()
@@ -1446,10 +1448,11 @@ extension ViewerModel {
     ///   - export: 書き出す処理（裏のスレッドで動かす）
     ///   - completion: 保存できたときに呼ぶ
     private func presentSavePanel(for url: URL, size: (width: Int, height: Int)?, suffix: String? = nil,
+                                  preferredFormat: ExportFormat? = nil,
                                   export: @escaping @Sendable (URL, ExportFormat) -> Bool,
                                   completion: (() -> Void)? = nil) {
         let panel = NSSavePanel()
-        let accessory = SaveFormatAccessory(panel: panel, format: ExportFormat.matching(url))
+        let accessory = SaveFormatAccessory(panel: panel, format: preferredFormat ?? ExportFormat.matching(url))
         panel.accessoryView = accessory.view
         panel.directoryURL = url.deletingLastPathComponent()
         panel.nameFieldStringValue = Self.exportFileName(for: url, format: accessory.format, size: size, suffix: suffix)
@@ -1535,6 +1538,9 @@ extension ViewerModel {
     /// 同じフォルダの隠しファイルに書き終えてから入れ替えるので、上書きでも途中で失敗して壊れることはない
     nonisolated static func writeImage(_ image: CGImage, metadataFrom url: URL,
                                        to destinationURL: URL, format: ExportFormat) -> Bool {
+        // JPEG は透明を扱えないので、透明な部分は白にする（そのままだと黒になる）
+        var image = image
+        if format == .jpeg, let flattened = flattenedOnWhite(image) { image = flattened }
         let folder = destinationURL.deletingLastPathComponent()
         // 同じフォルダの隠しファイルに書いてから入れ替える（一覧には出ない）
         let temporaryURL = folder.appendingPathComponent(".bizen-\(UUID().uuidString).\(format.fileExtension)")
@@ -1583,6 +1589,22 @@ extension ViewerModel {
             properties[kCGImageDestinationLossyCompressionQuality] = 0.9
         }
         return properties
+    }
+
+    /// 透明な部分のある画像を、白の上に重ねた画像にする（透明な部分がなければ nil）
+    nonisolated static func flattenedOnWhite(_ image: CGImage) -> CGImage? {
+        let alphaInfos: [CGImageAlphaInfo] = [.first, .last, .premultipliedFirst, .premultipliedLast]
+        guard alphaInfos.contains(image.alphaInfo) else { return nil }
+        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
+            ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        context.fill(rect)
+        context.draw(image, in: rect)
+        return context.makeImage()
     }
 
     /// 長い辺が maxPixel になるよう縮める
