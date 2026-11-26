@@ -36,7 +36,14 @@ final class ViewerModel: ObservableObject {
             .compactMap { UTType($0) }
 
     @Published private(set) var files: [URL] = [] {
-        didSet { prepareShareFile() }
+        didSet {
+            prepareShareFile()
+            // 一覧から消えた画像は、比較の対象からも外す（1 枚しか残らなければ、比較をやめる）
+            if compareSelection.contains(where: { !files.contains($0) }) {
+                compareSelection.removeAll { !files.contains($0) }
+                if compareSelection.count < 2 { compareSelection = [] }
+            }
+        }
     }
     /// 各画像の更新日時。同じ名前で上書きされたことを見分けて、サムネイルを作り直すのに使う
     @Published private(set) var modificationDates: [URL: Date] = [:]
@@ -245,18 +252,19 @@ final class ViewerModel: ObservableObject {
     // MARK: - 移動・選択
 
     /// スライドショー中は、キー操作・ボタン・メニューのどれからも前後に移動できない
-    func next() { guard !isSlideshowRunning else { return }; step(1) }
-    func previous() { guard !isSlideshowRunning else { return }; step(-1) }
+    /// 比較表示中も、前後には移動しない（並べている画像が変わらないように）
+    func next() { guard !isSlideshowRunning, !isComparing else { return }; step(1) }
+    func previous() { guard !isSlideshowRunning, !isComparing else { return }; step(-1) }
 
     /// 次の画像があるか（最後の画像では false。フォルダ内はループしない）
     var canGoNext: Bool {
-        guard let index else { return false }
+        guard !isComparing, let index else { return false }
         return index < files.count - 1
     }
 
     /// 前の画像があるか（最初の画像では false）
     var canGoPrevious: Bool {
-        guard let index else { return false }
+        guard !isComparing, let index else { return false }
         return index > 0
     }
 
@@ -286,7 +294,7 @@ final class ViewerModel: ObservableObject {
 
     /// トラックパッドのスワイプで移れる前後の画像（1 = 次、-1 = 前）。スライドショー中や端の画像では nil
     func neighborForSwipe(_ direction: Int) -> (url: URL, modified: Date?, quarterTurns: Int)? {
-        guard !isSlideshowRunning, let index, files.indices.contains(index + direction) else { return nil }
+        guard !isSlideshowRunning, !isComparing, let index, files.indices.contains(index + direction) else { return nil }
         let url = files[index + direction]
         return (url, modificationDates[url], rotations[url] ?? 0)
     }
@@ -305,7 +313,7 @@ final class ViewerModel: ObservableObject {
 
     /// トラックパッドのスワイプで前後の画像へ移る。移れたら true
     func swipe(_ direction: Int) -> Bool {
-        guard !isSlideshowRunning else { return false }
+        guard !isSlideshowRunning, !isComparing else { return false }
         return step(direction < 0 ? -1 : 1, slides: false)
     }
 
@@ -320,6 +328,74 @@ final class ViewerModel: ObservableObject {
             canvas?.prepareSlide(direction: i > current ? 1 : -1)
         }
         index = i
+    }
+
+    /// サムネイルをクリックしたとき。比較する画像を選んでいる間は、選ぶ・外すを切り替える。
+    /// それ以外のときは、その画像を表示する
+    func thumbnailTapped(_ i: Int) {
+        guard files.indices.contains(i) else { return }
+        if compareSelection.isEmpty {
+            select(i)
+        } else {
+            toggleCompare(files[i])
+        }
+    }
+
+    // MARK: - 比較表示
+
+    /// 一度に並べて比べられる画像の数
+    nonisolated static let maxCompareCount = 4
+
+    /// 比較する画像として選んだもの（サムネイルのチェックボックス）。選んだ順に並べる。
+    /// 表示中の画像は、ほかの画像を選んだときに自動で先頭に入るので、選んでいるときは必ず 2 枚以上ある
+    @Published private(set) var compareSelection: [URL] = []
+
+    /// 画像を並べて比べているか（2 枚以上選んでいるとき）
+    var isComparing: Bool { compareSelection.count >= 2 }
+
+    /// 並べて表示する画像（選んだ順。先頭は、比べ始めたときに表示していた画像）
+    var compareURLs: [URL] { compareSelection }
+
+    /// これ以上、比較する画像を選べないか（上限まで選んでいる）
+    var isCompareSelectionFull: Bool { compareSelection.count >= Self.maxCompareCount }
+
+    /// 比較する画像として選ぶ・外す。上限まで選んでいるときは、新しく選べない。
+    /// - まだ何も選んでいないときにほかの画像を選ぶと、表示中の画像も一緒に選び、2 枚を並べる
+    ///   （表示中の画像のサムネイルには、チェックボックスを出さない）
+    /// - 外して 1 枚だけ残ったら、比較をやめて、残った画像を表示する
+    func toggleCompare(_ url: URL) {
+        guard !isSlideshowRunning, files.contains(url) else { return }
+        if let i = compareSelection.firstIndex(of: url) {
+            compareSelection.remove(at: i)
+            if compareSelection.count == 1, let remaining = compareSelection.first {
+                compareSelection = []
+                // スライドせずに切り替える（並べていた画像の 1 枚が、そのまま 1 枚の表示になる）
+                index = files.firstIndex(of: remaining)
+            }
+        } else if compareSelection.isEmpty {
+            // 表示中の画像そのものは選ばない（1 枚では比べられない）
+            guard let current = currentURL else { return }
+            guard url != current else { return }
+            compareSelection = [current, url]
+        } else {
+            guard !isCompareSelectionFull else {
+                NSSound.beep()
+                return
+            }
+            compareSelection.append(url)
+        }
+        // 並べて表示し始めたら、表示中の画像の Exif 情報は閉じる
+        if isComparing, isExifShown { exifCloseRequest += 1 }
+    }
+
+    /// 比較をやめて、選んだ画像をすべて外す（Esc）
+    func endComparison() {
+        compareSelection = []
+    }
+
+    /// 画像ごとの表示上の回転（比較表示で、回して見ていた画像を同じ向きで並べる）
+    func rotation(of url: URL) -> Int {
+        rotations[url] ?? 0
     }
 
     /// サムネイル一覧の表示・非表示。スライドショー中は無効
@@ -339,7 +415,8 @@ final class ViewerModel: ObservableObject {
     /// 確認ダイアログを表示してからゴミ箱へ移動する
     func moveToTrash() {
         // スライドショー中は無効（ツールバーのボタン・メニューの ⌘Delete とも）
-        guard !isSlideshowRunning, let url = currentURL else { return }
+        // 比較表示中も無効（どの画像を移すのかがはっきりしないため）
+        guard !isSlideshowRunning, !isComparing, let url = currentURL else { return }
         if UserDefaults.standard.bool(forKey: Self.skipTrashConfirmationKey) {
             trash(url)
             return
@@ -480,6 +557,7 @@ final class ViewerModel: ObservableObject {
         rotations = movedKeys(rotations)
         rejectedFiles = movedKeys(rejectedFiles)
         validatedFiles = movedKeys(validatedFiles)
+        compareSelection = compareSelection.map(moved)
         files = files.map(moved)   // 並びは変わらないので、index はそのまま
     }
 
@@ -773,6 +851,7 @@ final class ViewerModel: ObservableObject {
         refreshWork = nil
         validationGeneration += 1   // 実行中の裏の確認の結果を捨てる
         files = []
+        compareSelection = []
         modificationDates = [:]
         index = nil
     }
@@ -811,7 +890,8 @@ final class ViewerModel: ObservableObject {
     /// 回していなければ元のファイル。回して見ているときは、回した向きにしたコピー
     /// （まだ作っている途中なら nil。共有ボタンは選べない）
     var shareURL: URL? {
-        guard let key = currentShareKey else { return nil }
+        // 比較表示中は共有しない（どの画像を共有するのかがはっきりしないため）
+        guard !isComparing, let key = currentShareKey else { return nil }
         if key.quarterTurns == 0 { return key.url }
         return shareFiles[key]
     }
@@ -948,6 +1028,8 @@ final class ViewerModel: ObservableObject {
     /// スライドショーボタン: 始めるときはフルスクリーンにし、止めるときはフルスクリーンも解除する
     /// （フルスクリーンを終えるとスライドショーも終わる）
     func toggleSlideshow() {
+        // 比較表示中は始めない（止めるのは、いつでもできる）
+        if isComparing, !isSlideshowRunning { return }
         if isSlideshowRunning {
             stopSlideshow()
             // フルスクリーン中に下部ツールバーのボタンで止めたときは、元の画面に戻る
@@ -985,7 +1067,7 @@ final class ViewerModel: ObservableObject {
     private static let slideshowFadeDuration: TimeInterval = 0.5
 
     func startSlideshow() {
-        guard files.count > 1 else { return }
+        guard files.count > 1, !isComparing else { return }
         isSlideshowRunning = true
         restartSlideshowTimer()
     }
@@ -1021,7 +1103,9 @@ final class ViewerModel: ObservableObject {
     /// 表示中の画像を印刷する。表示上の回転も反映し、用紙に収まるよう縮小する
     func printCurrent() {
         // 表示と同じ読み込み方（EXIF の向きを反映）で読む
-        guard let url = currentURL, let source = CanvasView.decodeImage(at: url)?.image else { return }
+        // 比較表示中は印刷しない（どの画像を印刷するのかがはっきりしないため）
+        guard !isComparing, let url = currentURL,
+              let source = CanvasView.decodeImage(at: url)?.image else { return }
         let image = Self.rotated(source, quarterTurns: currentRotation)
 
         let view = NSImageView(frame: NSRect(origin: .zero, size: image.size))
@@ -1074,7 +1158,7 @@ final class ViewerModel: ObservableObject {
     func rotateRight() { rotate(by: 1) }
 
     private func rotate(by delta: Int) {
-        guard let url = currentURL else { return }
+        guard !isComparing, let url = currentURL else { return }
         rotations[url] = (((rotations[url] ?? 0) + delta) % 4 + 4) % 4
     }
 
@@ -1184,6 +1268,12 @@ final class ViewerModel: ObservableObject {
         }
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
 
+        // Esc: 比較する画像を選んでいたら、選択を外す（フルスクリーンは、次の Esc で終える）
+        if event.keyCode == 53, !compareSelection.isEmpty {
+            endComparison()
+            return true
+        }
+
         // Esc: スライドショーを止め、フルスクリーンなら元の画面に戻る
         if event.keyCode == 53 {
             let isFullScreen = window.styleMask.contains(.fullScreen)
@@ -1196,8 +1286,11 @@ final class ViewerModel: ObservableObject {
         // ← / →: 「ウィンドウに合わせて表示」しているときはパンできないので、前・次の画像へ切り替える
         // （拡大しているときは、これまでどおりパン。スライドショー中は previous / next の中で無視される）
         // （右から左に書く言語では、画面の並びに合わせて ← が次、→ が前）
+        // （比較表示中は前後に移動しないので、何もしない）
         if event.keyCode == 123 || event.keyCode == 124, canvas?.isFittedToWindow ?? true {
-            (event.keyCode == 123) != isRightToLeft ? previous() : next()
+            if !isComparing {
+                (event.keyCode == 123) != isRightToLeft ? previous() : next()
+            }
             return true
         }
 

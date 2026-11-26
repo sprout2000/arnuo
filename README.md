@@ -14,6 +14,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Zoom slider and zoom level menu
 - Browsing other images in the same folder
 - Thumbnail strip at the bottom of the window
+- Comparing up to four images side by side, zooming and panning them together
 - Full screen slideshow
 - 90° rotation of the view (the file is not changed)
 - Exif information
@@ -62,7 +63,7 @@ If macOS says that _Bizen_ can’t be opened because the developer can’t be ve
 |                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                |
 |                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                     |
 |               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                     |
-|                             <kbd>Esc</kbd>                              | Stop Slideshow / Exit Full Screen            |
+|                             <kbd>Esc</kbd>                              | End Comparison / Stop Slideshow / Exit Full Screen |
 
 The arrow keys switch images when the image fits the window, and pan the image when it is zoomed in. Hold <kbd>Shift</kbd> to pan faster.
 
@@ -99,6 +100,14 @@ In full screen, the image fills the screen and the toolbars are hidden.
 - The slideshow shows the images in the folder in order and starts over from the first image after the last one. You can change the interval in the settings.
 - To stop the slideshow, click the Slideshow button again or press <kbd>Esc</kbd>. Full screen also ends.
 - During a slideshow, zooming, moving to the previous or next image, the thumbnail strip and moving to the Trash are not available.
+
+### :mag: Comparing Images
+
+- In the thumbnail strip, click the checkbox at the top right of another image's thumbnail. The current image is selected as well, and the two images are shown side by side.
+- Select more images to compare up to four at once (four images are shown in two rows). The images are shown in the order you selected them. While comparing, clicking a thumbnail also selects or deselects it.
+- Zooming and panning one image zooms and pans the others in the same way, so you can compare the same part of each image.
+- When you deselect images until only one is left, the comparison ends and that image is shown. Press <kbd>Esc</kbd> to end the comparison and return to the image you were viewing.
+- While comparing, moving to the previous or next image, rotating, sharing, printing, moving to the Trash, the slideshow and the Exif information are not available.
 
 ### :gear: Settings
 
