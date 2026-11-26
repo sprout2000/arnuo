@@ -58,6 +58,10 @@ final class ViewerModel: ObservableObject {
     @Published var showThumbnails = false
     /// 「設定」パネル（シート）を表示しているか
     @Published var showSettings = false
+    /// 「画像のサイズ変更」のパネル（シート）を表示しているか
+    @Published var showResize = false
+    /// 「プログラムから開く」に並べるアプリ（拡張子ごと。メニューを描くたびに探さないよう覚えておく）
+    var openWithApplicationsCache: [String: [URL]] = [:]
     /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
     @Published private var rotations: [URL: Int] = [:] {
         didSet { prepareShareFile() }
@@ -1316,6 +1320,328 @@ final class ViewerModel: ObservableObject {
         default: return false
         }
         return true
+    }
+}
+
+// MARK: - 名前を付けて保存・画像のサイズ変更・ほかのアプリで開く
+
+/// 「名前を付けて保存」と「画像のサイズ変更」で書き出せる形式
+enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
+    case jpeg, png, heic, tiff
+
+    var id: String { rawValue }
+
+    var type: UTType {
+        switch self {
+        case .jpeg: .jpeg
+        case .png: .png
+        case .heic: .heic
+        case .tiff: .tiff
+        }
+    }
+
+    /// 保存の画面の「形式」に出す名前
+    var title: String {
+        switch self {
+        case .jpeg: "JPEG"
+        case .png: "PNG"
+        case .heic: "HEIC"
+        case .tiff: "TIFF"
+        }
+    }
+
+    var fileExtension: String {
+        switch self {
+        case .jpeg: "jpg"
+        case .png: "png"
+        case .heic: "heic"
+        case .tiff: "tiff"
+        }
+    }
+
+    /// 元の画像に合う形式。そのままでは書き出せない形式なら、写真（RAW）は JPEG、それ以外は PNG にする
+    nonisolated static func matching(_ url: URL) -> ExportFormat {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let identifier = CGImageSourceGetType(source) as String?,
+              let type = UTType(identifier) else { return .png }
+        if type.conforms(to: .rawImage) || type.conforms(to: .jpeg) { return .jpeg }
+        if type.conforms(to: .heic) || type.conforms(to: .heif) { return .heic }
+        if type.conforms(to: .tiff) { return .tiff }
+        return .png
+    }
+}
+
+extension ViewerModel {
+    /// 名前を付けて保存・サイズ変更・ほかのアプリで開くを使えるか
+    /// （比較表示中やスライドショー中は、どの画像が対象かがはっきりしないので使えない）
+    var canExport: Bool {
+        currentURL != nil && !isComparing && !isSlideshowRunning
+    }
+
+    /// 表示中の画像を、名前と形式を選んで保存する。回して見ていれば、その向きで保存する
+    func saveAs() {
+        presentSavePanel(maxPixel: nil, size: nil)
+    }
+
+    /// 表示中の画像を、指定した大きさに縮小して保存する（元のファイルは変えない）
+    func saveResized(width: Int, height: Int) {
+        presentSavePanel(maxPixel: max(width, height), size: (width, height))
+    }
+
+    /// サイズ変更の元にする、表示中の画像の大きさ（EXIF の向きと、表示上の回転を反映したピクセル数）
+    var currentExportSize: (width: Int, height: Int)? {
+        guard let url = currentURL else { return nil }
+        return Self.exportSize(of: url, quarterTurns: currentRotation)
+    }
+
+    private func presentSavePanel(maxPixel: Int?, size: (width: Int, height: Int)?) {
+        guard canExport, let url = currentURL else { return }
+        let quarterTurns = currentRotation
+        let panel = NSSavePanel()
+        let accessory = SaveFormatAccessory(panel: panel, format: ExportFormat.matching(url))
+        panel.accessoryView = accessory.view
+        panel.directoryURL = url.deletingLastPathComponent()
+        panel.nameFieldStringValue = Self.exportFileName(for: url, format: accessory.format, size: size)
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        let format = accessory.format
+        Task { [weak self] in
+            let saved = await Task.detached(priority: .userInitiated) {
+                ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: maxPixel,
+                                        to: destination, format: format)
+            }.value
+            if !saved { self?.showSaveFailedAlert(for: destination) }
+        }
+    }
+
+    private func showSaveFailedAlert(for url: URL) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "The image couldn’t be saved.")
+        alert.informativeText = url.lastPathComponent
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.runModal()
+    }
+
+    /// 保存の画面に最初に出す名前。サイズ変更では、名前の後ろに大きさを付ける（例: photo-1280x853.jpg）
+    nonisolated static func exportFileName(for url: URL, format: ExportFormat,
+                                           size: (width: Int, height: Int)?) -> String {
+        var name = url.deletingPathExtension().lastPathComponent
+        if let size { name += "-\(size.width)x\(size.height)" }
+        return name + "." + format.fileExtension
+    }
+
+    /// 画像の大きさ（EXIF の向きと、表示上の回転を反映したピクセル数）
+    nonisolated static func exportSize(of url: URL, quarterTurns: Int) -> (width: Int, height: Int)? {
+        var size: (width: Int, height: Int)?
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let w = props[kCGImagePropertyPixelWidth] as? Int,
+           let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
+            let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+            size = (5...8).contains(orientation) ? (h, w) : (w, h)
+        } else if let decoded = CanvasView.decodeImage(at: url) {
+            // SVG など ImageIO で読めない形式
+            size = (Int(decoded.size.width.rounded()), Int(decoded.size.height.rounded()))
+        }
+        guard let size, size.width > 0, size.height > 0 else { return nil }
+        return quarterTurns % 2 == 0 ? size : (size.height, size.width)
+    }
+
+    /// 幅を決めたときの高さ（縦横の比を保つ。1 ピクセル未満にはしない）
+    nonisolated static func resizedHeight(forWidth width: Int, original: (width: Int, height: Int)) -> Int {
+        guard original.width > 0 else { return 1 }
+        return max(1, Int((Double(width) * Double(original.height) / Double(original.width)).rounded()))
+    }
+
+    /// 高さを決めたときの幅（縦横の比を保つ。1 ピクセル未満にはしない）
+    nonisolated static func resizedWidth(forHeight height: Int, original: (width: Int, height: Int)) -> Int {
+        guard original.height > 0 else { return 1 }
+        return max(1, Int((Double(height) * Double(original.width) / Double(original.height)).rounded()))
+    }
+
+    /// 画像を書き出す。EXIF の向きと表示上の回転を画像そのものに反映し、maxPixel があれば長い辺をその大きさに縮める。
+    /// Exif・GPS などの情報は引き継ぐ。元のファイルに上書きするときも、書き終えてから入れ替えるので安全
+    nonisolated static func exportImage(from url: URL, quarterTurns: Int, maxPixel: Int?,
+                                        to destinationURL: URL, format: ExportFormat) -> Bool {
+        guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
+              let cgImage = decoded.cgImage
+                ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+        // ImageIO で読めない形式（SVG・GIF など）は、読み込みでは縮めていないので、ここで縮める
+        var image = cgImage
+        if let maxPixel, max(image.width, image.height) > maxPixel {
+            guard let scaled = scaled(image, maxPixel: maxPixel) else { return false }
+            image = scaled
+        }
+        guard let rotated = rotate(image, quarterTurns: quarterTurns) else { return false }
+
+        let folder = destinationURL.deletingLastPathComponent()
+        // 同じフォルダの隠しファイルに書いてから入れ替える（一覧には出ない）
+        let temporaryURL = folder.appendingPathComponent(".bizen-\(UUID().uuidString).\(format.fileExtension)")
+        guard let destination = CGImageDestinationCreateWithURL(
+            temporaryURL as CFURL, format.type.identifier as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(destination, rotated, exportProperties(of: url, format: format) as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+            try? FileManager.default.removeItem(at: temporaryURL)
+            return false
+        }
+        do {
+            if FileManager.default.fileExists(atPath: destinationURL.path) {
+                _ = try FileManager.default.replaceItemAt(destinationURL, withItemAt: temporaryURL)
+            } else {
+                try FileManager.default.moveItem(at: temporaryURL, to: destinationURL)
+            }
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: temporaryURL)
+            return false
+        }
+    }
+
+    /// 書き出す画像に付ける情報。元の画像の Exif・GPS・IPTC を引き継ぎ、向きは「そのまま」にする
+    /// （向きは画像そのものに反映済み）
+    nonisolated private static func exportProperties(of url: URL, format: ExportFormat) -> [CFString: Any] {
+        var properties: [CFString: Any] = [:]
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+            if var exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
+                // 大きさは変わることがあるので、古い値は残さない
+                exif[kCGImagePropertyExifPixelXDimension] = nil
+                exif[kCGImagePropertyExifPixelYDimension] = nil
+                properties[kCGImagePropertyExifDictionary] = exif
+            }
+            for key in [kCGImagePropertyGPSDictionary, kCGImagePropertyIPTCDictionary] {
+                if let value = props[key] { properties[key] = value }
+            }
+            if var tiff = props[kCGImagePropertyTIFFDictionary] as? [CFString: Any] {
+                tiff[kCGImagePropertyTIFFOrientation] = 1
+                properties[kCGImagePropertyTIFFDictionary] = tiff
+            }
+        }
+        properties[kCGImagePropertyOrientation] = 1
+        if format == .jpeg || format == .heic {
+            properties[kCGImageDestinationLossyCompressionQuality] = 0.9
+        }
+        return properties
+    }
+
+    /// 長い辺が maxPixel になるよう縮める
+    nonisolated static func scaled(_ image: CGImage, maxPixel: Int) -> CGImage? {
+        let longest = max(image.width, image.height)
+        guard maxPixel > 0, longest > maxPixel else { return image }
+        let ratio = Double(maxPixel) / Double(longest)
+        let width = max(1, Int((Double(image.width) * ratio).rounded()))
+        let height = max(1, Int((Double(image.height) * ratio).rounded()))
+        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
+            ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
+
+    // MARK: ほかのアプリで開く
+
+    /// 表示中の画像を開けるアプリ。いつも使うアプリ（既定のアプリ）を先頭にし、Bizen 自身は除く
+    func applicationsForCurrentImage() -> [URL] {
+        guard let url = currentURL else { return [] }
+        let key = url.pathExtension.lowercased()
+        if let cached = openWithApplicationsCache[key] { return cached }
+        let workspace = NSWorkspace.shared
+        let ownID = Bundle.main.bundleIdentifier
+        var seen: Set<String> = []
+        var apps: [URL] = []
+        let candidates = [workspace.urlForApplication(toOpen: url)].compactMap { $0 }
+            + workspace.urlsForApplications(toOpen: url)
+        for app in candidates {
+            // 同じアプリが別の場所にもあるときは、1 つだけにする
+            let id = Bundle(url: app)?.bundleIdentifier ?? app.path
+            guard id != ownID, seen.insert(id).inserted else { continue }
+            apps.append(app)
+        }
+        openWithApplicationsCache[key] = apps
+        return apps
+    }
+
+    /// 表示中の画像を、指定したアプリで開く（元のファイルを開く。表示上の回転は反映しない）
+    func openCurrentImage(withApplication appURL: URL) {
+        guard canExport, let url = currentURL else { return }
+        NSWorkspace.shared.open([url], withApplicationAt: appURL,
+                                configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+    }
+
+    /// 一覧にないアプリを選んで、表示中の画像を開く
+    func openCurrentImageWithOtherApplication() {
+        guard canExport else { return }
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        if panel.runModal() == .OK, let appURL = panel.url {
+            openCurrentImage(withApplication: appURL)
+        }
+    }
+
+    /// メニューに出すアプリの名前（「.app」は付けない）
+    nonisolated static func applicationName(_ appURL: URL) -> String {
+        let name = FileManager.default.displayName(atPath: appURL.path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
+    }
+
+    /// メニューに出すアプリのアイコン（16 ポイント）
+    static func applicationIcon(_ appURL: URL) -> NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: appURL.path)
+        icon.size = NSSize(width: 16, height: 16)
+        return icon
+    }
+}
+
+/// 保存の画面の下に出す「形式」の選択。選び直したら、保存する種類と名前の拡張子を合わせる
+@MainActor
+private final class SaveFormatAccessory: NSObject {
+    private weak var panel: NSSavePanel?
+    private(set) var format: ExportFormat
+    let view: NSView
+    private let popup: NSPopUpButton
+
+    init(panel: NSSavePanel, format: ExportFormat) {
+        self.panel = panel
+        self.format = format
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        self.popup = popup
+        let label = NSTextField(labelWithString: String(localized: "Format:"))
+        for item in ExportFormat.allCases { popup.addItem(withTitle: item.title) }
+        popup.selectItem(at: ExportFormat.allCases.firstIndex(of: format) ?? 0)
+        label.sizeToFit()
+        popup.sizeToFit()
+        let spacing: CGFloat = 8
+        let margin: CGFloat = 20
+        let height = max(label.frame.height, popup.frame.height) + 24
+        let width = margin * 2 + label.frame.width + spacing + max(popup.frame.width, 100)
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        label.frame.origin = NSPoint(x: margin, y: (height - label.frame.height) / 2)
+        popup.frame = NSRect(x: margin + label.frame.width + spacing, y: (height - popup.frame.height) / 2,
+                             width: max(popup.frame.width, 100), height: popup.frame.height)
+        container.addSubview(label)
+        container.addSubview(popup)
+        view = container
+        super.init()
+        popup.target = self
+        popup.action = #selector(formatChanged(_:))
+        panel.allowedContentTypes = [format.type]
+    }
+
+    @objc private func formatChanged(_ sender: NSPopUpButton) {
+        let index = sender.indexOfSelectedItem
+        guard ExportFormat.allCases.indices.contains(index), let panel else { return }
+        format = ExportFormat.allCases[index]
+        panel.allowedContentTypes = [format.type]
+        let name = (panel.nameFieldStringValue as NSString).deletingPathExtension
+        panel.nameFieldStringValue = name + "." + format.fileExtension
     }
 }
 

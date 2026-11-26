@@ -20,6 +20,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Exif information
 - Sharing (rotated images are shared in the rotated orientation)
 - Printing
+- Saving a copy in another format (JPEG, PNG, HEIC or TIFF), resizing images and opening images in another app
 - Opening images by drag and drop
 - Moving images to the Trash (with confirmation)
 - Dark mode and light mode
@@ -59,6 +60,7 @@ If macOS says that _Bizen_ can’t be opened because the developer can’t be ve
 |                              <kbd>0</kbd>                               | Fit to Window                                |
 |               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                       |
 |                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                    |
+|                 <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>S</kbd>                 | Save As                                      |
 |                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                        |
 |                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                |
 |                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                     |
@@ -80,10 +82,16 @@ The arrow keys switch images when the image fits the window, and pan the image w
 
 ### :desktop_computer: Toolbars
 
-- **Top toolbar**: Open, Rotate Right, Share, Print and Move to Trash
+- **Top toolbar**: Open, Rotate Right, Share, Print, More (Save As, Resize Image and Open With) and Move to Trash
 - **Bottom toolbar**: Thumbnails, Slideshow, image information, Exif information, zoom controls and Full Screen
 
 To show the Exif information of the current image, click the ⓘ button in the center of the bottom toolbar.
+
+The More button (…) in the top toolbar and the File menu have these commands:
+
+- **Save As**: Save a copy of the current image in JPEG, PNG, HEIC or TIFF. A rotated image is saved in the rotated orientation, and the Exif information is kept.
+- **Resize Image**: Enter the width or height (the aspect ratio is kept), or choose 25%, 50% or 75%, and save a smaller copy. The original file is not changed.
+- **Open With**: Open the current image in another app, such as Preview or Photos.
 
 ### :tv: Full Screen
 
