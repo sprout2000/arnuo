@@ -95,7 +95,7 @@ enum BackgroundMode: String, CaseIterable, Identifiable, Sendable {
 
     var title: LocalizedStringKey {
         switch self {
-        case .none: "None"
+        case .none: "As Is"
         case .blur: "Blur"
         case .remove: "Remove"
         case .color: "Replace"
@@ -186,6 +186,8 @@ struct EditSettings: Equatable, Sendable {
     /// 縦横の比を決めたときに、縦長にするか
     var portrait = false
 
+    /// 自動補正（明るさや色を、画像に合わせて自動で整える）
+    var autoEnhance = false
     // 調整（-100〜100。周辺減光は 0〜100）
     var exposure: Double = 0
     var brightness: Double = 0
@@ -228,6 +230,7 @@ enum EditRenderer {
                        mask: CGImage? = nil, drawsMarkup: Bool = true) -> CGImage? {
         var image = backgroundApplied(CIImage(cgImage: source), settings, mask: mask)
         image = geometry(image, settings)
+        image = autoEnhanced(image, settings)
         let geometrySize = image.extent.size
         if applyCrop { image = cropped(image, to: settings.crop) }
         image = colorAdjusted(image, settings)
@@ -359,6 +362,18 @@ enum EditRenderer {
             .integral.intersection(image.extent)
         guard !rect.isNull, rect.width >= 1, rect.height >= 1 else { return image }
         return normalized(image.cropped(to: rect))
+    }
+
+    /// 自動補正。画像を調べて、明るさ・色合い・鮮やかさなどを整えるフィルターを Core Image に選んでもらう
+    /// （切り抜く前の画像全体で調べるので、どのタブでも同じ結果になる）
+    static func autoEnhanced(_ input: CIImage, _ settings: EditSettings) -> CIImage {
+        guard settings.autoEnhance else { return input }
+        var image = input
+        for filter in input.autoAdjustmentFilters(options: [.redEye: false]) {
+            filter.setValue(image, forKey: kCIInputImageKey)
+            image = filter.outputImage ?? image
+        }
+        return image.cropped(to: input.extent)
     }
 
     /// 明るさと色の調整
@@ -1135,6 +1150,13 @@ private struct AdjustPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
+            Toggle(isOn: $session.settings.autoEnhance) {
+                Label("Auto Enhance", systemImage: "wand.and.stars")
+                    .frame(maxWidth: .infinity)
+            }
+            .toggleStyle(.button)
+            .controlSize(.large)
+
             VStack(alignment: .leading, spacing: 10) {
                 Text("Lighting").font(.headline)
                 AdjustSlider(title: "Exposure", value: $session.settings.exposure)
