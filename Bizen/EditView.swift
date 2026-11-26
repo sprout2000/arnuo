@@ -848,6 +848,10 @@ private struct EditPreview: View {
                 if let preview = session.preview {
                     let imageSize = CGSize(width: preview.width, height: preview.height)
                     let rect = Self.fittedRect(imageSize, in: CGRect(origin: .zero, size: area).insetBy(dx: 24, dy: 24))
+                    // 透明な部分（背景を削除したところなど）が分かるよう、画像の後ろに市松模様を敷く
+                    Checkerboard()
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
                     Image(decorative: preview, scale: 1)
                         .resizable()
                         .interpolation(.high)
@@ -881,6 +885,29 @@ private struct EditPreview: View {
         let w = size.width * scale
         let h = size.height * scale
         return CGRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
+    }
+}
+
+/// 透明な部分を表す市松模様（明るいグレーと暗いグレーの正方形を交互に並べる）
+private struct Checkerboard: View {
+    /// 1 マスの大きさ（ポイント）
+    var squareSize: CGFloat = 8
+
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.85)))
+            var dark = Path()
+            let columns = Int((size.width / squareSize).rounded(.up))
+            let rows = Int((size.height / squareSize).rounded(.up))
+            for row in 0..<max(rows, 0) {
+                for column in 0..<max(columns, 0) where (row + column) % 2 == 1 {
+                    dark.addRect(CGRect(x: CGFloat(column) * squareSize, y: CGFloat(row) * squareSize,
+                                        width: squareSize, height: squareSize))
+                }
+            }
+            context.fill(dark, with: .color(Color(white: 0.65)))
+        }
+        .allowsHitTesting(false)
     }
 }
 
