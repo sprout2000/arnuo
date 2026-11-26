@@ -22,6 +22,7 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Sharing (rotated images are shared in the rotated orientation)
 - Printing
 - Saving a copy in another format (JPEG, PNG, HEIC or TIFF), resizing images and opening images in another app
+- Copying the image, recognizing text in the image and setting the image as the desktop picture
 - Opening images by drag and drop
 - Moving images to the Trash (with confirmation)
 - Dark mode and light mode
@@ -62,7 +63,9 @@ If macOS says that _Bizen_ can’t be opened because the developer can’t be ve
 |               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                       |
 |                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                    |
 |                       <kbd>Cmd</kbd>+<kbd>E</kbd>                       | Edit Image                                   |
+|                       <kbd>Cmd</kbd>+<kbd>C</kbd>                       | Copy Image                                   |
 |                 <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>S</kbd>                 | Save As                                      |
+|                 <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>T</kbd>                 | Recognize Text                               |
 |                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                        |
 |                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                |
 |                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                     |
@@ -84,7 +87,7 @@ The arrow keys switch images when the image fits the window, and pan the image w
 
 ### :desktop_computer: Toolbars
 
-- **Top toolbar**: Open, Rotate Right, Share, Print, Edit, More (Save As, Resize Image and Open With) and Move to Trash
+- **Top toolbar**: Open, Rotate Right, Share, Print, Edit, More (Save As, Resize Image, Copy Image, Recognize Text, Set as Desktop Picture and Open With) and Move to Trash
 - **Bottom toolbar**: Thumbnails, Slideshow, image information, Exif information, zoom controls and Full Screen
 
 To show the Exif information of the current image, click the ⓘ button in the center of the bottom toolbar.
@@ -93,6 +96,9 @@ The More button (…) in the top toolbar and the File menu have these commands:
 
 - **Save As**: Save a copy of the current image in JPEG, PNG, HEIC or TIFF. A rotated image is saved in the rotated orientation, and the Exif information is kept.
 - **Resize Image**: Enter the width or height (the aspect ratio is kept), or choose 25%, 50% or 75%, and save a smaller copy. The original file is not changed.
+- **Copy Image** (<kbd>Cmd</kbd>+<kbd>C</kbd>): Copy the current image, in the rotated orientation, to paste it into another app.
+- **Recognize Text**: Read the text in the image with macOS's Vision framework (the same technology as Live Text) and show it so that you can copy it.
+- **Set as Desktop Picture**: Use the current image as the desktop picture on all displays.
 - **Open With**: Open the current image in another app, such as Preview or Photos.
 
 ### :tv: Full Screen
@@ -124,7 +130,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 Click the Edit button in the top toolbar, or press <kbd>Cmd</kbd>+<kbd>E</kbd>, to edit the current image.
 
 - **Crop & Rotate**: Drag the corners, edges or inside of the frame to crop. Choose an aspect ratio (Free, Original, Square, 4:3, 3:2 or 16:9) and switch between portrait and landscape. Rotate, flip and straighten the image.
-- **Adjustment**: Change the exposure, brightness, contrast, highlights, shadows, vignette, saturation, warmth and tint. Double-click a slider to reset it.
+- **Adjustment**: Click **Auto Enhance** to improve the image automatically, or change the exposure, brightness, contrast, highlights, shadows, vignette, saturation, warmth and tint. Double-click a slider to reset it.
 - **Filter**: Choose one of nine filters, such as Mono, Noir and Sepia, and change its intensity.
 - **Markup**: Draw on the image with the pen or highlighter, choosing the color and size. Use the eraser to remove a line, Undo to remove the last line, or Clear All Markup.
 - **Background**: Keep the people or objects in the photo and blur, remove or replace the background with a color. The subject is found on your Mac with macOS's Vision framework. To keep a removed background transparent, save as PNG, HEIC or TIFF.

@@ -211,6 +211,9 @@ struct ContentView: View {
         .onAppear { model.installKeyMonitor() }
         .sheet(isPresented: $model.showSettings) { SettingsView() }
         .sheet(isPresented: $model.showResize) { ResizeView(model: model) }
+        .sheet(item: $model.textRecognitionTarget) { target in
+            TextRecognitionView(target: target)
+        }
         // フルスクリーンでは上部のツールバーをふだん隠し、画面上端にマウスを動かすとメニューバーと一緒に出す
         .hidesToolbarInFullScreen()
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
@@ -1127,6 +1130,15 @@ struct ExportMenuItems: View {
         Button("Resize Image…") { model.showResize = true }
             .disabled(disabled)
         Divider()
+        // ⌘C はキー操作の側で受ける（メニューの「コピー」は、文字を入力する欄でも使うため）
+        Button("Copy Image (⌘C)") { model.copyCurrentImage() }
+            .disabled(disabled)
+        Button("Recognize Text…") { model.recognizeTextInCurrentImage() }
+            .keyboardShortcut(showsShortcuts ? KeyboardShortcut("t", modifiers: [.command, .shift]) : nil)
+            .disabled(disabled)
+        Button("Set as Desktop Picture") { model.setCurrentImageAsDesktopPicture() }
+            .disabled(disabled)
+        Divider()
         OpenWithMenu(model: model)
             .disabled(disabled)
     }
@@ -1247,6 +1259,68 @@ struct ResizeView: View {
             original = size
             width = size.width
             height = size.height
+        }
+    }
+}
+
+// MARK: - テキストの読み取り
+
+/// 画像の中の文字を読み取って表示するパネル。文字は選んでコピーしたり、直したりできる
+struct TextRecognitionView: View {
+    let target: TextRecognitionTarget
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var finished = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Recognized Text").font(.title2.bold())
+
+            Group {
+                if !finished {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Recognizing Text…").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if text.isEmpty {
+                    Text("No text was found in this image.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    TextEditor(text: $text)
+                        .font(.body)
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .background(Color(nsColor: .textBackgroundColor))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
+                }
+            }
+            .frame(height: 300)
+
+            HStack {
+                Spacer()
+                Button("Copy All") {
+                    let pasteboard = NSPasteboard.general
+                    pasteboard.clearContents()
+                    pasteboard.setString(text, forType: .string)
+                }
+                .disabled(text.isEmpty)
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 500)
+        .task {
+            let url = target.url
+            let quarterTurns = target.quarterTurns
+            let lines = await Task.detached(priority: .userInitiated) {
+                ViewerModel.recognizeText(in: url, quarterTurns: quarterTurns)
+            }.value
+            text = lines.joined(separator: "\n")
+            finished = true
         }
     }
 }

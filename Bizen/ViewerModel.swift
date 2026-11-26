@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
+import Vision
 
 /// 画面の状態を持つモデル。画面（SwiftUI・AppKit）からしか使わないので、メインアクターに置く
 @MainActor
@@ -60,6 +61,8 @@ final class ViewerModel: ObservableObject {
     @Published var showSettings = false
     /// 「画像のサイズ変更」のパネル（シート）を表示しているか
     @Published var showResize = false
+    /// 「テキストの読み取り」のパネルに出す画像（出していなければ nil）
+    @Published var textRecognitionTarget: TextRecognitionTarget?
     /// 編集中の画像と、その編集の内容（編集していなければ nil）
     @Published private(set) var editSession: EditSession?
     /// 「プログラムから開く」に並べるアプリ（拡張子ごと。メニューを描くたびに探さないよう覚えておく）
@@ -1270,6 +1273,12 @@ final class ViewerModel: ObservableObject {
         // ⌘← / ⌘→: 前・次の画像へ移動（J / K と同じ）。
         // 右から左に書く言語（アラビア語など）では、画面の並びに合わせて ← が次、→ が前
         if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+            // ⌘C: 表示中の画像をコピー（キーボードの配列に関係なく「C」のキーで）
+            if event.charactersIgnoringModifiers?.lowercased() == "c" {
+                guard canExport else { return false }
+                copyCurrentImage()
+                return true
+            }
             switch event.keyCode {
             case 123: isRightToLeft ? next() : previous(); return true   // ←
             case 124: isRightToLeft ? previous() : next(); return true   // →
@@ -1624,6 +1633,144 @@ extension ViewerModel {
         return context.makeImage()
     }
 
+    // MARK: 画像をコピー
+
+    /// 表示中の画像をクリップボードにコピーする（⌘C）。回して見ていれば、その向きの画像にする。
+    /// 画像として貼り付けるアプリ（PNG・TIFF）と、ファイルとして貼り付けるアプリ（Finder など）の両方に対応する
+    func copyCurrentImage() {
+        guard canExport, let url = currentURL else { return }
+        let quarterTurns = currentRotation
+        Task {
+            let data = await Task.detached(priority: .userInitiated) {
+                ViewerModel.pasteboardData(for: url, quarterTurns: quarterTurns)
+            }.value
+            guard let data else {
+                NSSound.beep()
+                return
+            }
+            let item = NSPasteboardItem()
+            item.setData(data.png, forType: .png)
+            item.setData(data.tiff, forType: .tiff)
+            // 回していなければ、元のファイルとしても貼り付けられるようにする
+            if quarterTurns == 0 { item.setString(url.absoluteString, forType: .fileURL) }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.writeObjects([item])
+        }
+    }
+
+    /// クリップボードに載せる画像のデータ（PNG と TIFF）
+    nonisolated static func pasteboardData(for url: URL, quarterTurns: Int) -> (png: Data, tiff: Data)? {
+        guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: 8192),
+              let png = encode(image, type: .png),
+              let tiff = encode(image, type: .tiff) else { return nil }
+        return (png, tiff)
+    }
+
+    /// 画像を読み込み、表示上の回転を反映した CGImage にする（EXIF の向きも反映する）
+    nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
+        guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
+              let cgImage = decoded.cgImage
+                ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        var image = cgImage
+        if let maxPixel, max(image.width, image.height) > maxPixel {
+            guard let scaled = scaled(image, maxPixel: maxPixel) else { return nil }
+            image = scaled
+        }
+        return rotate(image, quarterTurns: quarterTurns)
+    }
+
+    /// 画像をファイルの形式のデータにする
+    nonisolated static func encode(_ image: CGImage, type: UTType) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, type.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return data as Data
+    }
+
+    // MARK: テキストの読み取り
+
+    /// 表示中の画像の文字を読み取り、パネルに出す
+    func recognizeTextInCurrentImage() {
+        guard canExport, let url = currentURL else { return }
+        textRecognitionTarget = TextRecognitionTarget(url: url, quarterTurns: currentRotation)
+    }
+
+    /// 画像の中の文字を読み取る（macOS の Vision を使う。処理は Mac の中で行う）。1 行ずつの文字の並び
+    nonisolated static func recognizeText(in url: URL, quarterTurns: Int) -> [String] {
+        guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: 4096) else { return [] }
+        return TextRecognizer.recognize(in: image)
+    }
+
+    // MARK: 壁紙に設定
+
+    /// 表示中の画像を、すべての画面のデスクトップピクチャにする。回して見ていれば、その向きの画像にする
+    func setCurrentImageAsDesktopPicture() {
+        guard canExport, let url = currentURL else { return }
+        let quarterTurns = currentRotation
+        Task { [weak self] in
+            let file = await Task.detached(priority: .userInitiated) {
+                ViewerModel.desktopPictureFile(for: url, quarterTurns: quarterTurns,
+                                               folder: ViewerModel.desktopPictureFolder)
+            }.value
+            guard let self else { return }
+            guard let file else {
+                self.showDesktopPictureFailedAlert()
+                return
+            }
+            do {
+                for screen in NSScreen.screens {
+                    try NSWorkspace.shared.setDesktopImageURL(file, for: screen, options: [:])
+                }
+            } catch {
+                self.showDesktopPictureFailedAlert()
+            }
+        }
+    }
+
+    /// 回したり形式を変えたりした壁紙を置く場所（~/Library/Application Support/Bizen/Desktop Pictures）
+    nonisolated static var desktopPictureFolder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Bizen", isDirectory: true)
+            .appendingPathComponent("Desktop Pictures", isDirectory: true)
+    }
+
+    /// 壁紙にするファイル。macOS がそのまま使える形式で、回していなければ元のファイルを使う。
+    /// それ以外は、向きを反映した HEIC を folder に作る（前に作ったものは消す）
+    nonisolated static func desktopPictureFile(for url: URL, quarterTurns: Int, folder: URL) -> URL? {
+        let usable: [UTType] = [.jpeg, .png, .heic, .heif, .tiff]
+        if quarterTurns == 0, let type = UTType(filenameExtension: url.pathExtension),
+           usable.contains(where: { type.conforms(to: $0) }) {
+            return url
+        }
+        let fileManager = FileManager.default
+        do {
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            return nil
+        }
+        // 名前を毎回変える（同じ名前だと、macOS が前の壁紙を使い続けることがある）
+        let name = url.deletingPathExtension().lastPathComponent + "-" + UUID().uuidString.prefix(8) + ".heic"
+        let destination = folder.appendingPathComponent(name)
+        guard exportImage(from: url, quarterTurns: quarterTurns, maxPixel: nil, to: destination, format: .heic)
+        else { return nil }
+        let old = (try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in old where file.lastPathComponent != name {
+            try? fileManager.removeItem(at: file)
+        }
+        return destination
+    }
+
+    private func showDesktopPictureFailedAlert() {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "The desktop picture couldn’t be set.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.runModal()
+    }
+
     // MARK: ほかのアプリで開く
 
     /// 表示中の画像を開けるアプリ。いつも使うアプリ（既定のアプリ）を先頭にし、Bizen 自身は除く
@@ -1678,6 +1825,47 @@ extension ViewerModel {
         let icon = NSWorkspace.shared.icon(forFile: appURL.path)
         icon.size = NSSize(width: 16, height: 16)
         return icon
+    }
+}
+
+/// 「テキストの読み取り」のパネルに出す画像
+struct TextRecognitionTarget: Identifiable {
+    let id = UUID()
+    let url: URL
+    let quarterTurns: Int
+}
+
+/// 画像の中の文字を読み取る（Live Text と同じ、macOS の Vision の文字認識）
+enum TextRecognizer {
+    /// 読み取った文字。1 行ずつ、上から順に並べる
+    static func recognize(in image: CGImage) -> [String] {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        request.automaticallyDetectsLanguage = true
+        // 使っている言語を優先し、日本語と英語も読めるようにする（Vision が対応している言語だけ）
+        let supported = (try? request.supportedRecognitionLanguages()) ?? []
+        var languages: [String] = []
+        for language in Locale.preferredLanguages + ["ja-JP", "en-US", "zh-Hans", "zh-Hant", "ko-KR"] {
+            let match = supported.first { $0 == language }
+                ?? supported.first { $0.hasPrefix(String(language.prefix(2))) }
+            if let match, !languages.contains(match) { languages.append(match) }
+        }
+        if !languages.isEmpty { request.recognitionLanguages = languages }
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        do {
+            try handler.perform([request])
+        } catch {
+            return []
+        }
+        // Vision の位置は左下が原点。上の行から順に、同じ高さなら左から並べる
+        let observations = (request.results ?? []).sorted { a, b in
+            if abs(a.boundingBox.midY - b.boundingBox.midY) > min(a.boundingBox.height, b.boundingBox.height) / 2 {
+                return a.boundingBox.midY > b.boundingBox.midY
+            }
+            return a.boundingBox.minX < b.boundingBox.minX
+        }
+        return observations.compactMap { $0.topCandidates(1).first?.string }
     }
 }
 
