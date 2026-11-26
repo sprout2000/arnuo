@@ -103,10 +103,10 @@ In full screen, the image fills the screen and the toolbars are hidden.
 
 ### :mag: Comparing Images
 
-- In the thumbnail strip, click the checkbox at the top right of a thumbnail to select it for comparison. While you are selecting, clicking a thumbnail also selects or deselects it.
-- When two or more images are selected, they are shown side by side (four images are shown in two rows). You can select up to four images.
+- In the thumbnail strip, click the checkbox at the top right of another image's thumbnail. The current image is selected as well, and the two images are shown side by side.
+- Select more images to compare up to four at once (four images are shown in two rows). The images are shown in the order you selected them. While comparing, clicking a thumbnail also selects or deselects it.
 - Zooming and panning one image zooms and pans the others in the same way, so you can compare the same part of each image.
-- Press <kbd>Esc</kbd>, or deselect the images, to return to the single image view.
+- When you deselect images until only one is left, the comparison ends and that image is shown. Press <kbd>Esc</kbd> to end the comparison and return to the image you were viewing.
 - While comparing, moving to the previous or next image, rotating, sharing, printing, moving to the Trash, the slideshow and the Exif information are not available.
 
 ### :gear: Settings

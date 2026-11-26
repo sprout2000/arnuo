@@ -38,9 +38,10 @@ final class ViewerModel: ObservableObject {
     @Published private(set) var files: [URL] = [] {
         didSet {
             prepareShareFile()
-            // 一覧から消えた画像は、比較の対象からも外す
+            // 一覧から消えた画像は、比較の対象からも外す（1 枚しか残らなければ、比較をやめる）
             if compareSelection.contains(where: { !files.contains($0) }) {
                 compareSelection.removeAll { !files.contains($0) }
+                if compareSelection.count < 2 { compareSelection = [] }
             }
         }
     }
@@ -345,23 +346,37 @@ final class ViewerModel: ObservableObject {
     /// 一度に並べて比べられる画像の数
     nonisolated static let maxCompareCount = 4
 
-    /// 比較する画像として選んだもの（サムネイルのチェックボックス）。2 枚以上選ぶと並べて表示する
+    /// 比較する画像として選んだもの（サムネイルのチェックボックス）。選んだ順に並べる。
+    /// 表示中の画像は、ほかの画像を選んだときに自動で先頭に入るので、選んでいるときは必ず 2 枚以上ある
     @Published private(set) var compareSelection: [URL] = []
 
     /// 画像を並べて比べているか（2 枚以上選んでいるとき）
     var isComparing: Bool { compareSelection.count >= 2 }
 
-    /// 並べて表示する画像（一覧の並び順）
-    var compareURLs: [URL] { files.filter { compareSelection.contains($0) } }
+    /// 並べて表示する画像（選んだ順。先頭は、比べ始めたときに表示していた画像）
+    var compareURLs: [URL] { compareSelection }
 
     /// これ以上、比較する画像を選べないか（上限まで選んでいる）
     var isCompareSelectionFull: Bool { compareSelection.count >= Self.maxCompareCount }
 
-    /// 比較する画像として選ぶ・外す。上限まで選んでいるときは、新しく選べない
+    /// 比較する画像として選ぶ・外す。上限まで選んでいるときは、新しく選べない。
+    /// - まだ何も選んでいないときにほかの画像を選ぶと、表示中の画像も一緒に選び、2 枚を並べる
+    ///   （表示中の画像のサムネイルには、チェックボックスを出さない）
+    /// - 外して 1 枚だけ残ったら、比較をやめて、残った画像を表示する
     func toggleCompare(_ url: URL) {
         guard !isSlideshowRunning, files.contains(url) else { return }
         if let i = compareSelection.firstIndex(of: url) {
             compareSelection.remove(at: i)
+            if compareSelection.count == 1, let remaining = compareSelection.first {
+                compareSelection = []
+                // スライドせずに切り替える（並べていた画像の 1 枚が、そのまま 1 枚の表示になる）
+                index = files.firstIndex(of: remaining)
+            }
+        } else if compareSelection.isEmpty {
+            // 表示中の画像そのものは選ばない（1 枚では比べられない）
+            guard let current = currentURL else { return }
+            guard url != current else { return }
+            compareSelection = [current, url]
         } else {
             guard !isCompareSelectionFull else {
                 NSSound.beep()

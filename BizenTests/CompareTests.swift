@@ -29,26 +29,31 @@ struct CompareTests {
 
     // MARK: - 選ぶ・外す
 
-    @Test("1 枚だけ選んでも、まだ並べて表示しない")
-    func oneImageIsNotComparison() {
-        model.toggleCompare(url("a.png"))
-        #expect(model.compareSelection.count == 1)
+    @Test("表示中の画像だけを選んでも、比較は始まらない")
+    func currentImageAloneIsNotSelected() {
+        model.toggleCompare(url("b.png"))
+        #expect(model.compareSelection.isEmpty)
         #expect(!model.isComparing)
     }
 
-    @Test("2 枚選ぶと並べて表示し、もう一度押すと外れる")
-    func twoImagesStartComparison() {
+    @Test("ほかの画像を選ぶと、表示中の画像も選ばれ、表示中の画像を先にして 2 枚が並ぶ")
+    func selectingAnotherImageAddsCurrentImage() {
+        model.toggleCompare(url("d.png"))
+        #expect(model.isComparing)
+        #expect(compareNames == ["b.png", "d.png"])
+    }
+
+    @Test("並べる順番は、選んだ順（先頭は表示していた画像）")
+    func compareURLsFollowSelectionOrder() {
+        model.toggleCompare(url("d.png"))
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
-        #expect(model.isComparing)
-        model.toggleCompare(url("c.png"))
-        #expect(!model.isComparing)
-        #expect(model.compareSelection.map(\.lastPathComponent) == ["a.png"])
+        #expect(compareNames == ["b.png", "d.png", "a.png", "c.png"])
     }
 
     @Test("4 枚まで選べて、5 枚目は選べない")
     func selectionIsLimitedToFour() {
-        for name in ["a.png", "b.png", "c.png", "d.png"] {
+        for name in ["a.png", "c.png", "d.png"] {
             model.toggleCompare(url(name))
         }
         #expect(model.isCompareSelectionFull)
@@ -57,21 +62,26 @@ struct CompareTests {
         #expect(!model.compareSelection.contains(url("e.png")))
     }
 
-    @Test("並べる順番は、選んだ順ではなく一覧の順")
-    func compareURLsFollowListOrder() {
-        model.toggleCompare(url("d.png"))
+    @Test("外して 1 枚だけ残ったら、比較をやめて、残った画像を表示する")
+    func lastRemainingImageIsShown() {
+        model.toggleCompare(url("d.png"))   // b.png と d.png
+        model.toggleCompare(url("a.png"))   // b.png・d.png・a.png
+        model.toggleCompare(url("b.png"))
+        #expect(compareNames == ["d.png", "a.png"])
         model.toggleCompare(url("a.png"))
-        model.toggleCompare(url("c.png"))
-        #expect(compareNames == ["a.png", "c.png", "d.png"])
+        #expect(model.compareSelection.isEmpty)
+        #expect(!model.isComparing)
+        #expect(model.currentURL?.lastPathComponent == "d.png")
     }
 
-    @Test("Esc（比較をやめる）で、選んだ画像がすべて外れる")
+    @Test("Esc（比較をやめる）で、選んだ画像がすべて外れ、表示していた画像に戻る")
     func endComparisonClearsSelection() {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
         model.endComparison()
         #expect(model.compareSelection.isEmpty)
         #expect(!model.isComparing)
+        #expect(model.currentURL?.lastPathComponent == "b.png")
     }
 
     // MARK: - サムネイルのクリック
@@ -85,12 +95,12 @@ struct CompareTests {
 
     @Test("比較する画像を選んでいる間は、サムネイルのクリックで選ぶ・外すを切り替える")
     func tapTogglesWhileSelecting() {
-        model.toggleCompare(url("a.png"))
-        model.thumbnailTapped(3)   // d.png
-        #expect(compareNames == ["a.png", "d.png"])
+        model.toggleCompare(url("a.png"))   // b.png と a.png
+        model.thumbnailTapped(3)            // d.png を足す
+        #expect(compareNames == ["b.png", "a.png", "d.png"])
         #expect(model.currentURL?.lastPathComponent == "b.png")   // 表示中の画像は変わらない
-        model.thumbnailTapped(0)   // a.png を外す
-        #expect(model.compareSelection.map(\.lastPathComponent) == ["d.png"])
+        model.thumbnailTapped(0)            // a.png を外す
+        #expect(compareNames == ["b.png", "d.png"])
     }
 
     // MARK: - 比較表示中に使えないもの
@@ -132,10 +142,17 @@ struct CompareTests {
     func removedImageLeavesComparison() {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
-        model.toggleCompare(url("d.png"))
         model.removeFromList(url("c.png"))
-        #expect(compareNames == ["a.png", "d.png"])
+        #expect(compareNames == ["b.png", "a.png"])
         #expect(model.isComparing)
+    }
+
+    @Test("一覧から外れて 1 枚しか残らなければ、比較をやめる")
+    func comparisonEndsWhenOneImageRemains() {
+        model.toggleCompare(url("a.png"))
+        model.removeFromList(url("a.png"))
+        #expect(model.compareSelection.isEmpty)
+        #expect(!model.isComparing)
     }
 
     @Test("画像を閉じると、比較の対象もなくなる")

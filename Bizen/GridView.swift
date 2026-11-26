@@ -24,6 +24,9 @@ struct ThumbnailStrip: View {
                                       isChecked: isChecked,
                                       // 比較する画像を選び始めたら、すべてのサムネイルにチェックボックスを出す
                                       showsCheckbox: !checked.isEmpty,
+                                      // 1 枚だけ表示しているときは、表示中の画像のサムネイルにはチェックボックスを出さない
+                                      // （ほかの画像を選ぶと、表示中の画像も自動で選ばれる）
+                                      hidesCheckbox: checked.isEmpty && item.offset == model.index,
                                       checkboxDisabled: !isChecked && selectionFull,
                                       onToggleCheck: { model.toggleCompare(item.element) }) {
                             model.thumbnailTapped(item.offset)
@@ -67,6 +70,8 @@ private struct ThumbnailCell: View {
     let isChecked: Bool
     /// マウスを重ねていなくても、チェックボックスを出すか（比較する画像を選んでいる間）
     let showsCheckbox: Bool
+    /// チェックボックスを出さないか（1 枚だけ表示しているときの、表示中の画像）
+    let hidesCheckbox: Bool
     /// チェックボックスを選べないか（比較する画像を上限まで選んでいて、この画像は選んでいないとき）
     let checkboxDisabled: Bool
     let onToggleCheck: () -> Void
@@ -100,7 +105,7 @@ private struct ThumbnailCell: View {
             .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected || isChecked || isHovering ? 3 : 2))
             // 右上のチェックボックス（比較する画像を選ぶ）。マウスを重ねたときと、選んでいる間に出す
             .overlay(alignment: .topTrailing) {
-                if isHovering || isChecked || showsCheckbox {
+                if !hidesCheckbox, isHovering || isChecked || showsCheckbox {
                     CompareCheckbox(isChecked: isChecked, disabled: checkboxDisabled, action: onToggleCheck)
                         .padding(5)
                 }
