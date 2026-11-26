@@ -14,10 +14,19 @@ struct ThumbnailStrip: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 10) {
+                    let checked = Set(model.compareSelection)
+                    let selectionFull = model.isCompareSelectionFull
                     ForEach(Array(model.files.enumerated()), id: \.element) { item in
+                        let isChecked = checked.contains(item.element)
                         ThumbnailCell(url: item.element, modified: model.modificationDates[item.element],
-                                      isSelected: item.offset == model.index) {
-                            model.select(item.offset)
+                                      // 比較表示中は、表示中の画像の印（オレンジの枠）は付けない
+                                      isSelected: !model.isComparing && item.offset == model.index,
+                                      isChecked: isChecked,
+                                      // 比較する画像を選び始めたら、すべてのサムネイルにチェックボックスを出す
+                                      showsCheckbox: !checked.isEmpty,
+                                      checkboxDisabled: !isChecked && selectionFull,
+                                      onToggleCheck: { model.toggleCompare(item.element) }) {
+                            model.thumbnailTapped(item.offset)
                         }
                     }
                 }
@@ -54,12 +63,20 @@ private struct ThumbnailCell: View {
     /// ファイルの更新日時。変わったら（上書きされたら）サムネイルを作り直す
     let modified: Date?
     let isSelected: Bool
+    /// 比較する画像として選んでいるか（チェックボックス）
+    let isChecked: Bool
+    /// マウスを重ねていなくても、チェックボックスを出すか（比較する画像を選んでいる間）
+    let showsCheckbox: Bool
+    /// チェックボックスを選べないか（比較する画像を上限まで選んでいて、この画像は選んでいないとき）
+    let checkboxDisabled: Bool
+    let onToggleCheck: () -> Void
     let action: () -> Void
 
     @State private var thumbnail: NSImage?
     @State private var isHovering = false
 
     private var borderColor: Color {
+        if isChecked { return .accentColor }            // 比較する画像として選んでいる
         if isSelected { return .orange }                // 選択中は別色
         if isHovering { return .accentColor }           // hover で色変化
         return Color.secondary.opacity(0.35)
@@ -80,7 +97,14 @@ private struct ThumbnailCell: View {
             .background(Color.secondary.opacity(0.08))
             .clipShape(shape)
             // 選択中と hover 中は同じ太さ（3pt）。それ以外は細い枠（2pt）
-            .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected || isHovering ? 3 : 2))
+            .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected || isChecked || isHovering ? 3 : 2))
+            // 右上のチェックボックス（比較する画像を選ぶ）。マウスを重ねたときと、選んでいる間に出す
+            .overlay(alignment: .topTrailing) {
+                if isHovering || isChecked || showsCheckbox {
+                    CompareCheckbox(isChecked: isChecked, disabled: checkboxDisabled, action: onToggleCheck)
+                        .padding(5)
+                }
+            }
             .contentShape(shape)
             .onHover { isHovering = $0 }
             .onTapGesture(perform: action)
@@ -88,6 +112,37 @@ private struct ThumbnailCell: View {
             .task(id: ThumbnailKey(url: url, modified: modified)) {
                 thumbnail = await Thumbnailer.thumbnail(for: url, modified: modified)
             }
+    }
+}
+
+/// サムネイルの右上に出す、比較する画像を選ぶためのチェックボックス
+private struct CompareCheckbox: View {
+    let isChecked: Bool
+    let disabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(isChecked ? Color.accentColor : Color.black.opacity(0.45))
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(Color.white.opacity(isChecked ? 0 : 0.85), lineWidth: 1.5)
+                if isChecked {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 20, height: 20)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.4 : 1)
+        .help("Select to Compare (up to 4 images, Esc to clear)")
+        .accessibilityLabel("Select to Compare (up to 4 images, Esc to clear)")
+        .accessibilityAddTraits(isChecked ? .isSelected : [])
     }
 }
 

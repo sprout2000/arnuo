@@ -35,6 +35,10 @@ struct ContentView: View {
             ZStack {
                 if model.files.isEmpty {
                     placeholder
+                } else if model.isComparing {
+                    // 比較表示: 選んだ画像を並べる（フルスクリーンのサムネイルバーの下には潜らせない）
+                    CompareView(model: model)
+                        .padding(.bottom, fullScreenThumbnailsShown ? ThumbnailStrip.height + 1 : 0)
                 } else {
                     ImageCanvas(url: model.currentURL,
                                 modified: model.currentURL.flatMap { model.modificationDates[$0] },
@@ -77,7 +81,7 @@ struct ContentView: View {
             // 前後の画像へ移動するボタンは、画像の左右にフローティング表示する
             // （右から左に書く言語では左右が入れ替わる。矢印も向きが変わる chevron.backward / forward を使う）
             .overlay {
-                if model.files.count > 1 {
+                if model.files.count > 1, !model.isComparing {
                     HStack {
                         SideNavButton("chevron.backward", help: "Previous Image (K)",
                                       disabled: !model.canGoPrevious || model.isSlideshowRunning, onHoverChange: navHover) { model.previous() }
@@ -139,7 +143,7 @@ struct ContentView: View {
                     Label("Rotate Right", systemImage: "rotate.right")
                 }
                 .help("Rotate Right 90° (view only)")
-                .disabled(model.currentURL == nil)
+                .disabled(model.currentURL == nil || model.isComparing)
 
                 // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中の画像を共有する。
                 // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは無効）。
@@ -154,7 +158,7 @@ struct ContentView: View {
                     Label("Print", systemImage: "printer")
                 }
                 .help("Print (⌘P)")
-                .disabled(model.currentURL == nil)
+                .disabled(model.currentURL == nil || model.isComparing)
             }
 
             // 右端: ゴミ箱へ移動
@@ -163,10 +167,13 @@ struct ContentView: View {
                     Label("Move to Trash", systemImage: "trash")
                 }
                 .help("Move the Current File to the Trash")
-                .disabled(model.currentURL == nil || model.isSlideshowRunning)
+                .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing)
             }
         }
-        .navigationTitle(model.currentURL?.lastPathComponent ?? "Bizen")
+        // 比較表示中は、並べている画像の枚数を出す
+        .navigationTitle(model.isComparing
+                         ? String(localized: "\(model.compareURLs.count) Images Selected")
+                         : model.currentURL?.lastPathComponent ?? "Bizen")
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             guard let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -533,9 +540,12 @@ private struct BottomToolbar: View {
                       help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty || model.isSlideshowRunning) { model.toggleThumbnails() }
             BarButton(model.isSlideshowRunning ? "pause.rectangle" : "play.rectangle",
                       help: model.isSlideshowRunning ? "Stop Slideshow (Esc)" : "Start Slideshow (Full Screen)",
-                      disabled: model.files.count < 2) { model.toggleSlideshow() }
+                      disabled: model.files.count < 2 || (model.isComparing && !model.isSlideshowRunning)) {
+                model.toggleSlideshow()
+            }
 
-            if let url = model.currentURL {
+            // 比較表示中は、どの画像の情報かがはっきりしないので出さない
+            if let url = model.currentURL, !model.isComparing {
                 BarDivider()
                 ImageInfoLabel(url: url, modified: model.modificationDates[url])
                     .frame(maxWidth: infoMaxWidth, alignment: .leading)
@@ -572,7 +582,9 @@ private struct BottomToolbar: View {
         // 中央: Exif 情報。吹き出しはボタンの上に開く
         // （フルスクリーンでは下部ツールバーごと隠れるので、このボタンも使えない）
         .overlay {
-            BarButton("info.circle", help: "Show Exif Information", disabled: noImage) { showExif.toggle() }
+            BarButton("info.circle", help: "Show Exif Information", disabled: noImage || model.isComparing) {
+                showExif.toggle()
+            }
                 .onChange(of: showExif) {
                     onExifShownChange?(showExif)
                     model.exifShownChanged(showExif)   // 開いている間のキー操作を変えるため
@@ -959,5 +971,117 @@ struct WindowConfigurator: NSViewRepresentable {
                 window.setFrame(rect, display: true)
             }
         }
+    }
+}
+
+// MARK: - 比較表示
+
+/// サムネイルのチェックボックスで選んだ画像（2〜4 枚）を並べて表示する。
+/// どれか 1 枚を拡大・移動すると、ほかの画像も同じように動く
+struct CompareView: View {
+    @ObservedObject var model: ViewerModel
+    @StateObject private var sync = CompareZoomSync()
+
+    var body: some View {
+        let urls = model.compareURLs
+        VStack(spacing: 12) {
+            ForEach(Self.rows(of: urls), id: \.self) { row in
+                HStack(spacing: 12) {
+                    ForEach(row, id: \.self) { url in
+                        ComparePane(url: url,
+                                    modified: model.modificationDates[url],
+                                    rotation: model.rotation(of: url),
+                                    // 先頭の画像を、下部ツールバーの縮尺率やキー操作の対象にする
+                                    isPrimary: url == urls.first,
+                                    sync: sync,
+                                    model: model)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        // 並べる画像が変わったら、すべてウィンドウに合わせた表示に戻す（見え方をそろえ直す）
+        .onChange(of: urls) { sync.resetAll() }
+    }
+
+    /// 並べ方。4 枚のときは 2 × 2、それ以外は横 1 列
+    static func rows(of urls: [URL]) -> [[URL]] {
+        let columns = urls.count == 4 ? 2 : max(urls.count, 1)
+        return stride(from: 0, to: urls.count, by: columns).map {
+            Array(urls[$0..<min($0 + columns, urls.count)])
+        }
+    }
+}
+
+/// 比較表示の画像どうしで、拡大率と表示位置をそろえる
+@MainActor
+final class CompareZoomSync: ObservableObject {
+    /// 並べている画像のビュー（閉じたものは自動的に外れる）
+    private let views = NSHashTable<CanvasView>.weakObjects()
+    /// いまの拡大率と位置（あとから読み込み終えた画像を合わせるのに使う）
+    private(set) var state: (zoomFactor: CGFloat, relativeOffset: CGPoint)?
+
+    func register(_ view: CanvasView) {
+        views.add(view)
+    }
+
+    /// どれか 1 枚の拡大率か位置が変わったら、ほかの画像を同じようにする
+    func viewChanged(_ source: CanvasView, zoomFactor: CGFloat, relativeOffset: CGPoint) {
+        state = (zoomFactor, relativeOffset)
+        for view in views.allObjects where view !== source {
+            view.applySyncedView(zoomFactor: zoomFactor, relativeOffset: relativeOffset)
+        }
+    }
+
+    /// すべての画像を、ウィンドウに合わせた表示に戻す
+    func resetAll() {
+        state = nil
+        for view in views.allObjects {
+            view.resetZoom(animated: false, byUser: false)
+        }
+    }
+}
+
+/// 比較表示の 1 枚分。ふだんの表示と同じ CanvasView を使う（拡大・移動・ダブルクリックなどの操作も同じ）
+private struct ComparePane: NSViewRepresentable {
+    let url: URL
+    let modified: Date?
+    let rotation: Int
+    let isPrimary: Bool
+    let sync: CompareZoomSync
+    let model: ViewerModel
+
+    func makeNSView(context: Context) -> CanvasView {
+        let view = CanvasView()
+        view.allowsSwipe = false   // スワイプで前後の画像へは移らない
+        view.onViewChange = { [weak sync, weak view] zoomFactor, relativeOffset in
+            guard let sync, let view else { return }
+            sync.viewChanged(view, zoomFactor: zoomFactor, relativeOffset: relativeOffset)
+        }
+        view.syncedViewState = { [weak sync] in sync?.state }
+        sync.register(view)
+        update(view)
+        return view
+    }
+
+    func updateNSView(_ view: CanvasView, context: Context) {
+        update(view)
+    }
+
+    private func update(_ view: CanvasView) {
+        view.quarterTurns = rotation
+        view.source = .init(url: url, modified: modified)
+        if isPrimary {
+            // 先頭の画像の縮尺を、下部ツールバーの縮尺率とスライダーに出す。
+            // キーやツールバーのズームはこの画像に対して行い、ほかの画像はそれに合わせて動く
+            view.onZoomStateChange = { [weak model] scale, minScale, maxScale in
+                model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
+            }
+            model.canvas = view
+        } else {
+            view.onZoomStateChange = nil
+        }
+        // どの画像でズームしても、フルスクリーンの縮尺率の表示を出す
+        view.onUserZoom = { [weak model] in model?.zoom.noteUserZoom() }
     }
 }

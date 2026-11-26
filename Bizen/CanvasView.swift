@@ -290,6 +290,12 @@ final class CanvasView: NSView {
         image = decoded?.image
         bitmapContents = decoded?.cgImage   // ImageIO で読んだ画像は、そのままレイヤーに載せる
         baseSize = decoded?.size ?? .zero
+        // 比較表示: 読み込みで拡大率と位置が元に戻ったことは、ほかの画像に伝えない。
+        // ほかの画像が拡大されていれば、それに合わせる（読み込みに時間がかかった画像も、同じ見え方になるように）
+        lastReportedView = (zoomFactor, .zero)
+        if let state = syncedViewState?(), bounds.width > 0, bounds.height > 0 {
+            applySyncedView(zoomFactor: state.zoomFactor, relativeOffset: state.relativeOffset)
+        }
         startAnimationIfNeeded()
         resetSwipe()        // スワイプで動かしていた位置は、新しい画像では元に戻す
         startPendingSlide()
@@ -825,6 +831,7 @@ final class CanvasView: NSView {
         }
 
         placeImageLayer(shift: imageShift)
+        reportViewChangeIfNeeded()
     }
 
     /// 表示中の画像のレイヤーを、いまの縮尺・位置・向きで置く（shift だけ横にずらす）
@@ -913,9 +920,12 @@ final class CanvasView: NSView {
     }
     private var neighborPreviews: [Int: NeighborPreview] = [:]
 
+    /// トラックパッドのスワイプで前後の画像へ移れるか（比較表示の画像では false）
+    var allowsSwipe = true
+
     /// スワイプを始めてよいか（設定でスライドを選んでいて、画像がウィンドウに合っているとき）
     private var canSwipe: Bool {
-        TransitionStyle.current == .slide
+        allowsSwipe && TransitionStyle.current == .slide
             && image != nil && !zoomLocked && isFittedToWindow && slideSnapshot == nil
             && bounds.width > 0
     }
@@ -1118,6 +1128,53 @@ final class CanvasView: NSView {
               let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
         let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
         return (5...8).contains(orientation) ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+    }
+
+    // MARK: - 比較表示（ズームの連動）
+
+    /// 拡大率か表示位置が変わったときに呼ばれる（比較表示で、ほかの画像も同じように動かすため）。
+    /// 位置は、画像の中心がどれだけずれているかを、表示している画像の大きさに対する割合で渡す
+    /// （大きさの違う画像どうしでも、同じあたりを表示できるように）
+    var onViewChange: ((_ zoomFactor: CGFloat, _ relativeOffset: CGPoint) -> Void)?
+    /// 画像を読み込んだときに合わせる、ほかの画像の拡大率と位置（比較表示用）
+    var syncedViewState: (() -> (zoomFactor: CGFloat, relativeOffset: CGPoint)?)?
+    /// 最後に知らせた（または、ほかの画像に合わせた）拡大率と位置。同じ値を何度も知らせないように使う
+    private var lastReportedView: (zoomFactor: CGFloat, relativeOffset: CGPoint)?
+
+    /// 表示位置を、表示している画像の大きさに対する割合で表したもの
+    private var relativeOffset: CGPoint {
+        let s = currentScale
+        let w = pointSize.width * s
+        let h = pointSize.height * s
+        guard w > 0, h > 0 else { return .zero }
+        return CGPoint(x: offset.x / w, y: offset.y / h)
+    }
+
+    /// 拡大率か表示位置が、最後に知らせたときから変わっていれば知らせる（描画のたびに呼ぶ）
+    private func reportViewChangeIfNeeded() {
+        guard let onViewChange, image != nil else { return }
+        let relative = relativeOffset
+        if let last = lastReportedView, last.zoomFactor == zoomFactor, last.relativeOffset == relative { return }
+        lastReportedView = (zoomFactor, relative)
+        onViewChange(zoomFactor, relative)
+    }
+
+    /// ほかの画像と同じ拡大率と位置にする（比較表示）。この画像で行える範囲に収め、アニメーションはしない
+    func applySyncedView(zoomFactor newZoom: CGFloat, relativeOffset relative: CGPoint) {
+        guard image != nil, pointSize.width > 0, pointSize.height > 0 else { return }
+        cancelResetAnimation()
+        cancelZoomAnimation()
+        let fit = fitScale
+        zoomFactor = min(max(newZoom, 1), max(1, maxScale / fit))
+        let s = currentScale
+        offset = CGPoint(x: relative.x * pointSize.width * s, y: relative.y * pointSize.height * s)
+        clampOffset()
+        targetZoom = zoomFactor
+        targetOffset = offset
+        // 合わせた結果は、ほかの画像に知らせ返さない（行き来して動きが止まらなくなるのを防ぐ）
+        lastReportedView = (zoomFactor, relativeOffset)
+        needsDisplay = true
+        notifyScale()   // 拡大したら、細かい画像を読み直す
     }
 
     // MARK: - 前後の画像の先読み
