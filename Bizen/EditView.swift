@@ -781,7 +781,9 @@ struct EditView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
                 ScrollView {
+                    // 中身の幅にかかわらず、左端にそろえる（中身が狭いと、真ん中に寄ってしまうため）
                     sidePanel
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
                 }
                 .frame(width: 300)

@@ -138,14 +138,8 @@ struct ContentView: View {
         .frame(minWidth: 960, minHeight: 640)
         // ウィンドウ上部（タイトルバー）のツールバー
         .toolbar {
-            // 左寄せ: 編集・開く・右に回転・共有・印刷・そのほか
+            // 左寄せ: 開く・右に回転・共有・編集・印刷・そのほか
             ToolbarItemGroup(placement: .navigation) {
-                Button { model.startEditing() } label: {
-                    Label("Edit", systemImage: "slider.horizontal.3")
-                }
-                .help("Edit Image (⌘E)")
-                .disabled(!model.canExport)
-
                 Button { model.openPanel() } label: {
                     Label("Open File", systemImage: "folder")
                 }
@@ -167,6 +161,12 @@ struct ContentView: View {
                 }
                 .help("Share the Current Image")
                 .disabled(model.shareURL == nil || model.isEditing)
+
+                Button { model.startEditing() } label: {
+                    Label("Edit", systemImage: "slider.horizontal.3")
+                }
+                .help("Edit Image (⌘E)")
+                .disabled(!model.canExport)
 
                 Button { model.printCurrent() } label: {
                     Label("Print", systemImage: "printer")

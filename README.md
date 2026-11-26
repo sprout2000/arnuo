@@ -84,7 +84,7 @@ The arrow keys switch images when the image fits the window, and pan the image w
 
 ### :desktop_computer: Toolbars
 
-- **Top toolbar**: Edit, Open, Rotate Right, Share, Print, More (Save As, Resize Image and Open With) and Move to Trash
+- **Top toolbar**: Open, Rotate Right, Share, Edit, Print, More (Save As, Resize Image and Open With) and Move to Trash
 - **Bottom toolbar**: Thumbnails, Slideshow, image information, Exif information, zoom controls and Full Screen
 
 To show the Exif information of the current image, click the ⓘ button in the center of the bottom toolbar.
