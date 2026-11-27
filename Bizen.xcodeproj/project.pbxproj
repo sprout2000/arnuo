@@ -6,17 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		3911752FBAD644F90D620D0A /* CanvasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10B4624B62BFF753017364E /* CanvasView.swift */; };
-		3A1F91107832C9A5AA86644D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7CB692576AEA9FF748A0569E /* Assets.xcassets */; };
-		4F2F256FF2E5E618D88824A0 /* GridView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57280F9259596CCFA775435C /* GridView.swift */; };
-		B4C053C7BBDB64AC61C14F5B /* ViewerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7149C582BAFFD4FF7DD6E3 /* ViewerModel.swift */; };
-		C34C009CE1C158F1A914274B /* BizenApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18C32F9A10586FA1633CAF70 /* BizenApp.swift */; };
-		D493AA0B4F49F42945DA8540 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 757A6E2DE45A868803F88AB2 /* Localizable.xcstrings */; };
-		E1D17A0B2C3D4E5F60718294 /* EditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1D17A0B2C3D4E5F60718293 /* EditView.swift */; };
-		FA352F8C59B84C343C9BC771 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76A6E1999D791C3B6C6A8BC1 /* ContentView.swift */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXContainerItemProxy section */
 		2B40B42230A977050037C061 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -28,22 +17,19 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		18C32F9A10586FA1633CAF70 /* BizenApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BizenApp.swift; sourceTree = "<group>"; };
 		2B40B41E30A977050037C061 /* BizenTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BizenTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		57280F9259596CCFA775435C /* GridView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridView.swift; sourceTree = "<group>"; };
-		757A6E2DE45A868803F88AB2 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
-		76A6E1999D791C3B6C6A8BC1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		7CB692576AEA9FF748A0569E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		9168B892D08F0CEDCC9AA269 /* Bizen.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bizen.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		BE7149C582BAFFD4FF7DD6E3 /* ViewerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewerModel.swift; sourceTree = "<group>"; };
-		C10B4624B62BFF753017364E /* CanvasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasView.swift; sourceTree = "<group>"; };
-		E1D17A0B2C3D4E5F60718293 /* EditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		2B40B41F30A977050037C061 /* BizenTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = BizenTests;
+			sourceTree = "<group>";
+		};
+		2B93F2C530B9A37700CA06E5 /* Bizen */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Bizen;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -62,7 +48,7 @@
 		6F708A269FAEB0AB5FA4C482 = {
 			isa = PBXGroup;
 			children = (
-				A13A9220B60207B8E63FE623 /* Bizen */,
+				2B93F2C530B9A37700CA06E5 /* Bizen */,
 				2B40B41F30A977050037C061 /* BizenTests */,
 				70A765466A04E50A87D2BA53 /* Products */,
 			);
@@ -75,21 +61,6 @@
 				2B40B41E30A977050037C061 /* BizenTests.xctest */,
 			);
 			name = Products;
-			sourceTree = "<group>";
-		};
-		A13A9220B60207B8E63FE623 /* Bizen */ = {
-			isa = PBXGroup;
-			children = (
-				7CB692576AEA9FF748A0569E /* Assets.xcassets */,
-				18C32F9A10586FA1633CAF70 /* BizenApp.swift */,
-				C10B4624B62BFF753017364E /* CanvasView.swift */,
-				76A6E1999D791C3B6C6A8BC1 /* ContentView.swift */,
-				E1D17A0B2C3D4E5F60718293 /* EditView.swift */,
-				57280F9259596CCFA775435C /* GridView.swift */,
-				757A6E2DE45A868803F88AB2 /* Localizable.xcstrings */,
-				BE7149C582BAFFD4FF7DD6E3 /* ViewerModel.swift */,
-			);
-			path = Bizen;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -105,6 +76,9 @@
 			buildRules = (
 			);
 			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				2B93F2C530B9A37700CA06E5 /* Bizen */,
 			);
 			name = Bizen;
 			packageProductDependencies = (
@@ -197,8 +171,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				3A1F91107832C9A5AA86644D /* Assets.xcassets in Resources */,
-				D493AA0B4F49F42945DA8540 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -216,12 +188,6 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C34C009CE1C158F1A914274B /* BizenApp.swift in Sources */,
-				3911752FBAD644F90D620D0A /* CanvasView.swift in Sources */,
-				FA352F8C59B84C343C9BC771 /* ContentView.swift in Sources */,
-				E1D17A0B2C3D4E5F60718294 /* EditView.swift in Sources */,
-				4F2F256FF2E5E618D88824A0 /* GridView.swift in Sources */,
-				B4C053C7BBDB64AC61C14F5B /* ViewerModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
