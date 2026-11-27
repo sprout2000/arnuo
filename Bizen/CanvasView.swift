@@ -29,6 +29,15 @@ final class CanvasView: NSView {
     /// フィット縮尺に対する倍率（1 = フィット表示 / 最小）
     private var zoomFactor: CGFloat = 1
 
+    /// 画像を読み込み終えて、表示しているか
+    var hasImage: Bool { image != nil }
+    /// いまの縮尺（1 = 実寸）
+    var displayScale: CGFloat { currentScale }
+    /// ウィンドウに合わせた表示に対する倍率（1 = ウィンドウに合わせた表示）
+    var zoomLevel: CGFloat { zoomFactor }
+    /// 画像の中心の、表示領域の中心からのずれ（ポイント）
+    var displayOffset: CGPoint { offset }
+
     /// 「ウィンドウに合わせて表示」の状態か（拡大していない・ズームのアニメーション中でもない）
     var isFittedToWindow: Bool {
         guard zoomTimer == nil, resetTimer == nil else { return false }
