@@ -29,11 +29,18 @@ Simple image viewer for macOS.
 You can download the latest version of _Bizen_ from the releases page here:
 [https://github.com/sprout2000/Bizen/releases](https://github.com/sprout2000/Bizen/releases)
 
-_Bizen_ requires macOS 14 Sonoma or later and a Mac with Apple silicon. Intel-based Macs are not supported.
+_Bizen_ requires macOS 14 Sonoma or later. Download the file for your Mac:
+
+| Mac | File |
+| :-- | :-- |
+| Mac with Apple silicon (M1 or later) | `Bizen-<version>-arm64.zip` |
+| Intel-based Mac | `Bizen-<version>-x86_64.zip` |
+
+To check which Mac you have, choose Apple menu  > **About This Mac**. **Chip** shows Apple silicon (such as Apple M1), and **Processor** shows an Intel processor.
 
 ### Installation
 
-1. Download the latest release from the releases page.
+1. Download the file for your Mac from the releases page and open it to unzip _Bizen_.
 2. Move _Bizen_ to your **Applications** folder.
 3. Open _Bizen_.
 
@@ -142,7 +149,7 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 Requirements:
 
 - macOS 14 Sonoma or later
-- A Mac with Apple silicon
+- A Mac with Apple silicon (the project builds for Apple silicon only by default)
 - Xcode 16 or later
 
 ```sh
