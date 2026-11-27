@@ -116,7 +116,8 @@ struct EditPreview: View {
     }
 
     /// 領域に収まるよう縦横の比を保って縮めた、画像の位置と大きさ
-    static func fittedRect(_ size: CGSize, in area: CGRect) -> CGRect {
+    /// （計算だけなので、メインアクター以外からも呼べるようにする）
+    nonisolated static func fittedRect(_ size: CGSize, in area: CGRect) -> CGRect {
         guard size.width > 0, size.height > 0, area.width > 0, area.height > 0 else { return .zero }
         let scale = min(area.width / size.width, area.height / size.height)
         let w = size.width * scale
