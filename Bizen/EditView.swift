@@ -218,8 +218,8 @@ struct EditSettings: Equatable, Sendable {
 
 /// 編集の内容を画像に反映する。表示用の小さな画像にも、保存用の元の大きさの画像にも同じ処理を使う
 enum EditRenderer {
-    /// Core Image の描画に使う（GPU を使う。複数のスレッドから使っても安全）
-    nonisolated(unsafe) static let context = CIContext(options: [.cacheIntermediates: false])
+    /// Core Image の描画に使う（GPU を使う。CIContext は複数のスレッドから使っても安全な型）
+    static let context = CIContext(options: [.cacheIntermediates: false])
 
     /// 編集した画像を作る
     /// - Parameter applyCrop: 切り抜くか（「トリミングと回転」のタブでは、切り抜く前の画像に枠を重ねて表示する）
