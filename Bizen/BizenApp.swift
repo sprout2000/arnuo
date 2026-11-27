@@ -52,32 +52,47 @@ struct BizenApp: App {
     }
 }
 
-/// アプリの見た目（ダークモード・ライトモード）。システムの設定にかかわらず、ここで選んだほうで表示する
+/// アプリの見た目（ダークモード・ライトモード）。「自動」ならシステムの設定に従い、それ以外は選んだほうで表示する
 enum AppearanceMode: String, CaseIterable, Identifiable {
+    /// システムの設定（「システム設定」→「外観」）に従う
+    case system
     case dark
     case light
 
     static let key = "BizenAppearance"
-    /// 初めて起動したとき（まだ選んでいないとき）はダークモード
-    static let defaultMode: AppearanceMode = .dark
+    /// 初めて起動したとき（まだ選んでいないとき）は、システムの設定に従う
+    static let defaultMode: AppearanceMode = .system
 
     var id: String { rawValue }
 
     var title: LocalizedStringKey {
         switch self {
+        case .system: "Auto"
         case .dark: "Dark"
         case .light: "Light"
         }
     }
 
-    static var current: AppearanceMode {
-        UserDefaults.standard.string(forKey: key).flatMap(AppearanceMode.init(rawValue:)) ?? defaultMode
+    static var current: AppearanceMode { resolve(in: .standard) }
+
+    /// 保存してある見た目。まだ選んでいないときや、知らない値のときは既定（自動）
+    static func resolve(in defaults: UserDefaults) -> AppearanceMode {
+        defaults.string(forKey: key).flatMap(AppearanceMode.init(rawValue:)) ?? defaultMode
+    }
+
+    /// アプリで使う見た目。nil はシステムの設定に従う
+    var appearanceName: NSAppearance.Name? {
+        switch self {
+        case .system: nil
+        case .dark: .darkAqua
+        case .light: .aqua
+        }
     }
 
     /// アプリ全体（ウィンドウ・メニュー・ダイアログ）の見た目を切り替える
     @MainActor
     func apply() {
-        NSApp.appearance = NSAppearance(named: self == .dark ? .darkAqua : .aqua)
+        NSApp.appearance = appearanceName.flatMap { NSAppearance(named: $0) }
     }
 }
 
@@ -265,7 +280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // システムの設定にかかわらず、選んでいるモード（初めてはダークモード）で起動する
+        // 選んでいるモードで起動する（初めては、システムの設定に従う）
         AppearanceMode.current.apply()
     }
 
