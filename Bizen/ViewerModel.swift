@@ -269,13 +269,13 @@ final class ViewerModel: ObservableObject {
 
     /// 次の画像があるか（最後の画像では false。フォルダ内はループしない）
     var canGoNext: Bool {
-        guard !isComparing, let index else { return false }
+        guard !isComparing, !isEditing, let index else { return false }
         return index < files.count - 1
     }
 
     /// 前の画像があるか（最初の画像では false）
     var canGoPrevious: Bool {
-        guard !isComparing, let index else { return false }
+        guard !isComparing, !isEditing, let index else { return false }
         return index > 0
     }
 
@@ -907,8 +907,8 @@ final class ViewerModel: ObservableObject {
     /// 回していなければ元のファイル。回して見ているときは、回した向きにしたコピー
     /// （まだ作っている途中なら nil。共有ボタンは選べない）
     var shareURL: URL? {
-        // 比較表示中は共有しない（どの画像を共有するのかがはっきりしないため）
-        guard !isComparing, let key = currentShareKey else { return nil }
+        // 比較表示中と編集中は共有しない（どの画像を共有するのかがはっきりしないため）
+        guard !isComparing, !isEditing, let key = currentShareKey else { return nil }
         if key.quarterTurns == 0 { return key.url }
         return shareFiles[key]
     }
@@ -1246,8 +1246,6 @@ final class ViewerModel: ObservableObject {
     private var isNavigationKeyRepeat = false
 
     private func handle(_ event: NSEvent) -> Bool {
-        isNavigationKeyRepeat = event.isARepeat
-        defer { isNavigationKeyRepeat = false }
         // Exif のポップオーバーを開いている間は、Esc でポップオーバーだけを閉じる
         // （フルスクリーンやスライドショーは終わらせない）。画像の切り替えや拡大・縮小のキーは効かないようにする
         // （ポップオーバーの後ろで画像が変わり、中身だけが別の画像の情報になるのを防ぐ）
@@ -1267,6 +1265,37 @@ final class ViewerModel: ObservableObject {
               viewerWindow == nil || window === viewerWindow,
               !(window is NSPanel),
               !(window.firstResponder is NSText) else { return false }
+        return handleKey(KeyPress(event), in: window)
+    }
+
+    /// 押されたキー（テストからも作れるように、NSEvent から必要なものだけを取り出す）
+    struct KeyPress {
+        var keyCode: UInt16
+        /// 修飾キーを除いた文字（「C」のキーなら "c"）
+        var characters: String?
+        var modifierFlags: NSEvent.ModifierFlags = []
+        var isARepeat = false
+
+        init(keyCode: UInt16, characters: String? = nil, modifierFlags: NSEvent.ModifierFlags = [],
+             isARepeat: Bool = false) {
+            self.keyCode = keyCode
+            self.characters = characters
+            self.modifierFlags = modifierFlags
+            self.isARepeat = isARepeat
+        }
+
+        @MainActor
+        init(_ event: NSEvent) {
+            self.init(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
+                      modifierFlags: event.modifierFlags, isARepeat: event.isARepeat)
+        }
+    }
+
+    /// 画像のウィンドウで押されたキーを処理する。処理したら true（ほかには渡さない）
+    /// - Parameter window: キーが押されたウィンドウ（Esc でフルスクリーンを終えるのに使う）
+    func handleKey(_ event: KeyPress, in window: NSWindow?) -> Bool {
+        isNavigationKeyRepeat = event.isARepeat
+        defer { isNavigationKeyRepeat = false }
         // 編集中は、キー操作を編集画面に任せる（Esc は「キャンセル」）
         if isEditing { return false }
         // ⌘Delete（ゴミ箱に移動）を押し続けたときのキーリピートは無視する。
@@ -1280,7 +1309,7 @@ final class ViewerModel: ObservableObject {
         // 右から左に書く言語（アラビア語など）では、画面の並びに合わせて ← が次、→ が前
         if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
             // ⌘C: 表示中の画像をコピー（キーボードの配列に関係なく「C」のキーで）
-            if event.charactersIgnoringModifiers?.lowercased() == "c" {
+            if event.characters?.lowercased() == "c" {
                 guard canExport else { return false }
                 copyCurrentImage()
                 return true
@@ -1301,10 +1330,10 @@ final class ViewerModel: ObservableObject {
 
         // Esc: スライドショーを止め、フルスクリーンなら元の画面に戻る
         if event.keyCode == 53 {
-            let isFullScreen = window.styleMask.contains(.fullScreen)
+            let isFullScreen = window?.styleMask.contains(.fullScreen) ?? false
             guard isSlideshowRunning || isFullScreen else { return false }
             stopSlideshow()
-            if isFullScreen { window.toggleFullScreen(nil) }
+            if isFullScreen { window?.toggleFullScreen(nil) }
             return true
         }
 
@@ -1329,7 +1358,7 @@ final class ViewerModel: ObservableObject {
         default: break
         }
 
-        guard let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
+        guard let key = event.characters?.lowercased() else { return false }
 
         switch key {
         case "j": next()
