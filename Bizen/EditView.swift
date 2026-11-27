@@ -84,7 +84,7 @@ private struct EditPreview: View {
             ZStack {
                 if let preview = session.preview {
                     let imageSize = CGSize(width: preview.width, height: preview.height)
-                    let rect = Self.fittedRect(imageSize, in: CGRect(origin: .zero, size: area).insetBy(dx: 24, dy: 24))
+                    let rect = EditLayout.fittedRect(imageSize, in: CGRect(origin: .zero, size: area).insetBy(dx: 24, dy: 24))
                     // 透明な部分（背景を削除したところなど）が分かるよう、画像の後ろに市松模様を敷く
                     Checkerboard()
                         .frame(width: rect.width, height: rect.height)
@@ -114,8 +114,11 @@ private struct EditPreview: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .clipped()
     }
+}
 
-    /// 領域に収まるよう縦横の比を保って縮めた、画像の位置と大きさ
+/// 編集画面での、画像の置き方の計算（画面の部品の外に置き、どこからでも呼べるようにする）
+enum EditLayout {
+    /// 領域に収まるよう縦横の比を保って縮めた（小さな画像は拡大した）、画像の位置と大きさ
     static func fittedRect(_ size: CGSize, in area: CGRect) -> CGRect {
         guard size.width > 0, size.height > 0, area.width > 0, area.height > 0 else { return .zero }
         let scale = min(area.width / size.width, area.height / size.height)
@@ -274,7 +277,7 @@ private struct CropOverlay: View {
 // MARK: - マークアップ
 
 /// 画面上でのマークアップの位置の換算（切り抜く前の画像に対する割合 ⇔ 画面の座標）
-private struct MarkupMapping {
+struct MarkupMapping {
     /// 画面上の画像の位置と大きさ
     let imageRect: CGRect
     /// 表示している画像が、切り抜く前の画像のどの範囲か
@@ -296,7 +299,7 @@ private struct MarkupMapping {
     }
 }
 
-private extension EditSession {
+extension EditSession {
     /// 表示している画像が、切り抜く前の画像のどの範囲か（「トリミングと回転」のタブでは全体）
     var displayedCrop: CGRect {
         tab == .crop ? CGRect(x: 0, y: 0, width: 1, height: 1) : settings.crop
