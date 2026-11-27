@@ -160,6 +160,8 @@ open Bizen.xcodeproj
 
 Select the _Bizen_ scheme and choose **Product** > **Run** (<kbd>Cmd</kbd>+<kbd>R</kbd>).
 
+To make a release, see [RELEASING.md](RELEASING.md).
+
 ## :page_facing_up: License
 
 _Bizen_ is released under the [MIT License](./LICENSE.md).
