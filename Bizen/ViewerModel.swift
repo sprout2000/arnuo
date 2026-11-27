@@ -399,8 +399,14 @@ final class ViewerModel: ObservableObject {
         if isComparing, isExifShown { exifCloseRequest += 1 }
     }
 
-    /// 比較をやめて、選んだ画像をすべて外す（Esc）
+    /// 比較をやめて、選んだ画像をすべて外す（Esc）。
+    /// 表示していた画像が並べた画像に残っていればその画像に戻り、外していれば並べていた先頭の画像を表示する
     func endComparison() {
+        if let current = currentURL, !compareSelection.contains(current),
+           let first = compareSelection.first, let i = files.firstIndex(of: first) {
+            // スライドせずに切り替える（並べていた先頭の画像が、そのまま 1 枚の表示になる）
+            index = i
+        }
         compareSelection = []
     }
 

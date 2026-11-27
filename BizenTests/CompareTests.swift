@@ -84,6 +84,16 @@ struct CompareTests {
         #expect(model.currentURL?.lastPathComponent == "b.png")
     }
 
+    @Test("表示していた画像を外してから Esc を押すと、並べていた先頭の画像を表示する")
+    func endComparisonAfterRemovingCurrentImage() {
+        model.toggleCompare(url("d.png"))   // b.png と d.png
+        model.toggleCompare(url("a.png"))   // b.png・d.png・a.png
+        model.toggleCompare(url("b.png"))   // 表示していた b.png を外す → d.png・a.png
+        model.endComparison()
+        #expect(model.compareSelection.isEmpty)
+        #expect(model.currentURL?.lastPathComponent == "d.png")
+    }
+
     // MARK: - サムネイルのクリック
 
     @Test("比較する画像を選んでいないときは、サムネイルのクリックでその画像を表示する")
