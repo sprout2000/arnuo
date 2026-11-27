@@ -198,6 +198,8 @@ struct EditSettings: Equatable, Sendable {
     var saturation: Double = 0
     var warmth: Double = 0
     var tint: Double = 0
+    /// シャープネス（0〜100）
+    var sharpness: Double = 0
 
     var filter: EditFilter = .original
     /// フィルターの強さ（0〜1）
@@ -418,6 +420,15 @@ enum EditRenderer {
             filter.inputImage = image
             filter.neutral = CIVector(x: 6500 + CGFloat(settings.warmth) * 30, y: CGFloat(settings.tint))
             filter.targetNeutral = CIVector(x: 6500, y: 0)
+            image = filter.outputImage ?? image
+        }
+        if settings.sharpness > 0 {
+            // 輪郭を際立たせる。半径は画像の長い辺に合わせ、表示用の小さな画像でも保存用でも同じ見た目にする
+            let longest = max(input.extent.width, input.extent.height)
+            let filter = CIFilter.unsharpMask()
+            filter.inputImage = image
+            filter.radius = Float(max(1, longest / 1000))
+            filter.intensity = Float(settings.sharpness / 100 * 1.5)
             image = filter.outputImage ?? image
         }
         return image.cropped(to: input.extent)
@@ -1171,6 +1182,10 @@ private struct AdjustPanel: View {
                 AdjustSlider(title: "Saturation", value: $session.settings.saturation)
                 AdjustSlider(title: "Warmth", value: $session.settings.warmth)
                 AdjustSlider(title: "Tint", value: $session.settings.tint)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Detail").font(.headline)
+                AdjustSlider(title: "Sharpness", value: $session.settings.sharpness, range: 0...100)
             }
             Text("Double-click a slider to reset it.")
                 .font(.caption)

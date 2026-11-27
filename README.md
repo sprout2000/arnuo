@@ -122,7 +122,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 Click the Edit button in the top toolbar, or press <kbd>Cmd</kbd>+<kbd>E</kbd>, to edit the current image.
 
 - **Crop & Rotate**: Drag the corners, edges or inside of the frame to crop. Choose an aspect ratio (Free, Original, Square, 4:3, 3:2 or 16:9) and switch between portrait and landscape. Rotate, flip and straighten the image.
-- **Adjustment**: Click **Auto Enhance** to improve the image automatically, or change the exposure, brightness, contrast, highlights, shadows, vignette, saturation, warmth and tint. Double-click a slider to reset it.
+- **Adjustment**: Click **Auto Enhance** to improve the image automatically, or change the exposure, brightness, contrast, highlights, shadows, vignette, saturation, warmth, tint and sharpness. Double-click a slider to reset it.
 - **Filter**: Choose one of nine filters, such as Mono, Noir and Sepia, and change its intensity.
 - **Markup**: Draw on the image with the pen or highlighter, choosing the color and size. Use the eraser to remove a line, Undo to remove the last line, or Clear All Markup.
 - **Background**: Keep the people or objects in the photo and blur, remove or replace the background with a color. The subject is found on your Mac with macOS's Vision framework. To keep a removed background transparent, save as PNG, HEIC or TIFF.

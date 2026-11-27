@@ -119,6 +119,38 @@ struct EditTests {
         #expect(result.width == 40 && result.height == 20)
     }
 
+    @Test("シャープネスを上げると輪郭が際立ち、大きさは変わらない")
+    func sharpnessEnhancesEdges() throws {
+        // 左半分が暗いグレー、右半分が明るいグレーの画像
+        let width = 40, height = 20
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 0.4, green: 0.4, blue: 0.4, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
+        context.setFillColor(red: 0.6, green: 0.6, blue: 0.6, alpha: 1)
+        context.fill(CGRect(x: width / 2, y: 0, width: width / 2, height: height))
+        let image = try #require(context.makeImage())
+
+        let original = try #require(EditRenderer.render(image, EditSettings()))
+        var settings = EditSettings()
+        settings.sharpness = 100
+        let sharpened = try #require(EditRenderer.render(image, settings))
+        #expect(sharpened.width == 40 && sharpened.height == 20)
+        // 境目のすぐ左（暗い側）はより暗く、すぐ右（明るい側）はより明るくなる
+        let darkBefore = try pixel(original, x: 19, y: 10).red
+        let darkAfter = try pixel(sharpened, x: 19, y: 10).red
+        let brightBefore = try pixel(original, x: 20, y: 10).red
+        let brightAfter = try pixel(sharpened, x: 20, y: 10).red
+        #expect(darkAfter < darkBefore)
+        #expect(brightAfter > brightBefore)
+        // 境目から離れたところは、ほとんど変わらない
+        let farBefore = try pixel(original, x: 5, y: 10).red
+        let farAfter = try pixel(sharpened, x: 5, y: 10).red
+        #expect(abs(farAfter - farBefore) < 6)
+    }
+
     @Test("彩度を最小にすると、白黒になる")
     func desaturate() throws {
         var settings = EditSettings()
