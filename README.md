@@ -19,7 +19,7 @@ Simple image viewer for macOS.
 - Copying the image, recognizing text in the image and setting the image as the desktop picture
 - Opening images by drag and drop
 - Moving images to the Trash (with confirmation)
-- Dark mode and light mode
+- Dark mode and light mode (follows the system setting by default)
 - Automatic updates of the image list when files are added, removed or replaced in the folder
 - Localization in English, Japanese, German, Spanish, French, Italian, Portuguese, Simplified Chinese, Traditional Chinese, Arabic and Hindi
 - Supported formats: `jpg`, `jxl` (JPEG XL), `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `heif`, `avif`, `icns`, `jp2` (JPEG 2000), `psd`, `tga` and camera RAW (`dng`, `cr2`, `cr3`, `nef`, `arw`, `raf`, `orf`, `rw2` and more)
@@ -132,7 +132,7 @@ Click the Edit button in the top toolbar, or press <kbd>Cmd</kbd>+<kbd>E</kbd>, 
 
 Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 
-- **Appearance**: Dark (default) or Light
+- **Appearance**: Auto (default, follows the system setting), Dark or Light
 - **Animation**: How to switch images — None, Slide or Crossfade (default). With Slide, you can also move to the previous or next image with a two-finger swipe on a trackpad
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
