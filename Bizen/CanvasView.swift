@@ -176,8 +176,11 @@ final class CanvasView: NSView {
 
     /// ウィンドウ（下の余白を除いた領域）に収まる縮尺。ただし実寸より大きくはしない
     private var fitScale: CGFloat {
-        let size = pointSize
-        let area = imageArea
+        Self.fitScale(imageSize: pointSize, area: imageArea.size)
+    }
+
+    /// ウィンドウに合わせたときの縮尺（実寸より大きくはしない）
+    nonisolated static func fitScale(imageSize size: CGSize, area: CGSize) -> CGFloat {
         guard size.width > 0, size.height > 0, area.width > 0, area.height > 0 else { return 1 }
         return min(1, min(area.width / size.width, area.height / size.height))
     }
@@ -1143,9 +1146,31 @@ final class CanvasView: NSView {
 
     /// 表示位置を、表示している画像の大きさに対する割合で表したもの
     private var relativeOffset: CGPoint {
-        let s = currentScale
-        let w = pointSize.width * s
-        let h = pointSize.height * s
+        Self.relativeOffset(offset, imageSize: pointSize, scale: currentScale)
+    }
+
+    /// ほかの画像の拡大率と位置（割合）を、この画像に当てはめたときの拡大率と表示位置。
+    /// 拡大できる限度を超えないようにし、画像の端より外は見せない
+    /// - Parameters:
+    ///   - imageSize: この画像の大きさ（ポイント）
+    ///   - area: 画像を表示する領域の大きさ
+    ///   - maxScale: 拡大できる最大の縮尺（実寸に対して）
+    nonisolated static func syncedView(zoomFactor: CGFloat, relativeOffset: CGPoint, imageSize: CGSize,
+                                       area: CGSize, maxScale: CGFloat) -> (zoomFactor: CGFloat, offset: CGPoint) {
+        let fit = fitScale(imageSize: imageSize, area: area)
+        let zoom = min(max(zoomFactor, 1), max(1, maxScale / fit))
+        let scale = fit * zoom
+        let maxX = max(0, (imageSize.width * scale - area.width) / 2)
+        let maxY = max(0, (imageSize.height * scale - area.height) / 2)
+        let x = relativeOffset.x * imageSize.width * scale
+        let y = relativeOffset.y * imageSize.height * scale
+        return (zoom, CGPoint(x: min(max(x, -maxX), maxX), y: min(max(y, -maxY), maxY)))
+    }
+
+    /// 表示位置を、表示している画像の大きさに対する割合にする（syncedView の逆）
+    nonisolated static func relativeOffset(_ offset: CGPoint, imageSize: CGSize, scale: CGFloat) -> CGPoint {
+        let w = imageSize.width * scale
+        let h = imageSize.height * scale
         guard w > 0, h > 0 else { return .zero }
         return CGPoint(x: offset.x / w, y: offset.y / h)
     }
@@ -1164,11 +1189,10 @@ final class CanvasView: NSView {
         guard image != nil, pointSize.width > 0, pointSize.height > 0 else { return }
         cancelResetAnimation()
         cancelZoomAnimation()
-        let fit = fitScale
-        zoomFactor = min(max(newZoom, 1), max(1, maxScale / fit))
-        let s = currentScale
-        offset = CGPoint(x: relative.x * pointSize.width * s, y: relative.y * pointSize.height * s)
-        clampOffset()
+        let synced = Self.syncedView(zoomFactor: newZoom, relativeOffset: relative,
+                                     imageSize: pointSize, area: imageArea.size, maxScale: maxScale)
+        zoomFactor = synced.zoomFactor
+        offset = synced.offset
         targetZoom = zoomFactor
         targetOffset = offset
         // 合わせた結果は、ほかの画像に知らせ返さない（行き来して動きが止まらなくなるのを防ぐ）

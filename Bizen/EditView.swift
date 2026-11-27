@@ -463,6 +463,50 @@ enum EditRenderer {
         return ViewerModel.writeImage(edited, metadataFrom: url, to: destination, format: format)
     }
 
+    /// 切り抜く範囲のいちばん小さい幅・高さ（画像の大きさに対する割合）
+    static let minimumCropSize: CGFloat = 0.05
+
+    /// 枠のつまみを動かしたあとの、切り抜く範囲（反対側の辺や角は動かさない）
+    /// - Parameters:
+    ///   - start: ドラッグを始めたときの範囲（割合）
+    ///   - left, right, top, bottom: つまみが動かす辺
+    ///   - dx, dy: ドラッグした量（画像の大きさに対する割合）
+    ///   - ratio: 縦横の比（ピクセルでの「幅 ÷ 高さ」）。自由なら nil
+    ///   - imageAspect: 画像の「幅 ÷ 高さ」
+    ///   - minimum: いちばん小さい幅・高さ（割合）
+    static func resizedCrop(_ start: CGRect, left: Bool, right: Bool, top: Bool, bottom: Bool,
+                            dx: CGFloat, dy: CGFloat, ratio: CGFloat?, imageAspect: CGFloat,
+                            minimum: CGFloat) -> CGRect {
+        var minX = start.minX, maxX = start.maxX, minY = start.minY, maxY = start.maxY
+        if left { minX = min(max(start.minX + dx, 0), maxX - minimum) }
+        if right { maxX = max(min(start.maxX + dx, 1), minX + minimum) }
+        if top { minY = min(max(start.minY + dy, 0), maxY - minimum) }
+        if bottom { maxY = max(min(start.maxY + dy, 1), minY + minimum) }
+
+        guard let ratio, imageAspect > 0 else {
+            return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        }
+        // 縦横の比を保つ（割合で表した「幅 ÷ 高さ」）。幅に合わせて高さを決め、はみ出すなら縮める
+        let normalizedRatio = ratio / imageAspect
+        var width = maxX - minX
+        var height = width / normalizedRatio
+        let anchorX = left ? start.maxX : start.minX
+        let anchorY = top ? start.maxY : start.minY
+        let maxWidth = left ? anchorX : 1 - anchorX
+        let maxHeight = top ? anchorY : 1 - anchorY
+        if height > maxHeight {
+            height = maxHeight
+            width = height * normalizedRatio
+        }
+        if width > maxWidth {
+            width = maxWidth
+            height = width / normalizedRatio
+        }
+        let x = left ? anchorX - width : anchorX
+        let y = top ? anchorY - height : anchorY
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+
     /// 縦横の比を決めたときの、切り抜く範囲。いまの範囲の中心を保ち、画像に収まるいちばん大きな範囲にする
     /// - Parameters:
     ///   - ratio: 切り抜く範囲の「幅 ÷ 高さ」（ピクセルで）
@@ -941,7 +985,7 @@ private struct CropOverlay: View {
     }
 
     /// いちばん小さい範囲（画像の大きさに対する割合）
-    private static let minimumSize: CGFloat = 0.05
+    static let minimumSize = EditRenderer.minimumCropSize
 
     private var cropRect: CGRect {
         let c = session.settings.crop
@@ -1034,7 +1078,10 @@ private struct CropOverlay: View {
                 let dx = value.translation.width / imageRect.width
                 let dy = value.translation.height / imageRect.height
                 if let handle {
-                    session.settings.crop = resized(start, handle: handle, dx: dx, dy: dy)
+                    session.settings.crop = EditRenderer.resizedCrop(
+                        start, left: handle.left, right: handle.right, top: handle.top, bottom: handle.bottom,
+                        dx: dx, dy: dy, ratio: session.currentCropRatio, imageAspect: session.geometryAspect,
+                        minimum: Self.minimumSize)
                 } else {
                     var moved = start.offsetBy(dx: dx, dy: dy)
                     moved.origin.x = min(max(moved.minX, 0), 1 - moved.width)
@@ -1043,39 +1090,6 @@ private struct CropOverlay: View {
                 }
             }
             .onEnded { _ in dragStart = nil }
-    }
-
-    /// つまみを動かしたあとの範囲（反対側の辺や角は動かさない）
-    private func resized(_ start: CGRect, handle: Handle, dx: CGFloat, dy: CGFloat) -> CGRect {
-        let minimum = Self.minimumSize
-        var left = start.minX, right = start.maxX, top = start.minY, bottom = start.maxY
-        if handle.left { left = min(max(start.minX + dx, 0), right - minimum) }
-        if handle.right { right = max(min(start.maxX + dx, 1), left + minimum) }
-        if handle.top { top = min(max(start.minY + dy, 0), bottom - minimum) }
-        if handle.bottom { bottom = max(min(start.maxY + dy, 1), top + minimum) }
-
-        guard let ratio = session.currentCropRatio else {
-            return CGRect(x: left, y: top, width: right - left, height: bottom - top)
-        }
-        // 縦横の比を保つ（割合で表した「幅 ÷ 高さ」）。幅に合わせて高さを決め、はみ出すなら縮める
-        let normalizedRatio = ratio / session.geometryAspect
-        var width = right - left
-        var height = width / normalizedRatio
-        let anchorX = handle.left ? start.maxX : start.minX
-        let anchorY = handle.top ? start.maxY : start.minY
-        let maxWidth = handle.left ? anchorX : 1 - anchorX
-        let maxHeight = handle.top ? anchorY : 1 - anchorY
-        if height > maxHeight {
-            height = maxHeight
-            width = height * normalizedRatio
-        }
-        if width > maxWidth {
-            width = maxWidth
-            height = width / normalizedRatio
-        }
-        let x = handle.left ? anchorX - width : anchorX
-        let y = handle.top ? anchorY - height : anchorY
-        return CGRect(x: x, y: y, width: width, height: height)
     }
 }
 
