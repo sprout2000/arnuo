@@ -75,7 +75,7 @@ struct EditView: View {
 }
 
 /// 編集中の画像。「トリミングと回転」のタブでは、切り抜く範囲の枠を重ねる
-private struct EditPreview: View {
+struct EditPreview: View {
     @ObservedObject var session: EditSession
 
     var body: some View {
@@ -274,7 +274,7 @@ private struct CropOverlay: View {
 // MARK: - マークアップ
 
 /// 画面上でのマークアップの位置の換算（切り抜く前の画像に対する割合 ⇔ 画面の座標）
-private struct MarkupMapping {
+struct MarkupMapping {
     /// 画面上の画像の位置と大きさ
     let imageRect: CGRect
     /// 表示している画像が、切り抜く前の画像のどの範囲か
@@ -296,7 +296,7 @@ private struct MarkupMapping {
     }
 }
 
-private extension EditSession {
+extension EditSession {
     /// 表示している画像が、切り抜く前の画像のどの範囲か（「トリミングと回転」のタブでは全体）
     var displayedCrop: CGRect {
         tab == .crop ? CGRect(x: 0, y: 0, width: 1, height: 1) : settings.crop
