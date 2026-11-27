@@ -1084,7 +1084,7 @@ final class ViewerModel: ObservableObject {
     private static let slideshowFadeDuration: TimeInterval = 0.5
 
     func startSlideshow() {
-        guard files.count > 1, !isComparing else { return }
+        guard files.count > 1, !isComparing, !isEditing else { return }
         isSlideshowRunning = true
         restartSlideshowTimer()
     }
