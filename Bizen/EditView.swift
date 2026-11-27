@@ -75,7 +75,7 @@ struct EditView: View {
 }
 
 /// 編集中の画像。「トリミングと回転」のタブでは、切り抜く範囲の枠を重ねる
-struct EditPreview: View {
+private struct EditPreview: View {
     @ObservedObject var session: EditSession
 
     var body: some View {
@@ -84,7 +84,7 @@ struct EditPreview: View {
             ZStack {
                 if let preview = session.preview {
                     let imageSize = CGSize(width: preview.width, height: preview.height)
-                    let rect = Self.fittedRect(imageSize, in: CGRect(origin: .zero, size: area).insetBy(dx: 24, dy: 24))
+                    let rect = EditLayout.fittedRect(imageSize, in: CGRect(origin: .zero, size: area).insetBy(dx: 24, dy: 24))
                     // 透明な部分（背景を削除したところなど）が分かるよう、画像の後ろに市松模様を敷く
                     Checkerboard()
                         .frame(width: rect.width, height: rect.height)
@@ -114,10 +114,12 @@ struct EditPreview: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .clipped()
     }
+}
 
-    /// 領域に収まるよう縦横の比を保って縮めた、画像の位置と大きさ
-    /// （計算だけなので、メインアクター以外からも呼べるようにする）
-    nonisolated static func fittedRect(_ size: CGSize, in area: CGRect) -> CGRect {
+/// 編集画面での、画像の置き方の計算（画面の部品の外に置き、どこからでも呼べるようにする）
+enum EditLayout {
+    /// 領域に収まるよう縦横の比を保って縮めた（小さな画像は拡大した）、画像の位置と大きさ
+    static func fittedRect(_ size: CGSize, in area: CGRect) -> CGRect {
         guard size.width > 0, size.height > 0, area.width > 0, area.height > 0 else { return .zero }
         let scale = min(area.width / size.width, area.height / size.height)
         let w = size.width * scale

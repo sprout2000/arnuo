@@ -17,14 +17,14 @@ struct EditViewLayoutTests {
 
     @Test("横長の画像は、幅いっぱいにして上下の真ん中に置く")
     func fitWideImage() {
-        let rect = EditPreview.fittedRect(CGSize(width: 400, height: 200),
+        let rect = EditLayout.fittedRect(CGSize(width: 400, height: 200),
                                           in: CGRect(x: 0, y: 0, width: 300, height: 300))
         #expect(isClose(rect, CGRect(x: 0, y: 75, width: 300, height: 150)))
     }
 
     @Test("縦長の画像は、高さいっぱいにして左右の真ん中に置く")
     func fitTallImage() {
-        let rect = EditPreview.fittedRect(CGSize(width: 200, height: 400),
+        let rect = EditLayout.fittedRect(CGSize(width: 200, height: 400),
                                           in: CGRect(x: 0, y: 0, width: 300, height: 300))
         #expect(isClose(rect, CGRect(x: 75, y: 0, width: 150, height: 300)))
     }
@@ -32,14 +32,14 @@ struct EditViewLayoutTests {
     @Test("余白を取った領域でも、その中の真ん中に置く（小さな画像は拡大して収める）")
     func fitInsetArea() {
         let area = CGRect(x: 0, y: 0, width: 548, height: 448).insetBy(dx: 24, dy: 24)   // 500 × 400
-        let rect = EditPreview.fittedRect(CGSize(width: 100, height: 100), in: area)
+        let rect = EditLayout.fittedRect(CGSize(width: 100, height: 100), in: area)
         #expect(isClose(rect, CGRect(x: 74, y: 24, width: 400, height: 400)))
     }
 
     @Test("大きさのない画像や領域では、何も置かない")
     func fitEmpty() {
-        #expect(EditPreview.fittedRect(.zero, in: CGRect(x: 0, y: 0, width: 300, height: 300)) == .zero)
-        #expect(EditPreview.fittedRect(CGSize(width: 100, height: 100), in: .zero) == .zero)
+        #expect(EditLayout.fittedRect(.zero, in: CGRect(x: 0, y: 0, width: 300, height: 300)) == .zero)
+        #expect(EditLayout.fittedRect(CGSize(width: 100, height: 100), in: .zero) == .zero)
     }
 
     // MARK: - マークアップの位置の換算
