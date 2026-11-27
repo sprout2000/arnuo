@@ -1,0 +1,272 @@
+import AppKit
+import SwiftUI
+
+// MARK: - 編集中の状態
+
+/// 1 枚の画像を編集している間の状態。表示用に縮めた画像で、編集の結果をすぐに描き直す
+@MainActor
+final class EditSession: ObservableObject {
+    let url: URL
+    /// 編集を始めたときの内容（「リセット」で戻す先）
+    let initialSettings: EditSettings
+
+    @Published var settings: EditSettings {
+        didSet { if settings != oldValue { scheduleRender() } }
+    }
+    @Published var tab: EditTab = .crop {
+        didSet { if tab != oldValue { scheduleRender() } }
+    }
+    /// 表示する画像（「トリミングと回転」のタブでは切り抜く前のもの）
+    @Published private(set) var preview: CGImage?
+    /// フィルターの見本（小さな画像）
+    @Published private(set) var filterThumbnails: [EditFilter: CGImage] = [:]
+    /// 画像を読み込めなかったか
+    @Published private(set) var failedToLoad = false
+
+    // マークアップの道具（編集の内容ではなく、画面の状態）
+    @Published var markupTool: MarkupTool = .pen
+    @Published var markupColor: MarkupColor = .red
+    /// 線の太さ（1〜10）
+    @Published var markupSize: Double = 4
+    /// 描いている途中の線（描き終えたら、編集の内容に加える）
+    @Published private(set) var currentStroke: MarkupStroke?
+
+    /// 写っている人や物の範囲を見つける処理の状態
+    enum SubjectState { case notStarted, detecting, ready, notFound }
+    @Published private(set) var subjectState: SubjectState = .notStarted
+    private var subjectMask: SendableImage?
+
+    /// 表示用に縮めた元の画像
+    private var source: SendableImage?
+    private var isRendering = false
+    private var needsRender = false
+
+    /// 表示用の画像の長い辺のピクセル数
+    nonisolated static let previewPixelLength = 2048
+
+    var hasChanges: Bool { settings != initialSettings }
+
+    init(url: URL, quarterTurns: Int) {
+        self.url = url
+        var initial = EditSettings()
+        initial.quarterTurns = ((quarterTurns % 4) + 4) % 4
+        initialSettings = initial
+        settings = initial
+        load()
+    }
+
+    private func load() {
+        let url = url
+        Task { [weak self] in
+            let loaded = await Task.detached(priority: .userInitiated) { () -> SendableImage? in
+                guard let decoded = CanvasView.decodeImage(at: url, maxPixel: EditSession.previewPixelLength),
+                      let cgImage = decoded.cgImage
+                        ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+                return SendableImage(cgImage: cgImage)
+            }.value
+            guard let self else { return }
+            guard let loaded else {
+                self.failedToLoad = true
+                return
+            }
+            self.source = loaded
+            self.scheduleRender()
+            self.makeFilterThumbnails()
+        }
+    }
+
+    /// 編集の内容が変わったら描き直す。描いている途中なら、終わってから最新の内容でもう一度描く
+    private func scheduleRender() {
+        needsRender = true
+        guard !isRendering else { return }
+        startRender()
+    }
+
+    private func startRender() {
+        guard let source, needsRender else { return }
+        needsRender = false
+        isRendering = true
+        let settings = settings
+        let applyCrop = tab != .crop
+        let mask = subjectMask
+        Task { [weak self] in
+            let rendered = await Task.detached(priority: .userInitiated) { () -> SendableImage? in
+                // マークアップの線は、画面の側で重ねて描く（描いている途中の線と同じ見た目にするため）
+                EditRenderer.render(source.cgImage, settings, applyCrop: applyCrop,
+                                    mask: mask?.cgImage, drawsMarkup: false).map(SendableImage.init)
+            }.value
+            guard let self else { return }
+            self.isRendering = false
+            if let rendered { self.preview = rendered.cgImage }
+            if self.needsRender { self.startRender() }
+        }
+    }
+
+    /// フィルターの見本を作る（小さく縮めた元の画像に、それぞれのフィルターをかける）
+    private func makeFilterThumbnails() {
+        guard let source else { return }
+        let quarterTurns = settings.quarterTurns
+        Task { [weak self] in
+            let thumbnails = await Task.detached(priority: .utility) { () -> [(EditFilter, SendableImage)] in
+                guard let small = ViewerModel.scaled(source.cgImage, maxPixel: 160) else { return [] }
+                return EditFilter.allCases.compactMap { filter in
+                    var settings = EditSettings()
+                    settings.quarterTurns = quarterTurns
+                    settings.filter = filter
+                    return EditRenderer.render(small, settings).map { (filter, SendableImage(cgImage: $0)) }
+                }
+            }.value
+            guard let self else { return }
+            for (filter, image) in thumbnails { self.filterThumbnails[filter] = image.cgImage }
+        }
+    }
+
+    // MARK: 操作
+
+    func reset() {
+        settings = initialSettings
+    }
+
+    /// 回転・反転の後の画像の「幅 ÷ 高さ」（表示用の画像から求める）
+    var geometryAspect: CGFloat {
+        guard let source else { return 1 }
+        let w = CGFloat(source.cgImage.width)
+        let h = CGFloat(source.cgImage.height)
+        guard w > 0, h > 0 else { return 1 }
+        return settings.quarterTurns % 2 == 0 ? w / h : h / w
+    }
+
+    func rotate(by delta: Int) {
+        settings.quarterTurns = ((settings.quarterTurns + delta) % 4 + 4) % 4
+        // マークアップの線も、画像と一緒に回す
+        transformStrokes { EditRenderer.rotatedPoint($0, clockwiseTurns: delta) }
+        resetCropToAspect()
+        makeFilterThumbnails()   // 見本の向きも合わせる
+    }
+
+    func flipHorizontally() {
+        settings.flipHorizontal.toggle()
+        // 切り抜く範囲とマークアップの線も、画像と一緒に裏返す
+        settings.crop.origin.x = 1 - settings.crop.maxX
+        transformStrokes { CGPoint(x: 1 - $0.x, y: $0.y) }
+    }
+
+    func flipVertically() {
+        settings.flipVertical.toggle()
+        settings.crop.origin.y = 1 - settings.crop.maxY
+        transformStrokes { CGPoint(x: $0.x, y: 1 - $0.y) }
+    }
+
+    func setAspect(_ aspect: CropAspect) {
+        settings.aspect = aspect
+        applyAspect()
+    }
+
+    func togglePortrait() {
+        settings.portrait.toggle()
+        applyAspect()
+    }
+
+    /// 縦横の比に合わせて、切り抜く範囲を決め直す（自由なら何もしない）
+    private func applyAspect() {
+        guard let ratio = currentCropRatio else { return }
+        settings.crop = EditRenderer.cropRect(ratio: ratio, imageAspect: geometryAspect, around: settings.crop)
+    }
+
+    /// 回したあとなど、切り抜く範囲を画像全体に戻す（縦横の比を決めていれば、それに合わせる）
+    private func resetCropToAspect() {
+        settings.crop = CGRect(x: 0, y: 0, width: 1, height: 1)
+        applyAspect()
+    }
+
+    private func transformStrokes(_ transform: (CGPoint) -> CGPoint) {
+        guard !settings.strokes.isEmpty else { return }
+        settings.strokes = settings.strokes.map { stroke in
+            var stroke = stroke
+            stroke.points = stroke.points.map(transform)
+            return stroke
+        }
+    }
+
+    // MARK: マークアップ
+
+    /// いまの道具と大きさでの線の太さ（長い辺に対する割合）
+    var currentStrokeWidth: Double {
+        markupTool == .highlighter ? markupSize * 0.005 : markupSize * 0.0015
+    }
+
+    /// 線を描く（ドラッグ中に呼ぶ）。消しゴムなら、その位置の線を消す
+    /// - Parameter point: 切り抜く前の画像に対する割合
+    func drawMarkup(at point: CGPoint) {
+        if markupTool == .eraser {
+            eraseStrokes(near: point)
+            return
+        }
+        if currentStroke == nil {
+            currentStroke = MarkupStroke(tool: markupTool, color: markupColor, width: currentStrokeWidth, points: [point])
+        } else {
+            currentStroke?.points.append(point)
+        }
+    }
+
+    /// 描き終えた線を、編集の内容に加える
+    func endMarkup() {
+        guard let stroke = currentStroke else { return }
+        currentStroke = nil
+        settings.strokes.append(stroke)
+    }
+
+    /// 最後に描いた線を消す
+    func undoStroke() {
+        guard !settings.strokes.isEmpty else { return }
+        settings.strokes.removeLast()
+    }
+
+    func clearMarkup() {
+        settings.strokes = []
+    }
+
+    /// その位置に触れている線を消す
+    private func eraseStrokes(near point: CGPoint) {
+        // 縦と横の割合の違いをならして、長い辺を 1 とした距離で比べる
+        let aspect = geometryAspect
+        let sx: CGFloat = aspect >= 1 ? 1 : aspect
+        let sy: CGFloat = aspect >= 1 ? 1 / aspect : 1
+        let radius: CGFloat = 0.015
+        let remaining = settings.strokes.filter { stroke in
+            let reach = radius + CGFloat(stroke.width) / 2
+            return !stroke.points.contains { p in
+                hypot((p.x - point.x) * sx, (p.y - point.y) * sy) < reach
+            }
+        }
+        if remaining.count != settings.strokes.count { settings.strokes = remaining }
+    }
+
+    // MARK: 背景
+
+    func setBackground(_ mode: BackgroundMode) {
+        settings.background = mode
+        if mode != .none { detectSubjectIfNeeded() }
+    }
+
+    /// 写っている人や物の範囲を、まだ求めていなければ求める（時間がかかるので、背景を変えるときだけ）
+    private func detectSubjectIfNeeded() {
+        guard subjectState == .notStarted, let source else { return }
+        subjectState = .detecting
+        Task { [weak self] in
+            let mask = await Task.detached(priority: .userInitiated) { () -> SendableImage? in
+                SubjectMask.make(for: source.cgImage).map(SendableImage.init)
+            }.value
+            guard let self else { return }
+            self.subjectMask = mask
+            self.subjectState = mask == nil ? .notFound : .ready
+            self.scheduleRender()
+        }
+    }
+
+    /// いまの縦横の比（ピクセルでの「幅 ÷ 高さ」）。自由なら nil
+    var currentCropRatio: CGFloat? {
+        guard let ratio = settings.aspect.ratio(original: geometryAspect) else { return nil }
+        return settings.portrait ? 1 / ratio : ratio
+    }
+}
