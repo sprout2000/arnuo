@@ -1,12 +1,6 @@
-<img width="84" alt="bizen-yaki" src="./docs/icon_128x128.png" />
-
 # Bizen
 
 Simple image viewer for macOS.
-
-<img width="640" alt="Main window of Bizen showing a photo" src="./docs/20261115084347.png" />
-
-_Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Joe</a> from <a href="https://pixabay.com//?utm_source=link-attribution&amp;utm_medium=referral&amp;utm_campaign=image&amp;utm_content=4485609">Pixabay</a>._
 
 ## :thumbsup: Features
 
@@ -30,8 +24,6 @@ _Image by <a href="https://pixabay.com/users/jplenio-7645255/?utm_source=link-at
 - Localization in English, Japanese, German, Spanish, French, Italian, Portuguese, Simplified Chinese, Traditional Chinese, Arabic and Hindi
 - Supported formats: `jpg`, `jxl` (JPEG XL), `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `heif`, `avif`, `icns`, `jp2` (JPEG 2000), `psd`, `tga` and camera RAW (`dng`, `cr2`, `cr3`, `nef`, `arw`, `raf`, `orf`, `rw2` and more)
 
-<img width="480" alt="Thumbnail strip and Exif information in Bizen" src="./docs/20261115084408.png" />
-
 ## :inbox_tray: Download
 
 You can download the latest version of _Bizen_ from the releases page here:
@@ -51,25 +43,25 @@ If macOS says that _Bizen_ can’t be opened because the developer can’t be ve
 
 ### :keyboard: Keyboard Shortcuts
 
-|                                   Key                                   | Function                                     |
-| :---------------------------------------------------------------------: | :------------------------------------------- |
-| <kbd>J</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Cmd</kbd>+<kbd>→</kbd> | Next Image                                   |
-| <kbd>K</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> | Previous Image                               |
-|                       <kbd>←</kbd>, <kbd>→</kbd>                        | Previous / Next Image, or Pan When Zoomed In |
-|                       <kbd>↑</kbd>, <kbd>↓</kbd>                        | Pan When Zoomed In                           |
-|                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                      |
-|                       <kbd>-</kbd>, <kbd>O</kbd>                        | Zoom Out                                     |
-|                              <kbd>0</kbd>                               | Fit to Window                                |
-|               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                       |
-|                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                    |
-|                       <kbd>Cmd</kbd>+<kbd>E</kbd>                       | Edit Image                                   |
-|                       <kbd>Cmd</kbd>+<kbd>C</kbd>                       | Copy Image                                   |
-|                 <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>S</kbd>                 | Save As                                      |
-|                 <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>T</kbd>                 | Recognize Text                               |
-|                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                        |
-|                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                |
-|                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                     |
-|               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                     |
+|                                   Key                                   | Function                                           |
+| :---------------------------------------------------------------------: | :------------------------------------------------- |
+| <kbd>J</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Cmd</kbd>+<kbd>→</kbd> | Next Image                                         |
+| <kbd>K</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> | Previous Image                                     |
+|                       <kbd>←</kbd>, <kbd>→</kbd>                        | Previous / Next Image, or Pan When Zoomed In       |
+|                       <kbd>↑</kbd>, <kbd>↓</kbd>                        | Pan When Zoomed In                                 |
+|                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                            |
+|                       <kbd>-</kbd>, <kbd>O</kbd>                        | Zoom Out                                           |
+|                              <kbd>0</kbd>                               | Fit to Window                                      |
+|               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                             |
+|                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                          |
+|                       <kbd>Cmd</kbd>+<kbd>E</kbd>                       | Edit Image                                         |
+|                       <kbd>Cmd</kbd>+<kbd>C</kbd>                       | Copy Image                                         |
+|              <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>S</kbd>               | Save As                                            |
+|              <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>T</kbd>               | Recognize Text                                     |
+|                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                              |
+|                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                      |
+|                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                           |
+|               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                           |
 |                             <kbd>Esc</kbd>                              | End Comparison / Stop Slideshow / Exit Full Screen |
 
 The arrow keys switch images when the image fits the window, and pan the image when it is zoomed in. Hold <kbd>Shift</kbd> to pan faster.
