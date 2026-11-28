@@ -347,7 +347,12 @@ enum Thumbnailer {
                           maxPixel: CGFloat = Thumbnailer.defaultMaxPixel) async -> NSImage? {
         let key = ThumbnailKey(url: url, modified: modified).cacheKey
         if let cached = cache.object(forKey: key) { return cached }
-        let result: (image: NSImage, cost: Int)? = await Task.detached(priority: .utility) {
+        // サムネイルの帯を素早くスクロールして見えなくなったものは、読み込みを始めない
+        // （通り過ぎたサムネイルの読み込みが、いま見えているものより先に進まないように）
+        guard !Task.isCancelled else { return nil }
+        let work = Task.detached(priority: .utility) { () -> (image: NSImage, cost: Int)? in
+            // 順番を待っている間に取り消されたら、読まずに終える
+            guard !Task.isCancelled else { return nil }
             let options: [CFString: Any] = [
                 // 写真に埋め込まれた小さな画像があればそれを使い、画像全体のデコードを避ける
                 kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
@@ -376,7 +381,13 @@ enum Thumbnailer {
             let scale = min(1, maxPixel / max(size.width, size.height, 1))
             let cost = Int(size.width * scale) * Int(size.height * scale) * 4
             return (image, max(cost, 1))
-        }.value
+        }
+        // 呼んだ側（サムネイルの表示）が取り消されたら、裏の読み込みも取り消す
+        let result = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
         guard let result else { return nil }
         cache.setObject(result.image, forKey: key, cost: result.cost)
         return result.image
