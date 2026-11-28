@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 import Testing
 @testable import Bizen
 
@@ -51,5 +52,35 @@ struct ImageSizeTests {
         let folder = try TemporaryFolder()
         let url = try folder.writeText("fake.png", "not an image")
         #expect(ImageSize.pixelSize(of: url) == nil)
+    }
+}
+
+/// 描き込み用のビットマップの作り方（回す・白に重ねる・縮める・編集で共通）
+@Suite("Bitmap context")
+struct BitmapContextTests {
+    @Test("RGB の画像は、その色空間のまま描く")
+    func keepsRGBColorSpace() throws {
+        let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let context = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try #require(context.makeImage())
+        #expect(image.drawingColorSpace.name == CGColorSpace.displayP3)
+    }
+
+    @Test("グレーの画像は、sRGB で描く")
+    func grayUsesSRGB() throws {
+        let gray = CGColorSpaceCreateDeviceGray()
+        let context = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        let image = try #require(context.makeImage())
+        #expect(image.drawingColorSpace.name == CGColorSpace.sRGB)
+    }
+
+    @Test("指定した大きさと透明の扱いで作る")
+    func makesContextWithSizeAndAlpha() throws {
+        let image = try TestImage.make(width: 10, height: 5)
+        let context = try #require(image.makeBitmapContext(width: 30, height: 20, alpha: .noneSkipLast))
+        #expect(context.width == 30 && context.height == 20)
+        #expect(context.alphaInfo == .noneSkipLast)
     }
 }

@@ -49,3 +49,17 @@ extension CanvasView.DecodedImage {
         return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
     }
 }
+
+extension CGImage {
+    /// 描くときに使う色空間。元の画像のもの（RGB 以外なら sRGB）
+    var drawingColorSpace: CGColorSpace {
+        (colorSpace?.model == .rgb ? colorSpace : nil) ?? CGColorSpace(name: CGColorSpace.sRGB)!
+    }
+
+    /// この画像と同じ色空間の、1 色 8 ビットのビットマップ（描き込んで新しい画像を作るため）
+    func makeBitmapContext(width: Int, height: Int,
+                           alpha: CGImageAlphaInfo = .premultipliedLast) -> CGContext? {
+        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: drawingColorSpace, bitmapInfo: alpha.rawValue)
+    }
+}

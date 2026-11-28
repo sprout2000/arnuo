@@ -219,11 +219,8 @@ extension ViewerModel {
     nonisolated static func flattenedOnWhite(_ image: CGImage) -> CGImage? {
         let alphaInfos: [CGImageAlphaInfo] = [.first, .last, .premultipliedFirst, .premultipliedLast]
         guard alphaInfos.contains(image.alphaInfo) else { return nil }
-        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
-            ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        guard let context = image.makeBitmapContext(width: image.width, height: image.height,
+                                                    alpha: .noneSkipLast) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
         context.fill(rect)
@@ -238,11 +235,7 @@ extension ViewerModel {
         let ratio = Double(maxPixel) / Double(longest)
         let width = max(1, Int((Double(image.width) * ratio).rounded()))
         let height = max(1, Int((Double(image.height) * ratio).rounded()))
-        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
-            ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = image.makeBitmapContext(width: width, height: height) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
