@@ -508,7 +508,11 @@ struct ExifRow: @unchecked Sendable {
     /// 1 秒未満は「1/250 s」のような分数で表す
     static func exposure(_ seconds: Double) -> String {
         guard seconds > 0 else { return "" }
-        if seconds < 1 { return "1/\(Int((1 / seconds).rounded())) s" }
+        if seconds < 1 {
+            // 極端に小さい値（壊れた EXIF など）では分母が整数に収まらないので、表示しない
+            guard let denominator = Int(exactly: (1 / seconds).rounded()) else { return "" }
+            return "1/\(denominator) s"
+        }
         return number(seconds, digits: 1) + " s"
     }
 
@@ -830,7 +834,7 @@ struct ImageInfo {
             if let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
                 return (rep.pixelsWide, rep.pixelsHigh)
             }
-            return (Int(image.size.width.rounded()), Int(image.size.height.rounded()))
+            return image.size.integerPixelSize
         }
         return nil
     }

@@ -143,7 +143,7 @@ extension ViewerModel {
             size = (5...8).contains(orientation) ? (h, w) : (w, h)
         } else if let decoded = CanvasView.decodeImage(at: url) {
             // SVG など ImageIO で読めない形式
-            size = (Int(decoded.size.width.rounded()), Int(decoded.size.height.rounded()))
+            size = decoded.size.integerPixelSize
         }
         guard let size, size.width > 0, size.height > 0 else { return nil }
         return quarterTurns % 2 == 0 ? size : (size.height, size.width)
