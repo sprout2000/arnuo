@@ -54,5 +54,22 @@ struct FolderListingTests {
         let folder = try TemporaryFolder()
         #expect(ViewerModel.imageFiles(in: folder.file("missing")) == nil)
     }
+
+    @Test("一覧と同時に、それぞれの更新日時も読む")
+    func listsModificationDates() throws {
+        let folder = try TemporaryFolder()
+        let a = try folder.writeImage("a.png")
+        let b = try folder.writeImage("b.png")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: a.path)
+
+        let listing = try #require(ViewerModel.listFolder(folder.url))
+        #expect(listing.files.map(\.lastPathComponent) == ["a.png", "b.png"])
+        #expect(listing.dates.count == 2)
+        let first = try #require(listing.files.first)
+        let readDate = try #require(listing.dates[first])
+        #expect(abs(readDate.timeIntervalSince(date)) < 1)
+        #expect(listing.dates.keys.contains { $0.lastPathComponent == b.lastPathComponent })
+    }
 }
 

@@ -3,6 +3,12 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// フォルダの一覧。名前順の対応画像と、それぞれの更新日時
+struct FolderListing: Sendable {
+    let files: [URL]
+    let dates: [URL: Date]
+}
+
 /// 画面の状態を持つモデル。画面（SwiftUI・AppKit）からしか使わないので、メインアクターに置く
 @MainActor
 final class ViewerModel: ObservableObject {
@@ -174,16 +180,21 @@ final class ViewerModel: ObservableObject {
         // 自分で開いた画像は、一覧から外していた画像でも対象に戻す
         rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
 
-        var list = (Self.imageFiles(in: folder) ?? []).filter { rejectedFiles[$0] == nil }
+        // 見張りが頼んだ読み直しの途中なら、その結果は使わない（ここで新しく読むので）
+        refreshGeneration += 1
+        let listing = Self.listFolder(folder)
+        var list = (listing?.files ?? []).filter { rejectedFiles[$0] == nil }
+        var dates = listing?.dates ?? [:]
         var i = list.firstIndex { $0.lastPathComponent == name }
         if i == nil {
             // サンドボックス等でフォルダを列挙できない場合は単独で表示
             list.append(url)
             i = list.count - 1
+            dates.merge(Self.modificationDates(of: [url])) { _, new in new }
         }
         files = list
-        modificationDates = Self.modificationDates(of: list)
         let listed = Set(list)
+        modificationDates = dates.filter { listed.contains($0.key) }
         validatedFiles = validatedFiles.filter { listed.contains($0.key) }
         if let i {
             validatedFiles[list[i]] = modificationDates[list[i]] ?? .distantPast   // 開いたファイルは確認済み
@@ -245,16 +256,31 @@ final class ViewerModel: ObservableObject {
     /// フォルダ内の対応画像（名前順）。フォルダを読めないときは nil
     /// （テストから使えるよう internal にしている）
     nonisolated static func imageFiles(in folder: URL) -> [URL]? {
+        listFolder(folder)?.files
+    }
+
+    /// フォルダ内の対応画像（名前順）と、それぞれの更新日時。フォルダを読めないときは nil。
+    /// 必要な情報は一覧を取るときにまとめて読み、ファイルごとに問い合わせ直さない
+    /// （画像の多いフォルダや、ネットワーク上のフォルダでも速く終わるように）
+    nonisolated static func listFolder(_ folder: URL) -> FolderListing? {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .contentModificationDateKey]
         guard let urls = try? FileManager.default.contentsOfDirectory(
-            at: folder,
-            includingPropertiesForKeys: [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey],
+            at: folder, includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
-        return urls
-            .filter { supportedExtensions.contains($0.pathExtension.lowercased()) }
-            // 「photos.png」のような名前のフォルダは含めない（ファイルだけを対象にする）
-            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
-            .filter(isDownloaded)   // Mac に実体がないファイルは一覧に入れない
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let keySet = Set(keys)
+        var entries: [(url: URL, name: String)] = []
+        var dates: [URL: Date] = [:]
+        for url in urls where supportedExtensions.contains(url.pathExtension.lowercased()) {
+            guard let values = try? url.resourceValues(forKeys: keySet),
+                  // 「photos.png」のような名前のフォルダは含めない（ファイルだけを対象にする）
+                  values.isRegularFile == true,
+                  // iCloud Drive などで Mac に実体がないファイルは一覧に入れない
+                  values.ubiquitousItemDownloadingStatus != .notDownloaded else { continue }
+            entries.append((url, url.lastPathComponent))
+            if let date = values.contentModificationDate { dates[url] = date }
+        }
+        entries.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return FolderListing(files: entries.map(\.url), dates: dates)
     }
 
     private func showUnsupportedAlert(for url: URL) {
@@ -530,19 +556,40 @@ final class ViewerModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 
-    /// フォルダを読み直して一覧を更新する。表示中の画像はそのまま選んでおく
+    /// フォルダの読み直しの番号。新しく読み直したり、画像を開き直したりしたら、前の結果は使わない
+    private var refreshGeneration = 0
+
+    /// フォルダを読み直して一覧を更新する。表示中の画像はそのまま選んでおく。
+    /// 画像の多いフォルダやネットワーク上のフォルダでも画面が止まらないよう、一覧は裏で作る
     private func refreshFolder() {
         // フォルダの名前が変わったり、別の場所へ移動されたりしていたら、新しい場所に付け替える
         if let moved = movedFolderLocation() {
             relocateFolder(to: moved)
         }
         guard let folder = watchedFolder else { return }
-        guard let listed = Self.imageFiles(in: folder) else {
+        refreshGeneration += 1
+        let generation = refreshGeneration
+        Task { [weak self] in
+            let listing = await Task.detached(priority: .userInitiated) { ViewerModel.listFolder(folder) }.value
+            guard let self, generation == self.refreshGeneration else { return }
+            // 読んでいる間に、見張るフォルダが付け替えられていたら、新しい場所で読み直す
+            guard self.watchedFolder == folder else {
+                if self.watchedFolder != nil { self.scheduleRefresh() }
+                return
+            }
+            self.applyFolderListing(listing)
+        }
+    }
+
+    /// 読み直したフォルダの一覧を反映する
+    private func applyFolderListing(_ listing: FolderListing?) {
+        guard let listing else {
             // フォルダ自体が消えたなどで読めないときは、なくなった画像だけを外す
             files.filter { !FileManager.default.fileExists(atPath: $0.path) }.forEach(removeFromList)
             return
         }
-        let allDates = Self.modificationDates(of: listed)
+        let listed = listing.files
+        let allDates = listing.dates
         // 一覧から外した画像は戻さない。上書きされて更新日時が変わったものだけ、もう一度対象にする
         for (url, date) in rejectedFiles where allDates[url] != date {
             rejectedFiles[url] = nil
@@ -559,7 +606,8 @@ final class ViewerModel: ObservableObject {
         let current = currentURL
         let oldIndex = index
         files = list
-        rotations = rotations.filter { list.contains($0.key) }
+        let remaining = Set(list)
+        rotations = rotations.filter { remaining.contains($0.key) }
         if files.count < 2 { stopSlideshow() }
         if list.isEmpty {
             index = nil
