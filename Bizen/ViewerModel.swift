@@ -934,15 +934,11 @@ final class ViewerModel: ObservableObject {
         }
 
         // 回した画像を PNG で書き出す（名前は「元の名前.png」）
-        guard let image = CanvasView.decodeImage(at: url)?.image,   // EXIF の向きは反映済み
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let rotated = rotate(cgImage, quarterTurns: turns) else { return nil }
+        guard let rotated = decodedImage(at: url, quarterTurns: turns, maxPixel: nil),   // EXIF の向きも反映する
+              let data = encode(rotated, type: .png) else { return nil }
         let destinationURL = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent)
             .appendingPathExtension("png")
-        guard let destination = CGImageDestinationCreateWithURL(
-                destinationURL as CFURL, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, rotated, nil)
-        return CGImageDestinationFinalize(destination) ? destinationURL : nil
+        return (try? data.write(to: destinationURL)) != nil ? destinationURL : nil
     }
 
     /// EXIF の向き（1〜8）を、右（時計回り）に quarterTurns 回まわしたときの向き
@@ -964,11 +960,7 @@ final class ViewerModel: ObservableObject {
         let newWidth = turns % 2 == 0 ? w : h
         let newHeight = turns % 2 == 0 ? h : w
         // 色空間は元の画像のもの（RGB 以外なら sRGB）
-        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
-            ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: newWidth, height: newHeight, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = image.makeBitmapContext(width: newWidth, height: newHeight) else { return nil }
         context.interpolationQuality = .none   // 90° ずつなので、ピクセルはそのまま移すだけ
         // 中心を原点にして回す（CGContext は上が y の正の向きなので、時計回りは負の角度）
         context.translateBy(x: CGFloat(newWidth) / 2, y: CGFloat(newHeight) / 2)

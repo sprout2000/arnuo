@@ -797,7 +797,7 @@ struct ImageInfo {
             let kind = values?.localizedTypeDescription ?? url.pathExtension.uppercased()
             let fileSize = values?.fileSize.map(Int64.init)
             return ImageInfo(format: formatName(of: url), kind: kind,
-                             fileSize: fileSize, pixelSize: pixelSize(of: url))
+                             fileSize: fileSize, pixelSize: ImageSize.pixelSize(of: url))
         }.value
     }
 
@@ -818,26 +818,6 @@ struct ImageInfo {
         }
     }
 
-    private static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           // ICO・ICNS は、入っている中でいちばん大きい画像のピクセル数を表示する
-           let props = CGImageSourceCopyPropertiesAtIndex(
-               source, Thumbnailer.largestImageIndex(of: source, url: url), nil) as? [CFString: Any],
-           let w = props[kCGImagePropertyPixelWidth] as? Int,
-           let h = props[kCGImagePropertyPixelHeight] as? Int {
-            // EXIF の向きが 90° 回転（5〜8）なら、見た目どおりに幅と高さを入れ替える
-            let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-            return (5...8).contains(orientation) ? (h, w) : (w, h)
-        }
-        // SVG など ImageIO で扱えない形式
-        if let image = NSImage(contentsOf: url) {
-            if let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 {
-                return (rep.pixelsWide, rep.pixelsHigh)
-            }
-            return image.size.integerPixelSize
-        }
-        return nil
-    }
 }
 
 private struct BarDivider: View {

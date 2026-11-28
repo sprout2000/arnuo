@@ -1,0 +1,65 @@
+import AppKit
+import ImageIO
+
+/// 画像の実寸（ピクセル数）を調べる。
+/// 情報の表示・保存とサイズ変更・スワイプの先読みで同じ値になるよう、ここにまとめる
+enum ImageSize {
+    /// 見た目どおりの幅と高さ（EXIF の向きを反映したピクセル数）。
+    /// ICO・ICNS は、中に入っている画像のうちいちばん大きいもの（表示に使う画像と同じ）。
+    /// ImageIO で読めない形式（SVG など）は、NSImage で読んで求める
+    nonisolated static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
+        if let size = propertiesSize(of: url) { return size }
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        return representationsSize(of: image)
+    }
+
+    /// ファイルの先頭の情報だけから求める（画像そのものは読まないので速い）。ImageIO で読めない形式は nil
+    nonisolated static func propertiesSize(of url: URL) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetCount(source) > 0,
+              let props = CGImageSourceCopyPropertiesAtIndex(
+                  source, Thumbnailer.largestImageIndex(of: source, url: url), nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        // EXIF の向きが 90° 回転（5〜8）なら、見た目どおりに幅と高さを入れ替える
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        return (5...8).contains(orientation) ? (h, w) : (w, h)
+    }
+
+    /// NSImage の実寸。入っている画像のいちばん大きいピクセル数。
+    /// ピクセル数を持たないもの（SVG などのベクター画像）は、ポイントの大きさ
+    nonisolated static func representationsSize(of image: NSImage) -> (width: Int, height: Int)? {
+        var w = 0, h = 0
+        for rep in image.representations {
+            w = max(w, rep.pixelsWide)
+            h = max(h, rep.pixelsHigh)
+        }
+        if w > 0, h > 0 { return (w, h) }
+        return image.size.integerPixelSize
+    }
+}
+
+extension CanvasView.DecodedImage {
+    /// 処理（保存・コピー・編集など）に使う CGImage。
+    /// ImageIO で読んだものはそのまま使い、NSImage で読んだもの（GIF・SVG・ICO・ICNS）は実寸（size）で描いて作る
+    /// （ICO・ICNS は、中に入っている画像のうちいちばん大きいものの大きさになる）
+    var processingImage: CGImage? {
+        if let cgImage { return cgImage }
+        var rect = CGRect(origin: .zero, size: size)
+        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    }
+}
+
+extension CGImage {
+    /// 描くときに使う色空間。元の画像のもの（RGB 以外なら sRGB）
+    var drawingColorSpace: CGColorSpace {
+        (colorSpace?.model == .rgb ? colorSpace : nil) ?? CGColorSpace(name: CGColorSpace.sRGB)!
+    }
+
+    /// この画像と同じ色空間の、1 色 8 ビットのビットマップ（描き込んで新しい画像を作るため）
+    func makeBitmapContext(width: Int, height: Int,
+                           alpha: CGImageAlphaInfo = .premultipliedLast) -> CGContext? {
+        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: drawingColorSpace, bitmapInfo: alpha.rawValue)
+    }
+}

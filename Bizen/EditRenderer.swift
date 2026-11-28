@@ -25,9 +25,8 @@ enum EditRenderer {
         image = colorAdjusted(image, settings)
         image = filtered(image, settings)
         image = vignetted(image, settings)
-        let space = (source.colorSpace?.model == .rgb ? source.colorSpace : nil)
-            ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let rendered = context.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: space)
+        guard let rendered = context.createCGImage(image, from: image.extent, format: .RGBA8,
+                                                   colorSpace: source.drawingColorSpace)
         else { return nil }
         guard drawsMarkup, !settings.strokes.isEmpty else { return rendered }
         return drawStrokes(settings.strokes, on: rendered,
@@ -75,12 +74,8 @@ enum EditRenderer {
     static func drawStrokes(_ strokes: [MarkupStroke], on image: CGImage, crop: CGRect, geometrySize: CGSize) -> CGImage? {
         let width = image.width
         let height = image.height
-        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
-            ?? CGColorSpace(name: CGColorSpace.sRGB)!
         guard crop.width > 0, crop.height > 0,
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return image }
+              let context = image.makeBitmapContext(width: width, height: height) else { return image }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let longest = max(geometrySize.width, geometrySize.height)
         context.setLineCap(.round)
@@ -244,8 +239,7 @@ enum EditRenderer {
     /// 元の大きさの画像に編集を反映して保存する（元のファイルは変えない）
     static func export(from url: URL, settings: EditSettings, to destination: URL, format: ExportFormat) -> Bool {
         guard let decoded = CanvasView.decodeImage(at: url),
-              let source = decoded.cgImage
-                ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+              let source = decoded.processingImage else { return false }
         // 背景を変えるときは、元の大きさの画像で、写っている人や物の範囲を求め直す
         let mask = settings.background == .none ? nil : SubjectMask.make(for: source)
         guard let edited = render(source, settings, mask: mask) else { return false }

@@ -134,18 +134,7 @@ extension ViewerModel {
 
     /// 画像の大きさ（EXIF の向きと、表示上の回転を反映したピクセル数）
     nonisolated static func exportSize(of url: URL, quarterTurns: Int) -> (width: Int, height: Int)? {
-        var size: (width: Int, height: Int)?
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let w = props[kCGImagePropertyPixelWidth] as? Int,
-           let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
-            let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-            size = (5...8).contains(orientation) ? (h, w) : (w, h)
-        } else if let decoded = CanvasView.decodeImage(at: url) {
-            // SVG など ImageIO で読めない形式
-            size = decoded.size.integerPixelSize
-        }
-        guard let size, size.width > 0, size.height > 0 else { return nil }
+        guard let size = ImageSize.pixelSize(of: url) else { return nil }
         return quarterTurns % 2 == 0 ? size : (size.height, size.width)
     }
 
@@ -165,17 +154,8 @@ extension ViewerModel {
     /// Exif・GPS などの情報は引き継ぐ。元のファイルに上書きするときも、書き終えてから入れ替えるので安全
     nonisolated static func exportImage(from url: URL, quarterTurns: Int, maxPixel: Int?,
                                         to destinationURL: URL, format: ExportFormat) -> Bool {
-        guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
-              let cgImage = decoded.cgImage
-                ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
-        // ImageIO で読めない形式（SVG・GIF など）は、読み込みでは縮めていないので、ここで縮める
-        var image = cgImage
-        if let maxPixel, max(image.width, image.height) > maxPixel {
-            guard let scaled = scaled(image, maxPixel: maxPixel) else { return false }
-            image = scaled
-        }
-        guard let rotated = rotate(image, quarterTurns: quarterTurns) else { return false }
-        return writeImage(rotated, metadataFrom: url, to: destinationURL, format: format)
+        guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel) else { return false }
+        return writeImage(image, metadataFrom: url, to: destinationURL, format: format)
     }
 
     /// 画像をファイルに書き出す。元の画像の Exif などの情報を引き継ぐ。
@@ -239,11 +219,8 @@ extension ViewerModel {
     nonisolated static func flattenedOnWhite(_ image: CGImage) -> CGImage? {
         let alphaInfos: [CGImageAlphaInfo] = [.first, .last, .premultipliedFirst, .premultipliedLast]
         guard alphaInfos.contains(image.alphaInfo) else { return nil }
-        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
-            ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        guard let context = image.makeBitmapContext(width: image.width, height: image.height,
+                                                    alpha: .noneSkipLast) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
         context.fill(rect)
@@ -258,11 +235,7 @@ extension ViewerModel {
         let ratio = Double(maxPixel) / Double(longest)
         let width = max(1, Int((Double(image.width) * ratio).rounded()))
         let height = max(1, Int((Double(image.height) * ratio).rounded()))
-        let space = (image.colorSpace?.model == .rgb ? image.colorSpace : nil)
-            ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let context = image.makeBitmapContext(width: width, height: height) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
@@ -302,11 +275,12 @@ extension ViewerModel {
         return (png, tiff)
     }
 
-    /// 画像を読み込み、表示上の回転を反映した CGImage にする（EXIF の向きも反映する）
+    /// 画像を読み込み、表示上の回転を反映した CGImage にする（EXIF の向きも反映する）。
+    /// maxPixel があれば、長い辺をその大きさに縮める。保存・コピー・文字の認識・共有用のコピーで使う
     nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
         guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
-              let cgImage = decoded.cgImage
-                ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+              let cgImage = decoded.processingImage else { return nil }
+        // ImageIO で読めない形式（SVG・GIF など）は、読み込みでは縮めていないので、ここで縮める
         var image = cgImage
         if let maxPixel, max(image.width, image.height) > maxPixel {
             guard let scaled = scaled(image, maxPixel: maxPixel) else { return nil }

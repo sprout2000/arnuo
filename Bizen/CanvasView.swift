@@ -371,13 +371,8 @@ final class CanvasView: NSView {
             }
         }
         guard let img = NSImage(contentsOf: url) else { return nil }
-        var w = 0, h = 0
-        for rep in img.representations {
-            w = max(w, rep.pixelsWide)
-            h = max(h, rep.pixelsHigh)
-        }
         // ピクセル数をそのまま実寸とする（ベクター画像などはポイントサイズ）
-        let size = (w > 0 && h > 0) ? CGSize(width: w, height: h) : img.size
+        let size = ImageSize.representationsSize(of: img).map { CGSize(width: $0.width, height: $0.height) } ?? img.size
         return DecodedImage(image: img, size: size, isReduced: false,
                             loadedPixelLength: max(size.width, size.height))
     }
@@ -1113,7 +1108,7 @@ final class CanvasView: NSView {
             // 先読みしてあれば、その画像を使う（サムネイルより細かい）
             if let decoded = decodedCache.first(where: { $0.key.url == neighbor.url
                                                          && $0.key.modified == neighbor.modified })?.value,
-               let cg = decoded.cgImage ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+               let cg = decoded.processingImage {
                 neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: cg, size: decoded.size,
                                                               quarterTurns: neighbor.quarterTurns)
                 continue
@@ -1134,12 +1129,7 @@ final class CanvasView: NSView {
 
     /// 画像の大きさ（ピクセル。EXIF の向きを反映）。ファイルの先頭の情報だけを読むので速い
     private static func pixelSize(of url: URL) -> CGSize? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = props[kCGImagePropertyPixelWidth] as? Int,
-              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
-        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-        return (5...8).contains(orientation) ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+        ImageSize.propertiesSize(of: url).map { CGSize(width: $0.width, height: $0.height) }
     }
 
     // MARK: - 比較表示（ズームの連動）
