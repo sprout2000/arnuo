@@ -134,18 +134,7 @@ extension ViewerModel {
 
     /// 画像の大きさ（EXIF の向きと、表示上の回転を反映したピクセル数）
     nonisolated static func exportSize(of url: URL, quarterTurns: Int) -> (width: Int, height: Int)? {
-        var size: (width: Int, height: Int)?
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let w = props[kCGImagePropertyPixelWidth] as? Int,
-           let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
-            let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-            size = (5...8).contains(orientation) ? (h, w) : (w, h)
-        } else if let decoded = CanvasView.decodeImage(at: url) {
-            // SVG など ImageIO で読めない形式
-            size = decoded.size.integerPixelSize
-        }
-        guard let size, size.width > 0, size.height > 0 else { return nil }
+        guard let size = ImageSize.pixelSize(of: url) else { return nil }
         return quarterTurns % 2 == 0 ? size : (size.height, size.width)
     }
 

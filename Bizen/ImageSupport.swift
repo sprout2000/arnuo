@@ -1,0 +1,40 @@
+import AppKit
+import ImageIO
+
+/// 画像の実寸（ピクセル数）を調べる。
+/// 情報の表示・保存とサイズ変更・スワイプの先読みで同じ値になるよう、ここにまとめる
+enum ImageSize {
+    /// 見た目どおりの幅と高さ（EXIF の向きを反映したピクセル数）。
+    /// ICO・ICNS は、中に入っている画像のうちいちばん大きいもの（表示に使う画像と同じ）。
+    /// ImageIO で読めない形式（SVG など）は、NSImage で読んで求める
+    nonisolated static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
+        if let size = propertiesSize(of: url) { return size }
+        guard let image = NSImage(contentsOf: url) else { return nil }
+        return representationsSize(of: image)
+    }
+
+    /// ファイルの先頭の情報だけから求める（画像そのものは読まないので速い）。ImageIO で読めない形式は nil
+    nonisolated static func propertiesSize(of url: URL) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetCount(source) > 0,
+              let props = CGImageSourceCopyPropertiesAtIndex(
+                  source, Thumbnailer.largestImageIndex(of: source, url: url), nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        // EXIF の向きが 90° 回転（5〜8）なら、見た目どおりに幅と高さを入れ替える
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        return (5...8).contains(orientation) ? (h, w) : (w, h)
+    }
+
+    /// NSImage の実寸。入っている画像のいちばん大きいピクセル数。
+    /// ピクセル数を持たないもの（SVG などのベクター画像）は、ポイントの大きさ
+    nonisolated static func representationsSize(of image: NSImage) -> (width: Int, height: Int)? {
+        var w = 0, h = 0
+        for rep in image.representations {
+            w = max(w, rep.pixelsWide)
+            h = max(h, rep.pixelsHigh)
+        }
+        if w > 0, h > 0 { return (w, h) }
+        return image.size.integerPixelSize
+    }
+}
