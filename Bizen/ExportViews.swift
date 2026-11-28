@@ -44,9 +44,13 @@ struct OpenWithMenu: View {
                     Label {
                         Text(ViewerModel.applicationName(app))
                     } icon: {
+                        // アプリのアイコンを、色を付けたまま表示する（メニューでは、何もしないと単色にされたり、出なかったりする）
                         Image(nsImage: ViewerModel.applicationIcon(app))
+                            .renderingMode(.original)
                     }
                 }
+                // メニューの項目に、名前とアイコンの両方を出す
+                .labelStyle(.titleAndIcon)
             }
             Divider()
             Button("Other…") { model.openCurrentImageWithOtherApplication() }
