@@ -44,7 +44,7 @@ To check which Mac you have, choose Apple menu  > **About This Mac**. **Chip** s
 2. Move _Bizen_ to your **Applications** folder.
 3. Open _Bizen_.
 
-If macOS says that _Bizen_ can’t be opened because the developer can’t be verified, open **System Settings** > **Privacy & Security** and click **Open Anyway**.
+_Bizen_ is signed and notarized by Apple. The first time you open it, macOS asks whether you want to open an app downloaded from the internet. Click **Open**.
 
 ## :green_book: Usage
 
@@ -79,6 +79,7 @@ The arrow keys switch images when the image fits the window, and pan the image w
 | :-----------------------------: | :------------------------------------------------- |
 |              Drag               | Pan                                                |
 |              Wheel              | Zoom In / Out                                      |
+|        Two-Finger Scroll        | Zoom In / Out (Trackpad)                           |
 |              Pinch              | Zoom In / Out (Trackpad)                           |
 | Two-Finger Swipe (Left / Right) | Previous / Next Image (Trackpad, when Slide is on) |
 |          Double Click           | Fit to Window                                      |
@@ -90,6 +91,8 @@ The arrow keys switch images when the image fits the window, and pan the image w
 - **Bottom toolbar**: Thumbnails, Slideshow, image information, Exif information, zoom controls and Full Screen
 
 To show the Exif information of the current image, click the ⓘ button in the center of the bottom toolbar.
+
+When the folder has more than one image, the Previous (‹) and Next (›) buttons appear on the left and right of the image while the pointer is over it.
 
 The More button (…) in the top toolbar and the File menu have these commands:
 
@@ -114,7 +117,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 - Click the Slideshow button in the bottom toolbar to start a slideshow in full screen. If the image is zoomed in, it first returns to fit to window.
 - The slideshow shows the images in the folder in order and starts over from the first image after the last one. You can change the interval in the settings.
 - To stop the slideshow, click the Slideshow button again or press <kbd>Esc</kbd>. Full screen also ends.
-- During a slideshow, zooming, moving to the previous or next image, the thumbnail strip and moving to the Trash are not available.
+- During a slideshow, zooming, moving to the previous or next image, the thumbnail strip, moving to the Trash, editing and the commands in the More menu are not available.
 
 ### :mag: Comparing Images
 
@@ -122,7 +125,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 - Select more images to compare up to four at once (four images are shown in two rows). The images are shown in the order you selected them. While comparing, clicking a thumbnail also selects or deselects it.
 - Zooming and panning one image zooms and pans the others in the same way, so you can compare the same part of each image.
 - When you deselect images until only one is left, the comparison ends and that image is shown. Press <kbd>Esc</kbd> to end the comparison and return to the image you were viewing.
-- While comparing, moving to the previous or next image, rotating, sharing, printing, moving to the Trash, the slideshow and the Exif information are not available.
+- While comparing, moving to the previous or next image, rotating, sharing, printing, moving to the Trash, the slideshow, the Exif information, editing and the commands in the More menu are not available.
 
 ### :art: Editing
 
