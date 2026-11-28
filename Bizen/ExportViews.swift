@@ -44,11 +44,29 @@ struct OpenWithMenu: View {
                     Label {
                         Text(ViewerModel.applicationName(app))
                     } icon: {
+                        // アプリのアイコンを、色を付けたまま表示する（メニューでは、何もしないと単色にされたり、出なかったりする）
                         Image(nsImage: ViewerModel.applicationIcon(app))
+                            .renderingMode(.original)
                     }
                 }
+                // メニューの項目に、名前とアイコンの両方を出す
+                .labelStyle(.titleAndIcon)
             }
             Divider()
+            // Finder: 画像のファイルを選んだ状態で、そのフォルダを Finder で開く
+            if let finder = ViewerModel.finderURL {
+                Button {
+                    model.revealCurrentImageInFinder()
+                } label: {
+                    Label {
+                        Text(ViewerModel.applicationName(finder))
+                    } icon: {
+                        Image(nsImage: ViewerModel.applicationIcon(finder))
+                            .renderingMode(.original)
+                    }
+                }
+                .labelStyle(.titleAndIcon)
+            }
             Button("Other…") { model.openCurrentImageWithOtherApplication() }
         }
     }

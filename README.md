@@ -98,7 +98,7 @@ The More button (…) in the top toolbar and the File menu have these commands:
 - **Copy Image** (<kbd>Cmd</kbd>+<kbd>C</kbd>): Copy the current image, in the rotated orientation, to paste it into another app.
 - **Recognize Text**: Read the text in the image with macOS's Vision framework (the same technology as Live Text) and show it so that you can copy it.
 - **Set as Desktop Picture**: Use the current image as the desktop picture on all displays.
-- **Open With**: Open the current image in another app, such as Preview or Photos.
+- **Open With**: Open the current image in another app, such as Preview or Photos, or choose **Finder** to show the file in Finder.
 
 ### :tv: Full Screen
 

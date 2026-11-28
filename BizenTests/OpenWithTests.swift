@@ -50,6 +50,13 @@ struct OpenWithTests {
         #expect(ViewerModel().applicationsForCurrentImage().isEmpty)
     }
 
+    @Test("Finder の場所が分かる（「プログラムから開く」に Finder を出すため）")
+    func finderIsAvailable() throws {
+        let finder = try #require(ViewerModel.finderURL)
+        #expect(Bundle(url: finder)?.bundleIdentifier == "com.apple.finder")
+        #expect(ViewerModel.applicationName(finder) == "Finder")
+    }
+
     @Test("アプリの名前には「.app」を付けない")
     func applicationName() throws {
         let preview = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview"))
