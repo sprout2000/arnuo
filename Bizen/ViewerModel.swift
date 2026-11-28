@@ -64,8 +64,8 @@ final class ViewerModel: ObservableObject {
     @Published var textRecognitionTarget: TextRecognitionTarget?
     /// 編集中の画像と、その編集の内容（編集していなければ nil）
     @Published var editSession: EditSession?
-    /// 「プログラムから開く」に並べるアプリ（拡張子ごと。メニューを描くたびに探さないよう覚えておく）
-    var openWithApplicationsCache: [String: [URL]] = [:]
+    /// 「プログラムから開く」に並べるアプリ（拡張子ごと。メニューを描くたびに探さないよう、少しの間だけ覚えておく）
+    var openWithApplicationsCache: [String: (apps: [URL], date: Date)] = [:]
     /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
     @Published var rotations: [URL: Int] = [:] {
         didSet { prepareShareFile() }
@@ -317,7 +317,8 @@ final class ViewerModel: ObservableObject {
 
     /// 先読みしておく前後の画像（次・前）。スライドショー中は、最後の次は最初の画像
     func prefetchCandidates() -> [(url: URL, modified: Date?)] {
-        guard let index, files.count > 1 else { return [] }
+        // フォルダの中身が減った直後など、番号が一覧の範囲を外れていることがある
+        guard let index, files.indices.contains(index), files.count > 1 else { return [] }
         var indices = [index + 1, index - 1]
         if isSlideshowRunning { indices[0] = (index + 1) % files.count }
         var seen: Set<URL> = [files[index]]

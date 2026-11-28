@@ -91,6 +91,34 @@ struct KeyHandlingTests {
         #expect(currentName == "c.png")
     }
 
+    @Test("英字以外のキー配置（アラビア語など）でも、キーの位置で J・K・H が効く")
+    func nonLatinLayouts() {
+        // アラビア語のキー配置で J・K の位置のキーを押すと、英字ではない文字が来る
+        #expect(press(38, "ت"))
+        #expect(currentName == "d.png")
+        #expect(press(40, "ن"))
+        #expect(currentName == "c.png")
+        let before = model.showThumbnails
+        #expect(press(4, "ا"))
+        #expect(model.showThumbnails != before)
+    }
+
+    @Test("英字の配列が違っても（Dvorak など）、押した文字で判断する")
+    func latinLayoutsUseCharacters() {
+        // Dvorak では、US 配列の C の位置に「j」がある
+        #expect(press(8, "j"))
+        #expect(currentName == "d.png")
+    }
+
+    @Test("ショートカットとして見るキー")
+    func shortcutKey() {
+        #expect(ViewerModel.KeyPress(keyCode: 8, characters: "C").shortcutKey == "c")
+        #expect(ViewerModel.KeyPress(keyCode: 8, characters: "ؤ").shortcutKey == "c")
+        #expect(ViewerModel.KeyPress(keyCode: 29, characters: "٠").shortcutKey == "0")
+        #expect(ViewerModel.KeyPress(keyCode: 0, characters: "ش").shortcutKey == nil)
+        #expect(ViewerModel.KeyPress(keyCode: 38, characters: nil).shortcutKey == "j")
+    }
+
     // MARK: - 比較表示中
 
     @Test("比較表示中の Esc で、比較をやめる")

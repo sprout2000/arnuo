@@ -40,19 +40,24 @@ struct ImageActionTests {
 
     // MARK: - 壁紙に設定
 
-    @Test("回していない JPEG・PNG は、元のファイルをそのまま壁紙にする")
-    func desktopPictureUsesOriginal() throws {
+    @Test("回していない JPEG・PNG も、元のファイルではなくコピーを壁紙にする（写真を動かしても壁紙が消えない）")
+    func desktopPictureCopiesOriginal() throws {
         let folder = try TemporaryFolder()
         let jpeg = try folder.writeImage("a.jpg", type: .jpeg)
-        let png = try folder.writeImage("b.png", type: .png)
         let output = folder.url.appendingPathComponent("out", isDirectory: true)
-        #expect(ViewerModel.desktopPictureFile(for: jpeg, quarterTurns: 0, folder: output) == jpeg)
-        #expect(ViewerModel.desktopPictureFile(for: png, quarterTurns: 0, folder: output) == png)
-        #expect(!FileManager.default.fileExists(atPath: output.path))
+        let file = try #require(ViewerModel.desktopPictureFile(for: jpeg, quarterTurns: 0, folder: output))
+        #expect(file != jpeg)
+        #expect(file.deletingLastPathComponent().standardizedFileURL == output.standardizedFileURL)
+        #expect(file.pathExtension == "jpg")
+        // 中身は元のファイルと同じ
+        #expect(try Data(contentsOf: file) == Data(contentsOf: jpeg))
+        // 元の写真を消しても、壁紙のファイルは残る
+        try FileManager.default.removeItem(at: jpeg)
+        #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
-    @Test("回しているときや、macOS がそのまま使えない形式は、向きを反映した HEIC を作る。前に作ったものは消す")
-    func desktopPictureMakesCopy() throws {
+    @Test("回しているときや、macOS がそのまま使えない形式は、向きを反映した HEIC を作る")
+    func desktopPictureMakesHEIC() throws {
         let folder = try TemporaryFolder()
         let png = try folder.writeImage("a.png", width: 40, height: 20)
         let gif = try folder.writeImage("b.gif", width: 40, height: 20, type: .gif)
@@ -65,8 +70,22 @@ struct ImageActionTests {
 
         let converted = try #require(ViewerModel.desktopPictureFile(for: gif, quarterTurns: 0, folder: output))
         #expect(converted.pathExtension == "heic")
-        let files = try FileManager.default.contentsOfDirectory(atPath: output.path)
-        #expect(files == [converted.lastPathComponent])
+    }
+
+    @Test("前に作った壁紙のコピーは、新しい順に決まった数だけ残す（別のデスクトップで使っているかもしれない）")
+    func desktopPictureKeepsRecentCopies() throws {
+        let folder = try TemporaryFolder()
+        let png = try folder.writeImage("a.png")
+        let output = folder.url.appendingPathComponent("out", isDirectory: true)
+        var made: [URL] = []
+        for _ in 0..<5 {
+            made.append(try #require(ViewerModel.desktopPictureFile(for: png, quarterTurns: 0, folder: output,
+                                                                    keepCount: 3)))
+            // 作った時刻で古さを見分けるので、少し間を空ける
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        let remaining = Set(try FileManager.default.contentsOfDirectory(atPath: output.path))
+        #expect(remaining == Set(made.suffix(3).map(\.lastPathComponent)))
     }
 
     // MARK: - テキストの読み取り

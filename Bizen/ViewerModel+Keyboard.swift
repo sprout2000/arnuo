@@ -57,6 +57,20 @@ extension ViewerModel {
             self.init(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
                       modifierFlags: event.modifierFlags, isARepeat: event.isARepeat)
         }
+
+        /// ショートカットとして見るキー（小文字）。英字や数字・記号が来ればそれを使い、
+        /// アラビア語・ヒンディー語・ロシア語などのキー配置で英字以外が来たときは、キーの位置で判断する
+        var shortcutKey: String? {
+            if let characters, !characters.isEmpty, characters.allSatisfy(\.isASCII) {
+                return characters.lowercased()
+            }
+            return Self.keysByPosition[keyCode]
+        }
+
+        /// キーの位置（キーコード）と、英字の配列（US）でのキー
+        static let keysByPosition: [UInt16: String] = [
+            8: "c", 38: "j", 40: "k", 4: "h", 34: "i", 31: "o", 29: "0", 24: "=", 27: "-"
+        ]
     }
 
     /// 画像のウィンドウで押されたキーを処理する。処理したら true（ほかには渡さない）
@@ -77,7 +91,7 @@ extension ViewerModel {
         // 右から左に書く言語（アラビア語など）では、画面の並びに合わせて ← が次、→ が前
         if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
             // ⌘C: 表示中の画像をコピー（キーボードの配列に関係なく「C」のキーで）
-            if event.characters?.lowercased() == "c" {
+            if event.shortcutKey == "c" {
                 guard canExport else { return false }
                 copyCurrentImage()
                 return true
@@ -126,7 +140,7 @@ extension ViewerModel {
         default: break
         }
 
-        guard let key = event.characters?.lowercased() else { return false }
+        guard let key = event.shortcutKey else { return false }
 
         switch key {
         case "j": next()
