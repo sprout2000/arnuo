@@ -796,15 +796,22 @@ struct ImageInfo {
             let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey])
             let kind = values?.localizedTypeDescription ?? url.pathExtension.uppercased()
             let fileSize = values?.fileSize.map(Int64.init)
-            return ImageInfo(format: formatName(of: url), kind: kind,
-                             fileSize: fileSize, pixelSize: ImageSize.pixelSize(of: url))
+            // 形式と大きさは、同じ読み口から読む（画像を切り替えるたびに、ファイルを 2 回開かないように）
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil)
+            return ImageInfo(format: formatName(of: url, source: source), kind: kind,
+                             fileSize: fileSize, pixelSize: ImageSize.pixelSize(of: url, source: source))
         }.value
     }
 
     /// 形式の名前。中身から分かればそれを使い（拡張子と中身が違っても正しく出る）、分からなければ拡張子から決める
     static func formatName(of url: URL) -> String {
+        formatName(of: url, source: CGImageSourceCreateWithURL(url as CFURL, nil))
+    }
+
+    /// すでに開いた ImageIO の読み口（source）を使って、形式の名前を決める。source が nil なら拡張子から決める
+    static func formatName(of url: URL, source: CGImageSource?) -> String {
         var ext = url.pathExtension.lowercased()
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        if let source,
            let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
            let preferred = type.preferredFilenameExtension {
             ext = preferred.lowercased()

@@ -8,15 +8,25 @@ enum ImageSize {
     /// ICO・ICNS は、中に入っている画像のうちいちばん大きいもの（表示に使う画像と同じ）。
     /// ImageIO で読めない形式（SVG など）は、NSImage で読んで求める
     nonisolated static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
-        if let size = propertiesSize(of: url) { return size }
+        pixelSize(of: url, source: CGImageSourceCreateWithURL(url as CFURL, nil))
+    }
+
+    /// すでに開いた ImageIO の読み口（source）を使って求める（同じファイルを何度も開かないように）。
+    /// source が nil なら、ImageIO で読めない形式として NSImage で読む
+    nonisolated static func pixelSize(of url: URL, source: CGImageSource?) -> (width: Int, height: Int)? {
+        if let source, let size = propertiesSize(of: source, url: url) { return size }
         guard let image = NSImage(contentsOf: url) else { return nil }
         return representationsSize(of: image)
     }
 
     /// ファイルの先頭の情報だけから求める（画像そのものは読まないので速い）。ImageIO で読めない形式は nil
     nonisolated static func propertiesSize(of url: URL) -> (width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              CGImageSourceGetCount(source) > 0,
+        CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { propertiesSize(of: $0, url: url) }
+    }
+
+    /// すでに開いた ImageIO の読み口（source）の、先頭の情報から求める
+    nonisolated static func propertiesSize(of source: CGImageSource, url: URL) -> (width: Int, height: Int)? {
+        guard CGImageSourceGetCount(source) > 0,
               let props = CGImageSourceCopyPropertiesAtIndex(
                   source, Thumbnailer.largestImageIndex(of: source, url: url), nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int,
