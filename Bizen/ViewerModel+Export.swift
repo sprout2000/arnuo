@@ -459,6 +459,17 @@ extension ViewerModel {
                                 configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
 
+    /// Finder の場所（「プログラムから開く」に出す）
+    nonisolated static var finderURL: URL? {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder")
+    }
+
+    /// 表示中の画像のファイルを、Finder で選んだ状態で表示する
+    func revealCurrentImageInFinder() {
+        guard canExport, let url = currentURL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
     /// 一覧にないアプリを選んで、表示中の画像を開く
     func openCurrentImageWithOtherApplication() {
         guard canExport else { return }

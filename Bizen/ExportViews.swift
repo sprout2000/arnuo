@@ -53,6 +53,20 @@ struct OpenWithMenu: View {
                 .labelStyle(.titleAndIcon)
             }
             Divider()
+            // Finder: 画像のファイルを選んだ状態で、そのフォルダを Finder で開く
+            if let finder = ViewerModel.finderURL {
+                Button {
+                    model.revealCurrentImageInFinder()
+                } label: {
+                    Label {
+                        Text(ViewerModel.applicationName(finder))
+                    } icon: {
+                        Image(nsImage: ViewerModel.applicationIcon(finder))
+                            .renderingMode(.original)
+                    }
+                }
+                .labelStyle(.titleAndIcon)
+            }
             Button("Other…") { model.openCurrentImageWithOtherApplication() }
         }
     }
