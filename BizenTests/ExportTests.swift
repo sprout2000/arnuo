@@ -51,6 +51,18 @@ struct ExportTests {
         #expect(result.width == 40 && result.height == 60)
     }
 
+    @Test("ICO は、中のいちばん大きい画像の大きさで保存する（サイズ変更の画面と同じ）")
+    func exportsLargestIconImage() throws {
+        let folder = try TemporaryFolder()
+        let source = try folder.writeIcon("app.ico", sizes: [16, 64, 32])
+        let destination = folder.file("app.png")
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 0, maxPixel: nil, to: destination, format: .png))
+        let result = try info(of: destination)
+        let expected = try #require(ViewerModel.exportSize(of: source, quarterTurns: 0))
+        #expect(result.width == expected.width && result.height == expected.height)
+        #expect(result.width == 64)
+    }
+
     @Test("回して見ている画像は、その向きで保存する")
     func appliesViewRotation() throws {
         let folder = try TemporaryFolder()

@@ -1108,7 +1108,7 @@ final class CanvasView: NSView {
             // 先読みしてあれば、その画像を使う（サムネイルより細かい）
             if let decoded = decodedCache.first(where: { $0.key.url == neighbor.url
                                                          && $0.key.modified == neighbor.modified })?.value,
-               let cg = decoded.cgImage ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+               let cg = decoded.processingImage {
                 neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: cg, size: decoded.size,
                                                               quarterTurns: neighbor.quarterTurns)
                 continue

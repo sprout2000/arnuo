@@ -244,8 +244,7 @@ enum EditRenderer {
     /// 元の大きさの画像に編集を反映して保存する（元のファイルは変えない）
     static func export(from url: URL, settings: EditSettings, to destination: URL, format: ExportFormat) -> Bool {
         guard let decoded = CanvasView.decodeImage(at: url),
-              let source = decoded.cgImage
-                ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+              let source = decoded.processingImage else { return false }
         // 背景を変えるときは、元の大きさの画像で、写っている人や物の範囲を求め直す
         let mask = settings.background == .none ? nil : SubjectMask.make(for: source)
         guard let edited = render(source, settings, mask: mask) else { return false }

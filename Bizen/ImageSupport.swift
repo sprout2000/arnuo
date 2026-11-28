@@ -38,3 +38,14 @@ enum ImageSize {
         return image.size.integerPixelSize
     }
 }
+
+extension CanvasView.DecodedImage {
+    /// 処理（保存・コピー・編集など）に使う CGImage。
+    /// ImageIO で読んだものはそのまま使い、NSImage で読んだもの（GIF・SVG・ICO・ICNS）は実寸（size）で描いて作る
+    /// （ICO・ICNS は、中に入っている画像のうちいちばん大きいものの大きさになる）
+    var processingImage: CGImage? {
+        if let cgImage { return cgImage }
+        var rect = CGRect(origin: .zero, size: size)
+        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+    }
+}

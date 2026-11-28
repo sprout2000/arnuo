@@ -62,8 +62,7 @@ final class EditSession: ObservableObject {
         Task { [weak self] in
             let loaded = await Task.detached(priority: .userInitiated) { () -> SendableImage? in
                 guard let decoded = CanvasView.decodeImage(at: url, maxPixel: EditSession.previewPixelLength),
-                      let cgImage = decoded.cgImage
-                        ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+                      let cgImage = decoded.processingImage else { return nil }
                 return SendableImage(cgImage: cgImage)
             }.value
             guard let self else { return }

@@ -286,8 +286,7 @@ extension ViewerModel {
     /// maxPixel があれば、長い辺をその大きさに縮める。保存・コピー・文字の認識・共有用のコピーで使う
     nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
         guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
-              let cgImage = decoded.cgImage
-                ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+              let cgImage = decoded.processingImage else { return nil }
         // ImageIO で読めない形式（SVG・GIF など）は、読み込みでは縮めていないので、ここで縮める
         var image = cgImage
         if let maxPixel, max(image.width, image.height) > maxPixel {
