@@ -130,4 +130,11 @@ struct NavigationTests {
         #expect(model.files.isEmpty)
         #expect(model.currentURL == nil)
     }
+
+    @Test("表示中の番号が一覧の範囲を外れていても、先読みで落ちない")
+    func prefetchWithStaleIndex() {
+        model.open(url: folder.file("b.png"))
+        model.index = 99
+        #expect(model.prefetchCandidates().isEmpty)
+    }
 }

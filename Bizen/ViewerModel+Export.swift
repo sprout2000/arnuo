@@ -358,30 +358,59 @@ extension ViewerModel {
             .appendingPathComponent("Desktop Pictures", isDirectory: true)
     }
 
-    /// 壁紙にするファイル。macOS がそのまま使える形式で、回していなければ元のファイルを使う。
-    /// それ以外は、向きを反映した HEIC を folder に作る（前に作ったものは消す）
-    nonisolated static func desktopPictureFile(for url: URL, quarterTurns: Int, folder: URL) -> URL? {
-        let usable: [UTType] = [.jpeg, .png, .heic, .heif, .tiff]
-        if quarterTurns == 0, let type = UTType(filenameExtension: url.pathExtension),
-           usable.contains(where: { type.conforms(to: $0) }) {
-            return url
-        }
+    /// 壁紙にするファイル。いつも folder にコピーを作り、それを使う
+    /// （元のファイルを使うと、あとで写真を動かしたり消したりしたときに、壁紙が消えてしまうため）。
+    /// macOS がそのまま使える形式で、回していなければファイルをそのままコピーし、
+    /// それ以外は向きを反映した HEIC にする。前に作ったものは、新しい順に keepCount 個まで残す
+    /// （別のデスクトップ〈操作スペース〉で、まだ使っているかもしれないため）
+    nonisolated static func desktopPictureFile(for url: URL, quarterTurns: Int, folder: URL,
+                                               keepCount: Int = desktopPictureKeepCount) -> URL? {
         let fileManager = FileManager.default
         do {
             try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
             return nil
         }
+        let usable: [UTType] = [.jpeg, .png, .heic, .heif, .tiff]
+        let copiesAsIs = quarterTurns == 0
+            && UTType(filenameExtension: url.pathExtension).map { type in usable.contains { type.conforms(to: $0) } } == true
         // 名前を毎回変える（同じ名前だと、macOS が前の壁紙を使い続けることがある）
-        let name = url.deletingPathExtension().lastPathComponent + "-" + UUID().uuidString.prefix(8) + ".heic"
+        let fileExtension = copiesAsIs ? url.pathExtension.lowercased() : "heic"
+        let name = url.deletingPathExtension().lastPathComponent + "-" + UUID().uuidString.prefix(8) + "." + fileExtension
         let destination = folder.appendingPathComponent(name)
-        guard exportImage(from: url, quarterTurns: quarterTurns, maxPixel: nil, to: destination, format: .heic)
-        else { return nil }
-        let old = (try? fileManager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        for file in old where file.lastPathComponent != name {
+        if copiesAsIs {
+            do {
+                try fileManager.copyItem(at: url, to: destination)
+            } catch {
+                return nil
+            }
+        } else {
+            guard exportImage(from: url, quarterTurns: quarterTurns, maxPixel: nil, to: destination, format: .heic)
+            else { return nil }
+        }
+        // コピーは元のファイルの日時を引き継ぐので、作った時刻にそろえる（古いものを見分けるため）
+        try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: destination.path)
+        removeOldDesktopPictures(in: folder, keeping: destination, keepCount: keepCount)
+        return destination
+    }
+
+    /// 壁紙のコピーを、新しいものから何枚まで残すか
+    nonisolated static let desktopPictureKeepCount = 5
+
+    /// 壁紙のコピーを、新しい順に keepCount 個だけ残して消す（いま作ったものは必ず残す）
+    nonisolated static func removeOldDesktopPictures(in folder: URL, keeping current: URL, keepCount: Int) {
+        let fileManager = FileManager.default
+        let files = (try? fileManager.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey],
+            options: .skipsHiddenFiles)) ?? []
+        func date(_ file: URL) -> Date {
+            (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        let older = files.filter { $0.lastPathComponent != current.lastPathComponent }
+            .sorted { date($0) > date($1) }
+        for file in older.dropFirst(max(keepCount - 1, 0)) {
             try? fileManager.removeItem(at: file)
         }
-        return destination
     }
 
     private func showDesktopPictureFailedAlert() {
@@ -395,10 +424,15 @@ extension ViewerModel {
     // MARK: ほかのアプリで開く
 
     /// 表示中の画像を開けるアプリ。いつも使うアプリ（既定のアプリ）を先頭にし、Bizen 自身は除く
-    func applicationsForCurrentImage() -> [URL] {
+    /// アプリを入れたり、いつも使うアプリを変えたりしたら反映されるよう、覚えておくのは少しの間だけにする
+    /// - Parameter now: いまの時刻（テストで時間を進めるため）
+    func applicationsForCurrentImage(now: Date = Date()) -> [URL] {
         guard let url = currentURL else { return [] }
         let key = url.pathExtension.lowercased()
-        if let cached = openWithApplicationsCache[key] { return cached }
+        if let cached = openWithApplicationsCache[key],
+           now.timeIntervalSince(cached.date) < Self.openWithCacheLifetime {
+            return cached.apps
+        }
         let workspace = NSWorkspace.shared
         let ownID = Bundle.main.bundleIdentifier
         var seen: Set<String> = []
@@ -411,9 +445,12 @@ extension ViewerModel {
             guard id != ownID, seen.insert(id).inserted else { continue }
             apps.append(app)
         }
-        openWithApplicationsCache[key] = apps
+        openWithApplicationsCache[key] = (apps, now)
         return apps
     }
+
+    /// 「プログラムから開く」のアプリを覚えておく時間（秒）
+    nonisolated static let openWithCacheLifetime: TimeInterval = 5
 
     /// 表示中の画像を、指定したアプリで開く（元のファイルを開く。表示上の回転は反映しない）
     func openCurrentImage(withApplication appURL: URL) {

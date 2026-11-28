@@ -27,6 +27,24 @@ struct OpenWithTests {
         #expect(Set(identifiers).count == identifiers.count)
     }
 
+    @Test("並べるアプリは少しの間だけ覚えておき、時間がたったら調べ直す（新しく入れたアプリを反映するため）")
+    func applicationsCacheExpires() throws {
+        let folder = try TemporaryFolder()
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        folder.closesBeforeRemoval(model)
+        model.open(url: try folder.writeImage("a.png"))
+
+        let start = Date()
+        let apps = model.applicationsForCurrentImage(now: start)
+        // 覚えている一覧を差し替えて、調べ直したかどうかを見分ける
+        let fake = [URL(fileURLWithPath: "/Applications/Fake.app")]
+        model.openWithApplicationsCache["png"] = (fake, start)
+        #expect(model.applicationsForCurrentImage(now: start.addingTimeInterval(1)) == fake)
+        let later = start.addingTimeInterval(ViewerModel.openWithCacheLifetime + 1)
+        #expect(model.applicationsForCurrentImage(now: later) == apps)
+    }
+
     @Test("画像を開いていなければ、アプリは並べない")
     func noApplicationsWithoutImage() {
         #expect(ViewerModel().applicationsForCurrentImage().isEmpty)
