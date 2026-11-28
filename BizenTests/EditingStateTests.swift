@@ -79,4 +79,38 @@ struct EditingStateTests {
         #expect(!model.isEditing)
         #expect(model.currentURL?.lastPathComponent == "c.png")
     }
+
+    // MARK: - 編集した画像の保存
+
+    @Test("保存できたら、その編集を終える")
+    func finishingSaveEndsThatSession() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.isSaving = true
+        model.finishSavingEditedCopy(session, saved: true)
+        #expect(!session.isSaving)
+        #expect(!model.isEditing)
+    }
+
+    @Test("保存できなかったら、編集を続けられる")
+    func failedSaveKeepsEditing() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.isSaving = true
+        model.finishSavingEditedCopy(session, saved: false)
+        #expect(!session.isSaving)
+        #expect(model.editSession === session)
+    }
+
+    @Test("保存中に別の編集を始めていたら、保存が終わってもそちらは閉じない")
+    func finishingSaveKeepsNewerSession() throws {
+        model.startEditing()
+        let old = try #require(model.editSession)
+        old.isSaving = true
+        model.endEditing()
+        model.startEditing()
+        let newer = try #require(model.editSession)
+        model.finishSavingEditedCopy(old, saved: true)
+        #expect(model.editSession === newer)
+    }
 }

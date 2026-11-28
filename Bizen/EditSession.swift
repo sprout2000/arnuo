@@ -22,6 +22,8 @@ final class EditSession: ObservableObject {
     @Published private(set) var filterThumbnails: [EditFilter: CGImage] = [:]
     /// 画像を読み込めなかったか
     @Published private(set) var failedToLoad = false
+    /// 編集した画像を保存している途中か（その間は編集できない）
+    @Published var isSaving = false
 
     // マークアップの道具（編集の内容ではなく、画面の状態）
     @Published var markupTool: MarkupTool = .pen

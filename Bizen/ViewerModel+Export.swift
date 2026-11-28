@@ -90,11 +90,13 @@ extension ViewerModel {
     /// - Parameters:
     ///   - url: 元の画像（最初に出す名前と形式、保存先のフォルダに使う）
     ///   - export: 書き出す処理（裏のスレッドで動かす）
-    ///   - completion: 保存できたときに呼ぶ
+    ///   - started: 保存先が決まり、書き出しを始めるときに呼ぶ
+    ///   - completion: 書き出しが終わったときに呼ぶ（保存できたか）
     func presentSavePanel(for url: URL, size: (width: Int, height: Int)?, suffix: String? = nil,
                                   preferredFormat: ExportFormat? = nil,
+                                  started: (() -> Void)? = nil,
                                   export: @escaping @Sendable (URL, ExportFormat) -> Bool,
-                                  completion: (() -> Void)? = nil) {
+                                  completion: ((Bool) -> Void)? = nil) {
         let panel = NSSavePanel()
         let accessory = SaveFormatAccessory(panel: panel, format: preferredFormat ?? ExportFormat.matching(url))
         panel.accessoryView = accessory.view
@@ -104,13 +106,11 @@ extension ViewerModel {
         panel.isExtensionHidden = false
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         let format = accessory.format
+        started?()
         Task { [weak self] in
             let saved = await Task.detached(priority: .userInitiated) { export(destination, format) }.value
-            if saved {
-                completion?()
-            } else {
-                self?.showSaveFailedAlert(for: destination)
-            }
+            completion?(saved)
+            if !saved { self?.showSaveFailedAlert(for: destination) }
         }
     }
 
