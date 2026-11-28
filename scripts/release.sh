@@ -7,7 +7,6 @@
 #                                       ~/Downloads に書き出した Bizen.app を確かめて zip にする
 #
 # 署名と公証は、Xcode の Organizer の「Distribute App」で行う（このスクリプトでは行わない）。
-# 手順の全体は RELEASING.md を見る。
 
 set -euo pipefail
 

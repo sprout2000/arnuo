@@ -144,24 +144,6 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
 
-## :hammer_and_wrench: Building from Source
-
-Requirements:
-
-- macOS 14 Sonoma or later
-- A Mac with Apple silicon (the project builds for Apple silicon only by default)
-- Xcode 16 or later
-
-```sh
-git clone https://github.com/sprout2000/Bizen.git
-cd Bizen
-open Bizen.xcodeproj
-```
-
-Select the _Bizen_ scheme and choose **Product** > **Run** (<kbd>Cmd</kbd>+<kbd>R</kbd>).
-
-To make a release, see [RELEASING.md](RELEASING.md).
-
 ## :page_facing_up: License
 
 _Bizen_ is released under the [MIT License](./LICENSE.md).
