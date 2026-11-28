@@ -47,6 +47,27 @@ struct ImageSizeTests {
         #expect(size.height == 80)
     }
 
+    @Test("情報欄は、1 回開いたファイルから形式と大きさを読む（PNG）")
+    func infoReadsFormatAndSizeTogether() async throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 30, height: 10)
+        let info = await ImageInfo.load(url)
+        #expect(info.format == "PNG")
+        let size = try #require(info.pixelSize)
+        #expect(size.width == 30 && size.height == 10)
+    }
+
+    @Test("ImageIO で読めない SVG も、情報欄に形式と大きさが出る")
+    func infoForSVG() async throws {
+        let folder = try TemporaryFolder()
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="10" height="10"/></svg>"#
+        let url = try folder.writeText("a.svg", svg)
+        let info = await ImageInfo.load(url)
+        #expect(info.format == "SVG")
+        let size = try #require(info.pixelSize)
+        #expect(size.width == 120 && size.height == 80)
+    }
+
     @Test("読めないファイルは nil")
     func unreadableFile() throws {
         let folder = try TemporaryFolder()
