@@ -26,6 +26,7 @@ struct EditView: View {
                 .frame(width: 300)
                 .background(.bar)
             }
+            .disabled(session.isSaving)   // 保存している間は編集できない
         }
         .confirmationDialog("Discard your edits?", isPresented: $confirmingDiscard) {
             Button("Discard", role: .destructive) { model.endEditing() }
@@ -36,7 +37,7 @@ struct EditView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Button("Reset") { session.reset() }
-                .disabled(!session.hasChanges)
+                .disabled(!session.hasChanges || session.isSaving)
             Spacer()
             Picker("Edit", selection: $session.tab) {
                 ForEach(EditTab.allCases) { Text($0.title).tag($0) }
@@ -44,6 +45,7 @@ struct EditView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            .disabled(session.isSaving)
             Spacer()
             Button("Cancel") {
                 if session.hasChanges {
@@ -53,9 +55,18 @@ struct EditView: View {
                 }
             }
             .keyboardShortcut(.cancelAction)
-            Button("Save as Copy…") { model.saveEditedCopy() }
-                .buttonStyle(.borderedProminent)
-                .disabled(session.preview == nil)
+            .disabled(session.isSaving)
+            if session.isSaving {
+                // 保存が終わるまで、ボタンの代わりに進み具合を出す
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text("Saving…")
+                }
+            } else {
+                Button("Save as Copy…") { model.saveEditedCopy() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(session.preview == nil)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
