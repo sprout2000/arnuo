@@ -40,6 +40,17 @@ struct ExportTests {
         #expect(result.width == 100 && result.height == 50)
     }
 
+    @Test("SVG も、縮めてから回して保存する（ImageIO で読めない形式）")
+    func resizesAndRotatesSVG() throws {
+        let folder = try TemporaryFolder()
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="10" height="10"/></svg>"#
+        let source = try folder.writeText("a.svg", svg)
+        let destination = folder.file("a.png")
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 1, maxPixel: 60, to: destination, format: .png))
+        let result = try info(of: destination)
+        #expect(result.width == 40 && result.height == 60)
+    }
+
     @Test("回して見ている画像は、その向きで保存する")
     func appliesViewRotation() throws {
         let folder = try TemporaryFolder()

@@ -934,15 +934,11 @@ final class ViewerModel: ObservableObject {
         }
 
         // 回した画像を PNG で書き出す（名前は「元の名前.png」）
-        guard let image = CanvasView.decodeImage(at: url)?.image,   // EXIF の向きは反映済み
-              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let rotated = rotate(cgImage, quarterTurns: turns) else { return nil }
+        guard let rotated = decodedImage(at: url, quarterTurns: turns, maxPixel: nil),   // EXIF の向きも反映する
+              let data = encode(rotated, type: .png) else { return nil }
         let destinationURL = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent)
             .appendingPathExtension("png")
-        guard let destination = CGImageDestinationCreateWithURL(
-                destinationURL as CFURL, UTType.png.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, rotated, nil)
-        return CGImageDestinationFinalize(destination) ? destinationURL : nil
+        return (try? data.write(to: destinationURL)) != nil ? destinationURL : nil
     }
 
     /// EXIF の向き（1〜8）を、右（時計回り）に quarterTurns 回まわしたときの向き

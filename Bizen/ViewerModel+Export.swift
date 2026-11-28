@@ -154,17 +154,8 @@ extension ViewerModel {
     /// Exif・GPS などの情報は引き継ぐ。元のファイルに上書きするときも、書き終えてから入れ替えるので安全
     nonisolated static func exportImage(from url: URL, quarterTurns: Int, maxPixel: Int?,
                                         to destinationURL: URL, format: ExportFormat) -> Bool {
-        guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
-              let cgImage = decoded.cgImage
-                ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
-        // ImageIO で読めない形式（SVG・GIF など）は、読み込みでは縮めていないので、ここで縮める
-        var image = cgImage
-        if let maxPixel, max(image.width, image.height) > maxPixel {
-            guard let scaled = scaled(image, maxPixel: maxPixel) else { return false }
-            image = scaled
-        }
-        guard let rotated = rotate(image, quarterTurns: quarterTurns) else { return false }
-        return writeImage(rotated, metadataFrom: url, to: destinationURL, format: format)
+        guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel) else { return false }
+        return writeImage(image, metadataFrom: url, to: destinationURL, format: format)
     }
 
     /// 画像をファイルに書き出す。元の画像の Exif などの情報を引き継ぐ。
@@ -291,11 +282,13 @@ extension ViewerModel {
         return (png, tiff)
     }
 
-    /// 画像を読み込み、表示上の回転を反映した CGImage にする（EXIF の向きも反映する）
+    /// 画像を読み込み、表示上の回転を反映した CGImage にする（EXIF の向きも反映する）。
+    /// maxPixel があれば、長い辺をその大きさに縮める。保存・コピー・文字の認識・共有用のコピーで使う
     nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
         guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
               let cgImage = decoded.cgImage
                 ?? decoded.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        // ImageIO で読めない形式（SVG・GIF など）は、読み込みでは縮めていないので、ここで縮める
         var image = cgImage
         if let maxPixel, max(image.width, image.height) > maxPixel {
             guard let scaled = scaled(image, maxPixel: maxPixel) else { return nil }
