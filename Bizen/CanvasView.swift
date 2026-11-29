@@ -52,6 +52,20 @@ final class CanvasView: NSView {
     private var isFrameAnimated = false
     /// コマ送りの番号。止めたり別の画像に切り替えたりしたら、前のコマ送りは次のコマで終わる
     private var frameAnimationGeneration = 0
+    /// APNG・アニメーション WebP をコマ送りしているか
+    private var isFrameAnimationRunning = false
+
+    /// 動く画像（GIF・APNG・WebP）を再生しているか
+    var isAnimating: Bool { animationTimer != nil || isFrameAnimationRunning }
+
+    /// 動く画像の再生を止めておくか（編集画面の下に隠れている間など）。
+    /// 解除すると、また再生を始める
+    var isAnimationPaused = false {
+        didSet {
+            guard isAnimationPaused != oldValue else { return }
+            if isAnimationPaused { stopAnimation() } else { startAnimationIfNeeded() }
+        }
+    }
     nonisolated(unsafe) private var resetTimer: Timer?
     nonisolated(unsafe) private var zoomTimer: Timer?
     private var targetZoom: CGFloat = 1
@@ -430,7 +444,8 @@ final class CanvasView: NSView {
     /// 拡大して、縮小して読み込んだ画像では細かさが足りなくなったら、元の大きさで読み直す。
     /// 読み直している間は、縮小した画像を引き伸ばして表示しておく（縮尺や表示位置はそのまま）
     private func loadFullResolutionIfNeeded() {
-        guard isReducedImage, !fullResolutionRequested, let url, image != nil else { return }
+        // 動く APNG・WebP は、ImageIO から届く元の大きさのコマを表示しているので、読み直さない
+        guard isReducedImage, !isFrameAnimated, !fullResolutionRequested, let url, image != nil else { return }
         let backing = window?.backingScaleFactor ?? 2
         // 今の縮尺で画面に表示される、画像の長い辺の大きさ（画面のピクセル数）
         let shownLength = max(baseSize.width, baseSize.height) * currentScale * backing
@@ -479,6 +494,7 @@ final class CanvasView: NSView {
 
     private func startAnimationIfNeeded() {
         stopAnimation()
+        guard !isAnimationPaused else { return }
         // GIF は NSImage で読んでいるので、NSBitmapImageRep のコマを送る
         if let rep = image?.representations.first as? NSBitmapImageRep,
            let count = rep.value(forProperty: .frameCount) as? Int, count > 1 {
@@ -501,6 +517,7 @@ final class CanvasView: NSView {
         guard let url else { return }
         frameAnimationGeneration += 1
         let generation = frameAnimationGeneration
+        isFrameAnimationRunning = true
         let status = CGAnimateImageAtURLWithBlock(url as CFURL, nil) { [weak self] _, frame, stop in
             let keepsGoing = MainActor.assumeIsolated { () -> Bool in
                 // 止めた・別の画像に切り替えた・画面を閉じたあとのコマは使わず、コマ送りを終える
@@ -511,7 +528,10 @@ final class CanvasView: NSView {
             }
             if !keepsGoing { stop.pointee = true }
         }
-        if status != noErr { animatedFrame = nil }
+        if status != noErr {
+            animatedFrame = nil
+            isFrameAnimationRunning = false
+        }
     }
 
     private func scheduleNextFrame(_ rep: NSBitmapImageRep, count: Int) {
@@ -532,6 +552,7 @@ final class CanvasView: NSView {
         animationTimer = nil
         // APNG・WebP のコマ送りは、次のコマが届いたときに終わる。表示は最初のコマ（読み込んだ画像）に戻す
         frameAnimationGeneration += 1
+        isFrameAnimationRunning = false
         if animatedFrame != nil {
             animatedFrame = nil
             needsDisplay = true
@@ -1513,6 +1534,8 @@ struct ImageCanvas: NSViewRepresentable {
     /// SwiftUI は、この構造体の値が変わったときだけ updateNSView を呼ぶので、
     /// model から読むのではなく、値として受け取る（スライドショーを止めたときに確実に解除するため）
     var zoomLocked: Bool = false
+    /// 動く画像の再生を止めておくか（編集画面の下に隠れている間）
+    var pausesAnimation: Bool = false
     let model: ViewerModel
 
     func makeNSView(context: Context) -> CanvasView {
@@ -1528,6 +1551,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.source = .init(url: url, modified: modified)
         view.bottomInset = bottomInset
         view.zoomLocked = zoomLocked
+        view.isAnimationPaused = pausesAnimation
         model.canvas = view
         return view
     }
@@ -1537,6 +1561,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.source = .init(url: url, modified: modified)
         view.bottomInset = bottomInset
         view.zoomLocked = zoomLocked   // スライドショー中はズームできない
+        view.isAnimationPaused = pausesAnimation
         model.canvas = view
     }
 }

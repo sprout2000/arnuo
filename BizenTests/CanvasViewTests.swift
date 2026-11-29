@@ -196,4 +196,39 @@ struct CanvasViewTests {
         // 画像は 3000 × 2250 なので、高さの 5% = 112.5 ポイント
         #expect(isClose(canvas.displayOffset.y, 112.5))
     }
+
+    // MARK: - 動く画像
+
+    @Test("APNG は再生し、止めておく間は再生せず、解除するとまた再生する")
+    func pausesAnimatedImage() async throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        canvas.source = .init(url: url, modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(canvas.hasImage)
+        #expect(canvas.isAnimating)
+
+        canvas.isAnimationPaused = true
+        #expect(!canvas.isAnimating)
+
+        canvas.isAnimationPaused = false
+        #expect(canvas.isAnimating)
+    }
+
+    @Test("止めておく間に読み込んだ動く画像は、再生を始めない")
+    func pausedCanvasDoesNotStartAnimation() async throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        canvas.isAnimationPaused = true
+        canvas.source = .init(url: url, modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(canvas.hasImage)
+        #expect(!canvas.isAnimating)
+    }
 }
