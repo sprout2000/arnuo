@@ -46,6 +46,12 @@ final class CanvasView: NSView {
     private var offset: CGPoint = .zero
     private var lastDragPoint: CGPoint = .zero
     nonisolated(unsafe) private var animationTimer: Timer?
+    /// APNG・アニメーション WebP の、いま表示しているコマ（コマ送りしていなければ nil）
+    private var animatedFrame: CGImage?
+    /// 表示中の画像が、ImageIO でコマ送りする動く画像（APNG・アニメーション WebP）か
+    private var isFrameAnimated = false
+    /// コマ送りの番号。止めたり別の画像に切り替えたりしたら、前のコマ送りは次のコマで終わる
+    private var frameAnimationGeneration = 0
     nonisolated(unsafe) private var resetTimer: Timer?
     nonisolated(unsafe) private var zoomTimer: Timer?
     private var targetZoom: CGFloat = 1
@@ -299,6 +305,7 @@ final class CanvasView: NSView {
         cancelZoomAnimation()
         zoomFactor = 1
         offset = .zero
+        isFrameAnimated = decoded?.isAnimated ?? false
         image = decoded?.image
         bitmapContents = decoded?.cgImage   // ImageIO で読んだ画像は、そのままレイヤーに載せる
         baseSize = decoded?.size ?? .zero
@@ -333,6 +340,9 @@ final class CanvasView: NSView {
         let isReduced: Bool
         /// 実際に読み込んだ画像の長い辺のピクセル数
         let loadedPixelLength: CGFloat
+        /// ImageIO でコマ送りする動く画像（APNG・アニメーション WebP）か。
+        /// GIF は NSImage でコマ送りするので false
+        var isAnimated = false
     }
 
     /// 画像を読み込み、表示に使う画像と実寸（ピクセル数）を返す
@@ -363,11 +373,14 @@ final class CanvasView: NSView {
             if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
                 let loaded = CGSize(width: cg.width, height: cg.height)
                 let reduced = length < fullLength
+                // EXIF で回す画像と、GPU で扱えないほど大きな画像は、コマ送りしない（最初のコマを表示する）
+                let animated = orientation == 1 && fullLength <= maxTextureLength && hasAnimationFrames(source)
                 return DecodedImage(image: NSImage(cgImage: cg, size: loaded),
                                     cgImage: cg,
                                     size: reduced ? fullSize : loaded,
                                     isReduced: reduced,
-                                    loadedPixelLength: max(loaded.width, loaded.height))
+                                    loadedPixelLength: max(loaded.width, loaded.height),
+                                    isAnimated: animated)
             }
         }
         guard let img = NSImage(contentsOf: url) else { return nil }
@@ -462,13 +475,43 @@ final class CanvasView: NSView {
         loadFullResolutionIfNeeded()
     }
 
-    // MARK: - アニメーション GIF
+    // MARK: - 動く画像（GIF・APNG・WebP）
 
     private func startAnimationIfNeeded() {
         stopAnimation()
-        guard let rep = image?.representations.first as? NSBitmapImageRep,
-              let count = rep.value(forProperty: .frameCount) as? Int, count > 1 else { return }
-        scheduleNextFrame(rep, count: count)
+        // GIF は NSImage で読んでいるので、NSBitmapImageRep のコマを送る
+        if let rep = image?.representations.first as? NSBitmapImageRep,
+           let count = rep.value(forProperty: .frameCount) as? Int, count > 1 {
+            scheduleNextFrame(rep, count: count)
+            return
+        }
+        if isFrameAnimated { startFrameAnimation() }
+    }
+
+    /// 2 コマ以上あり、ImageIO でコマ送りする形式（APNG・アニメーション WebP）か。
+    /// 拡張子が .gif でない GIF も、ImageIO で読むのでここでコマ送りする
+    nonisolated static func hasAnimationFrames(_ source: CGImageSource) -> Bool {
+        guard CGImageSourceGetCount(source) > 1, let type = CGImageSourceGetType(source) as String? else { return false }
+        return [UTType.png, .webP, .gif].contains { $0.identifier == type }
+    }
+
+    /// APNG・アニメーション WebP のコマ送り。コマの重ね合わせと表示時間、くり返しの回数は、
+    /// ImageIO（CGAnimateImageAtURLWithBlock）がファイルのとおりに扱い、コマはメインキューで届く
+    private func startFrameAnimation() {
+        guard let url else { return }
+        frameAnimationGeneration += 1
+        let generation = frameAnimationGeneration
+        let status = CGAnimateImageAtURLWithBlock(url as CFURL, nil) { [weak self] _, frame, stop in
+            let keepsGoing = MainActor.assumeIsolated { () -> Bool in
+                // 止めた・別の画像に切り替えた・画面を閉じたあとのコマは使わず、コマ送りを終える
+                guard let self, generation == self.frameAnimationGeneration else { return false }
+                self.animatedFrame = frame
+                self.needsDisplay = true
+                return true
+            }
+            if !keepsGoing { stop.pointee = true }
+        }
+        if status != noErr { animatedFrame = nil }
     }
 
     private func scheduleNextFrame(_ rep: NSBitmapImageRep, count: Int) {
@@ -487,6 +530,12 @@ final class CanvasView: NSView {
     func stopAnimation() {
         animationTimer?.invalidate()
         animationTimer = nil
+        // APNG・WebP のコマ送りは、次のコマが届いたときに終わる。表示は最初のコマ（読み込んだ画像）に戻す
+        frameAnimationGeneration += 1
+        if animatedFrame != nil {
+            animatedFrame = nil
+            needsDisplay = true
+        }
     }
 
     // MARK: - ズーム・パン
@@ -748,6 +797,8 @@ final class CanvasView: NSView {
     /// レイヤーに載せる画像（表示する大きさ pixelSize に合わせる。ビットマップは大きさにかかわらず同じもの）
     private func layerContents(pixelSize: CGSize) -> CGImage? {
         guard let image else { return nil }
+        // APNG・アニメーション WebP は、ImageIO から届いたいまのコマを載せる
+        if let animatedFrame { return animatedFrame }
         // アニメーション GIF は、いまのコマを載せる
         if animationTimer != nil, let rep = image.representations.first as? NSBitmapImageRep {
             return rep.cgImage

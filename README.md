@@ -23,6 +23,7 @@ Simple image viewer for macOS.
 - Automatic updates of the image list when files are added, removed or replaced in the folder
 - Localization in English, Japanese, German, Spanish, French, Italian, Portuguese, Simplified Chinese, Traditional Chinese, Arabic and Hindi
 - Supported formats: `jpg`, `jxl` (JPEG XL), `png`, `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic`, `heif`, `avif`, `icns`, `jp2` (JPEG 2000), `psd`, `tga` and camera RAW (`dng`, `cr2`, `cr3`, `nef`, `arw`, `raf`, `orf`, `rw2` and more)
+- Playback of animated GIF, animated PNG (APNG) and animated WebP images
 
 ## :inbox_tray: Download
 
