@@ -115,7 +115,11 @@ private struct ThumbnailCell: View {
             .onTapGesture(perform: action)
             .help(url.lastPathComponent)
             .task(id: ThumbnailKey(url: url, modified: modified)) {
-                thumbnail = await Thumbnailer.thumbnail(for: url, modified: modified)
+                let image = await Thumbnailer.thumbnail(for: url, modified: modified)
+                // 取り消された（見えなくなった、上書きされて作り直しが始まった）ときは書き換えない。
+                // 取り消された側が遅れて nil を書き、新しいサムネイルを消してしまわないように
+                guard !Task.isCancelled else { return }
+                thumbnail = image
             }
     }
 }

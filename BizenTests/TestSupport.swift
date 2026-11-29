@@ -84,6 +84,26 @@ final class TemporaryFolder {
         return url
     }
 
+    /// 2 コマの APNG（くり返し再生する、1 コマ 0.1 秒）を作る
+    @discardableResult
+    func writeAPNG(_ name: String, width: Int = 40, height: Int = 20) throws -> URL {
+        let url = file(name)
+        guard let destination = CGImageDestinationCreateWithURL(
+            url as CFURL, UTType.png.identifier as CFString, 2, nil) else {
+            throw TestError.cannotCreateImage
+        }
+        CGImageDestinationSetProperties(destination, [
+            kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGLoopCount: 0]
+        ] as CFDictionary)
+        let frame: [CFString: Any] = [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.1]]
+        for _ in 0..<2 {
+            CGImageDestinationAddImage(destination, try TestImage.make(width: width, height: height),
+                                       frame as CFDictionary)
+        }
+        guard CGImageDestinationFinalize(destination) else { throw TestError.cannotCreateImage }
+        return url
+    }
+
     /// 文字だけのファイルを作る
     @discardableResult
     func writeText(_ name: String, _ text: String, encoding: String.Encoding = .utf8) throws -> URL {

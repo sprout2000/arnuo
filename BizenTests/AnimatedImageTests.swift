@@ -7,25 +7,10 @@ import UniformTypeIdentifiers
 /// APNG・アニメーション WebP を、ImageIO でコマ送りする画像として見分けること
 @Suite("Animated images")
 struct AnimatedImageTests {
-    /// 2 コマの APNG を作る
-    private func writeAPNG(in folder: TemporaryFolder, name: String = "anim.png") throws -> URL {
-        let url = folder.file(name)
-        let destination = try #require(CGImageDestinationCreateWithURL(
-            url as CFURL, UTType.png.identifier as CFString, 2, nil))
-        CGImageDestinationSetProperties(destination, [
-            kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGLoopCount: 0]
-        ] as CFDictionary)
-        let frame: [CFString: Any] = [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.1]]
-        CGImageDestinationAddImage(destination, try TestImage.make(width: 40, height: 20), frame as CFDictionary)
-        CGImageDestinationAddImage(destination, try TestImage.make(width: 40, height: 20), frame as CFDictionary)
-        #expect(CGImageDestinationFinalize(destination))
-        return url
-    }
-
     @Test("2 コマ以上の APNG は、コマ送りする画像として読む")
     func apngIsAnimated() throws {
         let folder = try TemporaryFolder()
-        let url = try writeAPNG(in: folder)
+        let url = try folder.writeAPNG("anim.png")
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
         #expect(CanvasView.hasAnimationFrames(source))
         let decoded = try #require(CanvasView.decodeImage(at: url))
@@ -59,7 +44,7 @@ struct AnimatedImageTests {
     @MainActor
     func imageIODeliversFrames() async throws {
         let folder = try TemporaryFolder()
-        let url = try writeAPNG(in: folder)
+        let url = try folder.writeAPNG("anim.png")
         let counter = FrameCounter()
         let status = CGAnimateImageAtURLWithBlock(url as CFURL, nil) { _, _, stop in
             counter.count += 1

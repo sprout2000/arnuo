@@ -47,6 +47,8 @@ struct ContentView: View {
                                 // （一時的に出る下部ツールバーは含めない）
                                 bottomInset: fullScreenThumbnailsShown ? ThumbnailStrip.height + 1 : 0,
                                 zoomLocked: model.isSlideshowRunning,
+                                // 編集画面の下に隠れている間は、動く画像を再生しない
+                                pausesAnimation: model.isEditing,
                                 model: model)
                 }
             }
