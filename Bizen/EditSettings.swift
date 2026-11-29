@@ -210,3 +210,19 @@ struct EditSettings: Equatable, Sendable {
     /// 背景を置き換える色
     var backgroundColor: MarkupColor = .white
 }
+
+extension EditSettings {
+    /// 自動補正の分析にかかわる設定（背景の処理と、回転・反転・傾き）だけを残したもの。
+    /// これが同じなら、分析の結果も同じなので使い回せる（明るさや色のスライダーは含まない）
+    var autoEnhanceAnalysisKey: EditSettings {
+        var key = EditSettings()
+        key.quarterTurns = quarterTurns
+        key.flipHorizontal = flipHorizontal
+        key.flipVertical = flipVertical
+        key.straighten = straighten
+        key.background = background
+        key.backgroundBlur = backgroundBlur
+        key.backgroundColor = backgroundColor
+        return key
+    }
+}
