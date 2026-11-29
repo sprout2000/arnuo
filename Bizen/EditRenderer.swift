@@ -15,11 +15,13 @@ enum EditRenderer {
     /// - Parameters:
     ///   - mask: 写っている人や物の範囲（白）。背景をぼかす・消す・置き換えるときに使う
     ///   - drawsMarkup: マークアップの線を描き込むか（編集画面では、線は画面の側で重ねて描く）
+    ///   - enhancement: 自動補正の分析結果。nil なら、自動補正がオンのときにここで分析する
     static func render(_ source: CGImage, _ settings: EditSettings, applyCrop: Bool = true,
-                       mask: CGImage? = nil, drawsMarkup: Bool = true) -> CGImage? {
+                       mask: CGImage? = nil, drawsMarkup: Bool = true,
+                       enhancement: AutoEnhancement? = nil) -> CGImage? {
         var image = backgroundApplied(CIImage(cgImage: source), settings, mask: mask)
         image = geometry(image, settings)
-        image = autoEnhanced(image, settings)
+        image = autoEnhanced(image, settings, enhancement: enhancement)
         let geometrySize = image.extent.size
         if applyCrop { image = cropped(image, to: settings.crop) }
         image = colorAdjusted(image, settings)
@@ -150,14 +152,18 @@ enum EditRenderer {
 
     /// 自動補正。画像を調べて、明るさ・色合い・鮮やかさなどを整えるフィルターを Core Image に選んでもらう
     /// （切り抜く前の画像全体で調べるので、どのタブでも同じ結果になる）
-    static func autoEnhanced(_ input: CIImage, _ settings: EditSettings) -> CIImage {
+    static func autoEnhanced(_ input: CIImage, _ settings: EditSettings,
+                             enhancement: AutoEnhancement? = nil) -> CIImage {
         guard settings.autoEnhance else { return input }
-        var image = input
-        for filter in input.autoAdjustmentFilters(options: [.redEye: false]) {
-            filter.setValue(image, forKey: kCIInputImageKey)
-            image = filter.outputImage ?? image
-        }
-        return image.cropped(to: input.extent)
+        return (enhancement ?? AutoEnhancement.analyze(input)).apply(to: input)
+    }
+
+    /// 自動補正の分析をする（背景の処理と回転・反転・傾きの補正をしたあとの画像で）。
+    /// 結果は、settings.autoEnhanceAnalysisKey と、背景の範囲（mask）が変わらない限り使い回せる
+    static func analyzeAutoEnhancement(_ source: CGImage, _ settings: EditSettings,
+                                       mask: CGImage?) -> AutoEnhancement {
+        let image = geometry(backgroundApplied(CIImage(cgImage: source), settings, mask: mask), settings)
+        return AutoEnhancement.analyze(image)
     }
 
     /// 明るさと色の調整
@@ -242,6 +248,7 @@ enum EditRenderer {
               let source = decoded.processingImage else { return false }
         // 背景を変えるときは、元の大きさの画像で、写っている人や物の範囲を求め直す
         let mask = settings.background == .none ? nil : SubjectMask.make(for: source)
+        // 自動補正は、元の大きさの画像で 1 回だけ分析する（フィルターの値には、ピクセル数で決まるものもあるため）
         guard let edited = render(source, settings, mask: mask) else { return false }
         return ViewerModel.writeImage(edited, metadataFrom: url, to: destination, format: format)
     }
@@ -334,4 +341,41 @@ enum SubjectMask {
 /// 画像をスレッドをまたいで渡すための入れ物（作ったあとは変えない）
 struct SendableImage: @unchecked Sendable {
     let cgImage: CGImage
+}
+
+// MARK: - 自動補正の分析結果
+
+/// 自動補正で、どのフィルターをどの値でかけるか。
+/// 写真の分析（明るさの分布や顔の色など）は重いので、1 回だけ行い、スライダーを動かすたびには繰り返さない。
+/// 中の値（数値・ベクトル・色）は作ったあとで変えないので、スレッドをまたいで渡してよい（@unchecked Sendable）
+struct AutoEnhancement: @unchecked Sendable {
+    /// かけるフィルターの名前と、入力の画像以外の値
+    private let steps: [(name: String, parameters: [String: Any])]
+
+    /// フィルターの名前（かける順）
+    var filterNames: [String] { steps.map(\.name) }
+
+    /// 画像を分析して、自動補正の内容を決める（赤目の補正はしない）
+    static func analyze(_ image: CIImage) -> AutoEnhancement {
+        let filters = image.autoAdjustmentFilters(options: [.redEye: false])
+        return AutoEnhancement(steps: filters.map { filter in
+            var parameters: [String: Any] = [:]
+            for key in filter.inputKeys where key != kCIInputImageKey {
+                if let value = filter.value(forKey: key) { parameters[key] = value }
+            }
+            return (filter.name, parameters)
+        })
+    }
+
+    /// 分析した内容で補正する
+    func apply(to input: CIImage) -> CIImage {
+        var image = input
+        for step in steps {
+            guard let filter = CIFilter(name: step.name) else { continue }
+            for (key, value) in step.parameters { filter.setValue(value, forKey: key) }
+            filter.setValue(image, forKey: kCIInputImageKey)
+            image = filter.outputImage ?? image
+        }
+        return image.cropped(to: input.extent)
+    }
 }

@@ -37,6 +37,16 @@ final class EditSession: ObservableObject {
     enum SubjectState { case notStarted, detecting, ready, notFound }
     @Published private(set) var subjectState: SubjectState = .notStarted
     private var subjectMask: SendableImage?
+    /// 自動補正の分析結果と、分析したときの設定（autoEnhanceAnalysisKey）・背景の範囲があったか。
+    /// 設定が同じあいだは、スライダーを動かしても分析し直さない
+    private var autoEnhancement: (key: EditSettings, hasMask: Bool, value: AutoEnhancement)?
+
+    /// いまの設定で使える自動補正の分析結果（分析し直しが必要なら nil）
+    var currentAutoEnhancement: AutoEnhancement? {
+        guard let autoEnhancement, autoEnhancement.key == settings.autoEnhanceAnalysisKey,
+              autoEnhancement.hasMask == (subjectMask != nil) else { return nil }
+        return autoEnhancement.value
+    }
 
     /// 表示用に縮めた元の画像
     private var source: SendableImage?
@@ -90,14 +100,26 @@ final class EditSession: ObservableObject {
         let settings = settings
         let applyCrop = tab != .crop
         let mask = subjectMask
+        let cached = currentAutoEnhancement
         Task { [weak self] in
-            let rendered = await Task.detached(priority: .userInitiated) { () -> SendableImage? in
+            let (rendered, enhancement) = await Task.detached(priority: .userInitiated) {
+                () -> (SendableImage?, AutoEnhancement?) in
+                // 自動補正の分析は、分析にかかわる設定が変わったときだけ行う
+                var enhancement = cached
+                if settings.autoEnhance, enhancement == nil {
+                    enhancement = EditRenderer.analyzeAutoEnhancement(source.cgImage, settings, mask: mask?.cgImage)
+                }
                 // マークアップの線は、画面の側で重ねて描く（描いている途中の線と同じ見た目にするため）
-                EditRenderer.render(source.cgImage, settings, applyCrop: applyCrop,
-                                    mask: mask?.cgImage, drawsMarkup: false).map(SendableImage.init)
+                let image = EditRenderer.render(source.cgImage, settings, applyCrop: applyCrop,
+                                                mask: mask?.cgImage, drawsMarkup: false,
+                                                enhancement: enhancement).map(SendableImage.init)
+                return (image, enhancement)
             }.value
             guard let self else { return }
             self.isRendering = false
+            if let enhancement, cached == nil {
+                self.autoEnhancement = (settings.autoEnhanceAnalysisKey, mask != nil, enhancement)
+            }
             if let rendered { self.preview = rendered.cgImage }
             if self.needsRender { self.startRender() }
         }
