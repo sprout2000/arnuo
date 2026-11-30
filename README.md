@@ -1,4 +1,4 @@
-# Bizen
+# Arnuo
 
 Simple image viewer for macOS.
 
@@ -27,25 +27,25 @@ Simple image viewer for macOS.
 
 ## :inbox_tray: Download
 
-You can download the latest version of _Bizen_ from the releases page here:
-[https://github.com/sprout2000/Bizen/releases](https://github.com/sprout2000/Bizen/releases)
+You can download the latest version of _Arnuo_ from the releases page here:
+[https://github.com/sprout2000/arnuo/releases](https://github.com/sprout2000/arnuo/releases)
 
-_Bizen_ requires macOS 14 Sonoma or later. Download the file for your Mac:
+_Arnuo_ requires macOS 14 Sonoma or later. Download the file for your Mac:
 
 | Mac | File |
 | :-- | :-- |
-| Mac with Apple silicon (M1 or later) | `Bizen-<version>-arm64.zip` |
-| Intel-based Mac | `Bizen-<version>-x86_64.zip` |
+| Mac with Apple silicon (M1 or later) | `Arnuo-<version>-arm64.zip` |
+| Intel-based Mac | `Arnuo-<version>-x86_64.zip` |
 
 To check which Mac you have, choose Apple menu  > **About This Mac**. **Chip** shows Apple silicon (such as Apple M1), and **Processor** shows an Intel processor.
 
 ### Installation
 
-1. Download the file for your Mac from the releases page and open it to unzip _Bizen_.
-2. Move _Bizen_ to your **Applications** folder.
-3. Open _Bizen_.
+1. Download the file for your Mac from the releases page and open it to unzip _Arnuo_.
+2. Move _Arnuo_ to your **Applications** folder.
+3. Open _Arnuo_.
 
-_Bizen_ is signed and notarized by Apple. The first time you open it, macOS asks whether you want to open an app downloaded from the internet. Click **Open**.
+_Arnuo_ is signed and notarized by Apple. The first time you open it, macOS asks whether you want to open an app downloaded from the internet. Click **Open**.
 
 ## :green_book: Usage
 
@@ -150,7 +150,7 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 
 ## :page_facing_up: License
 
-_Bizen_ is released under the [MIT License](./LICENSE.md).
+_Arnuo_ is released under the [MIT License](./LICENSE.md).
 
 ## :copyright: Copyright
 

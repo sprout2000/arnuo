@@ -19,7 +19,7 @@
 		<string>hi</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>Bizen</string>
+	<string>Arnuo</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
