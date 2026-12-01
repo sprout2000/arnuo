@@ -2,10 +2,8 @@
 
 Simple image viewer for macOS.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./images/screenshot_dark.webp">
-  <img alt="Arnuo showing a photo with the thumbnail strip at the bottom" src="./images/screenshot_light.webp">
-</picture>
+<img alt="Arnuo showing a photo with the thumbnail strip at the bottom" src="./images/screenshot_light.webp#gh-light-mode-only">
+<img alt="Arnuo showing a photo with the thumbnail strip at the bottom" src="./images/screenshot_light.webp#gh-dark-mode-only">
 
 ## :thumbsup: Features
 
@@ -37,12 +35,12 @@ You can download the latest version of _Arnuo_ from the releases page here:
 
 _Arnuo_ requires macOS 14 Sonoma or later. Download the file for your Mac:
 
-| Mac | File |
-| :-- | :-- |
-| Mac with Apple silicon (M1 or later) | `Arnuo-<version>-arm64.zip` |
-| Intel-based Mac | `Arnuo-<version>-x86_64.zip` |
+| Mac                                  | File                         |
+| :----------------------------------- | :--------------------------- |
+| Mac with Apple silicon (M1 or later) | `Arnuo-<version>-arm64.zip`  |
+| Intel-based Mac                      | `Arnuo-<version>-x86_64.zip` |
 
-To check which Mac you have, choose Apple menu  > **About This Mac**. **Chip** shows Apple silicon (such as Apple M1), and **Processor** shows an Intel processor.
+To check which Mac you have, choose Apple menu > **About This Mac**. **Chip** shows Apple silicon (such as Apple M1), and **Processor** shows an Intel processor.
 
 ### Installation
 
