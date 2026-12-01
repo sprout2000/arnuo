@@ -3,7 +3,7 @@
 Simple image viewer for macOS.
 
 <img alt="Arnuo showing a photo with the thumbnail strip at the bottom" src="./images/screenshot_light.webp#gh-light-mode-only">
-<img alt="Arnuo showing a photo with the thumbnail strip at the bottom" src="./images/screenshot_light.webp#gh-dark-mode-only">
+<img alt="Arnuo showing a photo with the thumbnail strip at the bottom" src="./images/screenshot_dark.webp#gh-dark-mode-only">
 
 ## :thumbsup: Features
 
