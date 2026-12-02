@@ -18,7 +18,11 @@ final class ViewerModel: ObservableObject {
         "gif", "jpg", "jpeg", "jxl", "png", "svg", "ico", "icns", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp",
         // JPEG 2000・Photoshop・TGA
         "jp2", "j2k", "jpf", "jpx", "psd", "tga"
-    ]).union(rawExtensions)
+    ]).union(alternateExtensions).union(rawExtensions)
+
+    /// 対応している形式の、別の拡張子。中身は JPEG（jfif・jpe）、APNG（apng）、
+    /// HEIC と AVIF の連続した画像（heics・avifs）で、今の読み込みと再生の仕組みでそのまま扱える
+    nonisolated static let alternateExtensions: Set<String> = ["jfif", "jpe", "apng", "heics", "avifs"]
 
     /// カメラの RAW の拡張子。macOS 標準の RAW 処理で読める、主なカメラメーカーのもの
     nonisolated static let rawExtensions: Set<String> = [
@@ -38,8 +42,11 @@ final class ViewerModel: ObservableObject {
     /// AVIF は macOS 13 から、JPEG XL は macOS 14 から標準で読めるが、UTType に定数がないので識別子から作る
     nonisolated static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp,
                                                        .rawImage]
-        + ["public.avif", "public.jpeg-xl", "public.jpeg-2000", "com.adobe.photoshop-image", "com.truevision.tga-image"]
+        + ["public.avif", "public.jpeg-xl", "public.jpeg-2000", "com.adobe.photoshop-image", "com.truevision.tga-image",
+           "public.heics", "public.avis"]
             .compactMap { UTType($0) }
+        // 別の拡張子は、macOS が決めた種類が上のどれにも当てはまらないことがあるので、拡張子からも作る
+        + alternateExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
 
     @Published private(set) var files: [URL] = [] {
         didSet {

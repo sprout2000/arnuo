@@ -30,6 +30,30 @@ struct AdditionalFormatTests {
         #expect(type.conforms(to: .rawImage))
     }
 
+    @Test("別の拡張子（jfif・jpe・apng・heics・avifs）も「開く」の画面で選べる",
+          arguments: ["jfif", "jpe", "apng", "heics", "avifs"])
+    func alternateExtensionsAreSelectable(ext: String) throws {
+        let type = try #require(UTType(filenameExtension: ext))
+        #expect(ViewerModel.supportedTypes.contains { type.conforms(to: $0) })
+    }
+
+    @Test("拡張子が .jfif・.jpe の JPEG を読める", arguments: ["photo.jfif", "photo.jpe"])
+    func readsJPEGWithAlternateExtension(name: String) throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage(name, width: 40, height: 20, type: .jpeg)
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(decoded.size == CGSize(width: 40, height: 20))
+        #expect(ImageInfo.formatName(of: url) == "JPEG")
+    }
+
+    @Test("拡張子が .apng の APNG は、コマ送りする画像として読む")
+    func readsAPNGExtension() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.apng")
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(decoded.isAnimated)
+    }
+
     @Test("RAW の拡張子は、すべて対応形式に入っている")
     func rawExtensionsAreSupported() {
         let missing = ViewerModel.rawExtensions.subtracting(ViewerModel.supportedExtensions)
