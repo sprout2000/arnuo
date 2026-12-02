@@ -3,7 +3,6 @@
 Simple image viewer for macOS.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./images/screenshot_dark.webp">
   <img alt="Arnuo showing a photo with the thumbnail strip at the bottom" src="./images/screenshot_light.webp">
 </picture>
 
