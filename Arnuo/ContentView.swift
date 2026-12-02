@@ -819,7 +819,7 @@ struct ImageInfo {
             ext = preferred.lowercased()
         }
         switch ext {
-        case "jpg", "jpeg": return "JPEG"
+        case "jpg", "jpeg", "jfif", "jpe": return "JPEG"
         case "jxl": return "JPEG XL"
         case "jp2", "j2k", "jpf", "jpx": return "JPEG 2000"
         case "tif", "tiff": return "TIFF"

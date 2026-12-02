@@ -70,6 +70,22 @@
 				<string>com.adobe.photoshop-image</string>
 				<string>com.truevision.tga-image</string>
 				<string>public.camera-raw-image</string>
+				<string>public.heics</string>
+				<string>public.avis</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>jfif</string>
+				<string>jpe</string>
+				<string>apng</string>
 			</array>
 		</dict>
 	</array>

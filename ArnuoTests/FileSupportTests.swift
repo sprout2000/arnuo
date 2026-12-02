@@ -13,7 +13,8 @@ struct FileSupportTests {
 
     @Test("対応形式の拡張子なら開ける（大文字・小文字を区別しない）",
           arguments: ["a.png", "b.JPG", "c.jpeg", "d.HeIc", "e.avif", "f.webp", "g.tif", "h.icns", "i.jxl", "j.JXL",
-                     "k.jp2", "l.psd", "m.TGA", "n.dng", "o.CR3", "p.nef", "q.arw", "r.raf"])
+                     "k.jp2", "l.psd", "m.TGA", "n.dng", "o.CR3", "p.nef", "q.arw", "r.raf",
+                     "s.jfif", "t.JPE", "u.apng", "v.heics", "w.avifs"])
     func supportedExtensions(name: String) throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText(name, "dummy")
