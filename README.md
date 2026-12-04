@@ -152,6 +152,15 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
 
+## :beetle: Reporting Issues
+
+If you find a problem, please [open an issue](https://github.com/sprout2000/arnuo/issues/new?template=bug_report.yml) and include your Arnuo version, macOS version and Mac (Apple silicon or Intel).
+
+If Arnuo crashed, please also attach its crash report:
+
+1. In Finder, choose **Go** > **Go to Folder…** (<kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>G</kbd>) and open `~/Library/Logs/DiagnosticReports`.
+2. Attach the newest file whose name starts with `Arnuo` (for example, `Arnuo-2026-12-04-174600.ips`).
+
 ## :page_facing_up: License
 
 _Arnuo_ is released under the [MIT License](./LICENSE.md).
