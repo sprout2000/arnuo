@@ -29,23 +29,52 @@ struct ContentView: View {
     /// フルスクリーンに入った直後に「Esc で戻る」案内を表示しているか
     @State private var showEscHint = false
     @State private var escHintHideWork: DispatchWorkItem?
+    /// 画像の上に重なっている上のツールバー（タイトルバー）の高さ。フルスクリーンでは 0
+    @State private var toolbarHeight: CGFloat = 0
+    /// ウィンドウ表示で、画像の上に重ねているサムネイル一覧と下部ツールバーを合わせた高さ
+    @State private var bottomBarsHeight: CGFloat = 0
+
+    /// macOS 26 以降は、画像をウィンドウいっぱい（上のツールバーの下まで）に広げ、
+    /// ツールバーやサムネイル一覧を上に重ねる（Liquid Glass 越しに画像が透けて見える）。
+    /// macOS 14・15 では、これまでどおり、画像をツールバーとサムネイル一覧のあいだに収める
+    static var extendsImageUnderBars: Bool {
+        if #available(macOS 26, *) { return true } else { return false }
+    }
+
+    /// 画像の上に重なっている上の部分の高さ（この分を除いた領域に画像を合わせる）
+    private var topOverlap: CGFloat {
+        Self.extendsImageUnderBars && !isFullScreen ? toolbarHeight : 0
+    }
+    /// 画像の上に重なっている下の部分の高さ
+    private var bottomOverlap: CGFloat {
+        if isFullScreen { return fullScreenThumbnailsShown ? ThumbnailStrip.height + 1 : 0 }
+        return Self.extendsImageUnderBars ? bottomBarsHeight : 0
+    }
+    /// macOS 14・15 のウィンドウ表示で、画像の下に空けておく高さ（サムネイル一覧と下部ツールバーを置く場所）
+    private var bottomBarsSpace: CGFloat {
+        !Self.extendsImageUnderBars && !isFullScreen ? bottomBarsHeight : 0
+    }
 
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
             ZStack {
                 if model.files.isEmpty {
                     placeholder
+                        .padding(.top, topOverlap)
+                        .padding(.bottom, bottomOverlap)
                 } else if model.isComparing {
-                    // 比較表示: 選んだ画像を並べる（フルスクリーンのサムネイルバーの下には潜らせない）
+                    // 比較表示: 選んだ画像を並べる（ツールバーやサムネイル一覧の下には潜らせない）
                     CompareView(model: model)
-                        .padding(.bottom, fullScreenThumbnailsShown ? ThumbnailStrip.height + 1 : 0)
+                        .padding(.top, topOverlap)
+                        .padding(.bottom, bottomOverlap)
                 } else {
                     ImageCanvas(url: model.currentURL,
                                 modified: model.currentURL.flatMap { model.modificationDates[$0] },
                                 rotation: model.currentRotation,
-                                // フルスクリーンでサムネイルバーを出しているときは、その上の領域に画像を合わせる
-                                // （一時的に出る下部ツールバーは含めない）
-                                bottomInset: fullScreenThumbnailsShown ? ThumbnailStrip.height + 1 : 0,
+                                // 上下に重なっているツールバーやサムネイル一覧を除いた領域に画像を合わせる
+                                // （フルスクリーンで一時的に出る下部ツールバーは含めない）
+                                topInset: topOverlap,
+                                bottomInset: bottomOverlap,
                                 zoomLocked: model.isSlideshowRunning,
                                 // 編集画面の下に隠れている間は、動く画像を再生しない
                                 pausesAnimation: model.isEditing,
@@ -92,6 +121,9 @@ struct ContentView: View {
                                       disabled: !model.canGoNext || model.isSlideshowRunning, onHoverChange: navHover) { model.next() }
                     }
                     .padding(.horizontal, 16)
+                    // 上下に重なっているツールバーを除いた領域の、縦の真ん中に置く
+                    .padding(.top, topOverlap)
+                    .padding(.bottom, bottomOverlap)
                     .opacity(navVisible ? 1 : 0)
                     .allowsHitTesting(navVisible)
                     .animation(.easeInOut(duration: 0.3), value: navVisible)
@@ -103,21 +135,41 @@ struct ContentView: View {
                 case .ended: scheduleNavHide()
                 }
             }
+            // macOS 14・15 では、サムネイル一覧と下部ツールバーの上で画像の領域を終える（重ねない）
+            .padding(.bottom, bottomBarsSpace)
+            // macOS 26 以降は、上のツールバーの下まで広げる
+            .ignoresSafeArea(.container, edges: Self.extendsImageUnderBars ? .top : [])
+            // 広げた分（上のツールバーの高さ）を測る
+            .background(GeometryReader { proxy in
+                Color.clear
+                    .onAppear { toolbarHeight = proxy.safeAreaInsets.top }
+                    .onChange(of: proxy.safeAreaInsets.top) { toolbarHeight = proxy.safeAreaInsets.top }
+            })
 
-            // 通常のウィンドウでは、サムネイル一覧と下部ツールバーを画像の下に並べる
-            // （フルスクリーンでは、下の overlay で画像の上に重ねて表示する）
+            // 通常のウィンドウでは、サムネイル一覧と下部ツールバーをウィンドウの下端に置く。
+            // macOS 26 以降は画像の上に半透明で重なり、macOS 14・15 では画像の下に並ぶ
+            // （フルスクリーンでは、下の overlay で、出し入れできる形で重ねる）
             if !isFullScreen {
-                // サムネイル一覧（グリッドボタン／H キーで表示・非表示）。
-                // スライドショー中は隠し、止めたら元の状態に戻す
-                if model.showThumbnails, !model.files.isEmpty, !model.isSlideshowRunning {
-                    Divider()
-                    ThumbnailStrip(model: model)
-                        .background(.bar)
-                }
+                VStack(spacing: 0) {
+                    // サムネイル一覧（グリッドボタン／H キーで表示・非表示）。
+                    // スライドショー中は隠し、止めたら元の状態に戻す
+                    if model.showThumbnails, !model.files.isEmpty, !model.isSlideshowRunning {
+                        Divider()
+                        ThumbnailStrip(model: model)
+                            .background(.bar)
+                    }
 
-                // ウィンドウ下端に固定したツールバー
-                Divider()
-                BottomToolbar(model: model)
+                    // ウィンドウ下端に固定したツールバー
+                    Divider()
+                    BottomToolbar(model: model)
+                }
+                // 重ねている高さを測り、その分を除いた領域に画像を合わせる
+                .background(GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { bottomBarsHeight = proxy.size.height }
+                        .onChange(of: proxy.size.height) { bottomBarsHeight = proxy.size.height }
+                })
+                .onDisappear { bottomBarsHeight = 0 }
             }
         }
         // フルスクリーン: 上からサムネイルバー、下部ツールバーの順に、画像の上に重ねて表示する。
