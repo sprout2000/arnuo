@@ -116,6 +116,10 @@ final class CanvasView: NSView {
     private func setUpLayers() {
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay   // needsDisplay = true で updateLayer() が呼ばれる
+        // 拡大した画像を、このビューの外に描かない。macOS 14 以降の NSView は、はみ出した部分も描くので、
+        // 比較表示で隣の画像やすき間に重なってしまう
+        clipsToBounds = true
+        layer?.masksToBounds = true
         for sublayer in [snapshotLayer, neighborLayer, imageLayer] {
             sublayer.contentsGravity = .resize
             sublayer.minificationFilter = .trilinear   // 縮小はミップマップで、ちらつかずなめらかに
@@ -162,25 +166,51 @@ final class CanvasView: NSView {
         }
     }
 
-    /// 画面の下に重ねて表示しているもの（フルスクリーンのサムネイルバー）の高さ。
-    /// この分を除いた領域に画像を合わせるので、「ウィンドウに合わせる」で画像がサムネイルバーの下に潜らない
+    /// 画面の上に重ねて表示しているもの（macOS 26 以降の、上のツールバー）の高さ。
+    /// この分を除いた領域に画像を合わせるので、「ウィンドウに合わせる」で画像がツールバーの下に潜らない
+    var topInset: CGFloat = 0 {
+        didSet {
+            guard topInset != oldValue else { return }
+            insetsChanged()
+        }
+    }
+    /// 画面の下に重ねて表示しているもの（サムネイル一覧・下部ツールバー）の高さ。
+    /// この分を除いた領域に画像を合わせるので、「ウィンドウに合わせる」で画像がサムネイル一覧の下に潜らない
     var bottomInset: CGFloat = 0 {
         didSet {
             guard bottomInset != oldValue else { return }
-            animateInset()
+            insetsChanged()
         }
     }
-    /// 実際に使っている下の余白。bottomInset に向かって滑らかに近づける
+    /// 実際に使っている上下の余白。topInset・bottomInset に向かって滑らかに近づける
+    private var displayedTopInset: CGFloat = 0
     private var displayedInset: CGFloat = 0
     private var insetTimer: Timer?
 
-    /// 画像を表示する領域（下の余白を除いた部分。isFlipped なので上が y = 0）
+    /// 画像を表示する領域（上下の余白を除いた部分。isFlipped なので上が y = 0）
     private var imageArea: CGRect {
-        CGRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - displayedInset))
+        CGRect(x: 0, y: displayedTopInset, width: bounds.width,
+               height: max(0, bounds.height - displayedTopInset - displayedInset))
+    }
+
+    /// 余白が変わったとき。画面に出ていて画像があれば滑らかに、そうでなければすぐに変える
+    /// （ウィンドウを開いた直後に、画像が動いて見えないように）
+    private func insetsChanged() {
+        guard window != nil, image != nil else {
+            insetTimer?.invalidate()
+            insetTimer = nil
+            displayedTopInset = topInset
+            displayedInset = bottomInset
+            needsDisplay = true
+            return
+        }
+        animateInset()
     }
 
     private func animateInset() {
         insetTimer?.invalidate()
+        let startTop = displayedTopInset
+        let endTop = topInset
         let start = displayedInset
         let end = bottomInset
         let duration: TimeInterval = 0.2
@@ -189,6 +219,7 @@ final class CanvasView: NSView {
             guard let self else { timer.invalidate(); return }
             let t = min(1, (ProcessInfo.processInfo.systemUptime - began) / duration)
             let eased = t * t * (3 - 2 * t)   // 始めと終わりをゆっくりにする
+            self.displayedTopInset = startTop + (endTop - startTop) * eased
             self.displayedInset = start + (end - start) * eased
             self.clampZoomToMaximum()
             self.clampOffset()
@@ -1528,7 +1559,9 @@ struct ImageCanvas: NSViewRepresentable {
     /// ファイルの更新日時。上書きされたら読み直す
     let modified: Date?
     let rotation: Int
-    /// 画面の下に重ねて表示しているもの（フルスクリーンのサムネイルバー）の高さ
+    /// 画面の上に重ねて表示しているもの（macOS 26 以降の、上のツールバー）の高さ
+    var topInset: CGFloat = 0
+    /// 画面の下に重ねて表示しているもの（サムネイル一覧・下部ツールバー）の高さ
     var bottomInset: CGFloat = 0
     /// スライドショー中は true（ズームとパンを受け付けない）。
     /// SwiftUI は、この構造体の値が変わったときだけ updateNSView を呼ぶので、
@@ -1549,6 +1582,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.onSwipeCommit = { [weak model] direction in model?.swipe(direction) ?? false }
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
+        view.topInset = topInset
         view.bottomInset = bottomInset
         view.zoomLocked = zoomLocked
         view.isAnimationPaused = pausesAnimation
@@ -1559,6 +1593,7 @@ struct ImageCanvas: NSViewRepresentable {
     func updateNSView(_ view: CanvasView, context: Context) {
         view.quarterTurns = rotation
         view.source = .init(url: url, modified: modified)
+        view.topInset = topInset
         view.bottomInset = bottomInset
         view.zoomLocked = zoomLocked   // スライドショー中はズームできない
         view.isAnimationPaused = pausesAnimation

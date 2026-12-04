@@ -231,4 +231,31 @@ struct CanvasViewTests {
         try #require(canvas.hasImage)
         #expect(!canvas.isAnimating)
     }
+
+    // MARK: - 上下に重なっているツールバー
+
+    @Test("上下に重なっているツールバーの分を除いた領域に、画像を合わせる")
+    func fitsImageBetweenInsets() async throws {
+        // 1000 × 800 から上 100・下 100 を除いた 1000 × 600 に、2000 × 2000 を収めると 30%
+        let fixture = try await makeCanvas(width: 2000, height: 2000) { canvas in
+            canvas.topInset = 100
+            canvas.bottomInset = 100
+        }
+        #expect(isClose(fixture.canvas.displayScale, 0.3))
+        #expect(fixture.canvas.isFittedToWindow)
+    }
+
+    @Test("余白がなければ、ウィンドウ全体に画像を合わせる")
+    func fitsImageWithoutInsets() async throws {
+        // 1000 × 800 に、2000 × 2000 を収めると 40%
+        let fixture = try await makeCanvas(width: 2000, height: 2000)
+        #expect(isClose(fixture.canvas.displayScale, 0.4))
+    }
+
+    @Test("拡大した画像をビューの外に描かない（比較表示で隣の画像に重ならない）")
+    func clipsToBounds() {
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        #expect(canvas.clipsToBounds)
+        #expect(canvas.layer?.masksToBounds == true)
+    }
 }
