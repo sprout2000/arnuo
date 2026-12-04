@@ -1,0 +1,98 @@
+name: Bug report
+description: Report a problem or a crash in Arnuo
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a problem. The details below help us reproduce it.
+
+        **If Arnuo crashed**, please attach its crash report (see the last field).
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem. Screenshots or screen recordings are welcome.
+      placeholder: When I zoom in on a RAW photo, the image turns black.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do before the problem happened?
+      placeholder: |
+        1. Open a folder that contains .cr3 files
+        2. Press + three times
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: false
+
+  - type: input
+    id: arnuo-version
+    attributes:
+      label: Arnuo version
+      description: Shown in Arnuo > About Arnuo.
+      placeholder: "0.9.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: macos-version
+    attributes:
+      label: macOS version
+      description: Shown in Apple menu > About This Mac.
+      options:
+        - macOS 26 Tahoe
+        - macOS 15 Sequoia
+        - macOS 14 Sonoma
+        - Other (please write it below)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mac-type
+    attributes:
+      label: Mac
+      description: Shown as "Chip" (Apple silicon) or "Processor" (Intel) in Apple menu > About This Mac.
+      options:
+        - Apple silicon (M1 or later)
+        - Intel
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Other details
+      description: Anything else that might matter, such as the image format, where the files are (internal disk, external drive, network volume, iCloud Drive), the number of images in the folder, or the language of macOS.
+      placeholder: "HEIC photos on a network volume (SMB), about 3,000 images in the folder. macOS language: Japanese."
+    validations:
+      required: false
+
+  - type: textarea
+    id: crash-report
+    attributes:
+      label: Crash report (if Arnuo crashed)
+      description: |
+        macOS saves a crash report when an app crashes. To attach it:
+
+        1. In Finder, choose **Go > Go to Folder…** (Shift-Command-G), enter `~/Library/Logs/DiagnosticReports`, and press Return.
+        2. Find the newest file whose name starts with `Arnuo` (for example, `Arnuo-2026-12-04-174600.ips`).
+        3. Drag the file into this box.
+
+        You can also find it in the **Console** app, under **Crash Reports**.
+        A crash report can include your user name in file paths; you can remove it before attaching.
+      placeholder: Drag the Arnuo-….ips file here.
+    validations:
+      required: false
