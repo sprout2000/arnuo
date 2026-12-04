@@ -116,6 +116,10 @@ final class CanvasView: NSView {
     private func setUpLayers() {
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay   // needsDisplay = true で updateLayer() が呼ばれる
+        // 拡大した画像を、このビューの外に描かない。macOS 14 以降の NSView は、はみ出した部分も描くので、
+        // 比較表示で隣の画像やすき間に重なってしまう
+        clipsToBounds = true
+        layer?.masksToBounds = true
         for sublayer in [snapshotLayer, neighborLayer, imageLayer] {
             sublayer.contentsGravity = .resize
             sublayer.minificationFilter = .trilinear   // 縮小はミップマップで、ちらつかずなめらかに

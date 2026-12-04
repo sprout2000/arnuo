@@ -251,4 +251,11 @@ struct CanvasViewTests {
         let fixture = try await makeCanvas(width: 2000, height: 2000)
         #expect(isClose(fixture.canvas.displayScale, 0.4))
     }
+
+    @Test("拡大した画像をビューの外に描かない（比較表示で隣の画像に重ならない）")
+    func clipsToBounds() {
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        #expect(canvas.clipsToBounds)
+        #expect(canvas.layer?.masksToBounds == true)
+    }
 }
