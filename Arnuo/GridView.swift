@@ -10,6 +10,9 @@ struct ThumbnailStrip: View {
     /// サムネイルバーの高さ（サムネイル 84 ＋ 余白 16 ＋ スクロールバー）
     static let height: CGFloat = 100 + ThinScroller.thickness
 
+    /// 中央に合わせるスクロールを頼んだ回数。新しく頼んだら、前の頼みの仕上げはしない
+    @State private var scrollGeneration = 0
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -29,7 +32,10 @@ struct ThumbnailStrip: View {
                                       hidesCheckbox: checked.isEmpty && item.offset == model.index,
                                       checkboxDisabled: !isChecked && selectionFull,
                                       onToggleCheck: { model.toggleCompare(item.element) }) {
+                            let selectsImage = model.compareSelection.isEmpty
                             model.thumbnailTapped(item.offset)
+                            // 表示中の画像のサムネイルを押したとき（表示する画像は変わらない）も、中央に合わせる
+                            if selectsImage { scrollToSelection(proxy, animated: true) }
                         }
                     }
                 }
@@ -42,7 +48,7 @@ struct ThumbnailStrip: View {
             // サムネイル（84）＋余白（16）＋スクロールバー（ThinScroller.thickness）
             .frame(height: Self.height)
             .onAppear {
-                DispatchQueue.main.async { scrollToSelection(proxy, animated: false) }
+                scrollToSelection(proxy, animated: false)
             }
             .onChange(of: model.index) {
                 scrollToSelection(proxy, animated: true)
@@ -52,10 +58,22 @@ struct ThumbnailStrip: View {
 
     /// 選択中の画像をなるべく中央に表示
     private func scrollToSelection(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard let url = model.currentURL else { return }
-        if animated {
-            withAnimation { proxy.scrollTo(url, anchor: .center) }
-        } else {
+        scrollGeneration += 1
+        let generation = scrollGeneration
+        Task { @MainActor in
+            // 表示中の画像が変わったのと同じ画面の更新の中で頼むと、SwiftUI が無視することがあるので、
+            // 更新が終わってから頼む
+            await Task.yield()
+            guard generation == scrollGeneration, let url = model.currentURL else { return }
+            guard animated else {
+                proxy.scrollTo(url, anchor: .center)
+                return
+            }
+            withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(url, anchor: .center) }
+            // トラックパッドの慣性スクロールなどにアニメーションが負けても、終わったころに中央へ合わせ直す
+            // （すでに中央なら何も動かない）
+            try? await Task.sleep(for: .milliseconds(350))
+            guard generation == scrollGeneration, let url = model.currentURL else { return }
             proxy.scrollTo(url, anchor: .center)
         }
     }
