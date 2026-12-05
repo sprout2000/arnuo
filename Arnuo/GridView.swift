@@ -47,10 +47,17 @@ struct ThumbnailStrip: View {
             }
             // サムネイル（84）＋余白（16）＋スクロールバー（ThinScroller.thickness）
             .frame(height: Self.height)
+            // 帯の幅が決まったとき（ウィンドウを開いた直後）と変わったときも、表示中の画像を中央に合わせ直す。
+            // 開いた直後は、まだ幅が 0 のうちに頼んだスクロールが、正しい位置にならないため
+            .background(GeometryReader { geometry in
+                Color.clear
+                    .onChange(of: geometry.size.width) { scrollToSelection(proxy, animated: false) }
+            })
             .onAppear {
                 scrollToSelection(proxy, animated: false)
             }
-            .onChange(of: model.index) {
+            // 番号ではなく画像で見る（別のフォルダの画像を開いて、番号がたまたま同じだったときも動かす）
+            .onChange(of: model.currentURL) {
                 scrollToSelection(proxy, animated: true)
             }
         }
@@ -65,13 +72,13 @@ struct ThumbnailStrip: View {
             // 更新が終わってから頼む
             await Task.yield()
             guard generation == scrollGeneration, let url = model.currentURL else { return }
-            guard animated else {
+            if animated {
+                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(url, anchor: .center) }
+            } else {
                 proxy.scrollTo(url, anchor: .center)
-                return
             }
-            withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(url, anchor: .center) }
-            // トラックパッドの慣性スクロールなどにアニメーションが負けても、終わったころに中央へ合わせ直す
-            // （すでに中央なら何も動かない）
+            // トラックパッドの慣性スクロールなどにアニメーションが負けたときや、開いた直後でサムネイルの
+            // 並びがまだ整っていなかったときのために、少し待ってから中央へ合わせ直す（すでに中央なら何も動かない）
             try? await Task.sleep(for: .milliseconds(350))
             guard generation == scrollGeneration, let url = model.currentURL else { return }
             proxy.scrollTo(url, anchor: .center)
