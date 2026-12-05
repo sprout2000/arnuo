@@ -10,6 +10,12 @@ struct ThumbnailStrip: View {
     /// サムネイルバーの高さ（サムネイル 84 ＋ 余白 16 ＋ スクロールバー）
     static let height: CGFloat = 100 + ThinScroller.thickness
 
+    /// 中央に合わせるスクロールを頼んだ回数。新しく頼んだら、前の頼みの仕上げはしない
+    @State private var scrollGeneration = 0
+    /// 帯の中央にあるサムネイルの画像（ScrollView のスクロール位置）。
+    /// 帯が出る前に表示中の画像を入れておくと、最初から中央に合わせた位置で表示される
+    @State private var centeredURL: URL?
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
@@ -29,22 +35,36 @@ struct ThumbnailStrip: View {
                                       hidesCheckbox: checked.isEmpty && item.offset == model.index,
                                       checkboxDisabled: !isChecked && selectionFull,
                                       onToggleCheck: { model.toggleCompare(item.element) }) {
+                            let selectsImage = model.compareSelection.isEmpty
                             model.thumbnailTapped(item.offset)
+                            // 表示中の画像のサムネイルを押したとき（表示する画像は変わらない）も、中央に合わせる
+                            if selectsImage { scrollToSelection(proxy, animated: true) }
                         }
                     }
                 }
+                .scrollTargetLayout()   // サムネイルごとに、スクロール位置（centeredURL）の目印にする
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 6)
                 // マウスホイールの縦回転を横スクロールに変換し、スクロールバーを細い常時表示の形にする
                 .background(HorizontalWheelScroller())
             }
+            .scrollPosition(id: $centeredURL, anchor: .center)
             // サムネイル（84）＋余白（16）＋スクロールバー（ThinScroller.thickness）
             .frame(height: Self.height)
+            // 帯の幅が決まったとき（ウィンドウを開いた直後）と変わったときも、表示中の画像を中央に合わせ直す。
+            // 開いた直後は、まだ幅が 0 のうちに頼んだスクロールが、正しい位置にならないため
+            .background(GeometryReader { geometry in
+                Color.clear
+                    .onChange(of: geometry.size.width) { scrollToSelection(proxy, animated: false) }
+            })
             .onAppear {
-                DispatchQueue.main.async { scrollToSelection(proxy, animated: false) }
+                // 帯が画面に出る前にスクロール位置を決めておき、左の端から中央へ飛んで見えないようにする
+                centeredURL = model.currentURL
+                scrollToSelection(proxy, animated: false)
             }
-            .onChange(of: model.index) {
+            // 番号ではなく画像で見る（別のフォルダの画像を開いて、番号がたまたま同じだったときも動かす）
+            .onChange(of: model.currentURL) {
                 scrollToSelection(proxy, animated: true)
             }
         }
@@ -52,10 +72,30 @@ struct ThumbnailStrip: View {
 
     /// 選択中の画像をなるべく中央に表示
     private func scrollToSelection(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard let url = model.currentURL else { return }
-        if animated {
-            withAnimation { proxy.scrollTo(url, anchor: .center) }
-        } else {
+        scrollGeneration += 1
+        let generation = scrollGeneration
+        // ScrollView のスクロール位置の値も、表示中の画像にそろえておく
+        if centeredURL != model.currentURL {
+            if animated {
+                withAnimation(.easeInOut(duration: 0.25)) { centeredURL = model.currentURL }
+            } else {
+                centeredURL = model.currentURL
+            }
+        }
+        Task { @MainActor in
+            // 表示中の画像が変わったのと同じ画面の更新の中で頼むと、SwiftUI が無視することがあるので、
+            // 更新が終わってから頼む
+            await Task.yield()
+            guard generation == scrollGeneration, let url = model.currentURL else { return }
+            if animated {
+                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(url, anchor: .center) }
+            } else {
+                proxy.scrollTo(url, anchor: .center)
+            }
+            // トラックパッドの慣性スクロールなどにアニメーションが負けたときや、開いた直後でサムネイルの
+            // 並びがまだ整っていなかったときのために、少し待ってから中央へ合わせ直す（すでに中央なら何も動かない）
+            try? await Task.sleep(for: .milliseconds(350))
+            guard generation == scrollGeneration, let url = model.currentURL else { return }
             proxy.scrollTo(url, anchor: .center)
         }
     }
