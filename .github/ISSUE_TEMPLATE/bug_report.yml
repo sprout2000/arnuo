@@ -51,9 +51,9 @@ body:
     id: macos-version
     attributes:
       label: macOS version
-      description: Shown in Apple menu > About This Mac.
+      description: Shown in Apple menu > About This Mac. If you use a version later than macOS 26, please also write it in "Other details".
       options:
-        - macOS 26 Tahoe
+        - macOS 26 Tahoe or later
         - macOS 15 Sequoia
         - macOS 14 Sonoma
         - Other (please write it below)
