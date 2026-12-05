@@ -154,13 +154,13 @@ struct ContentView: View {
                     // サムネイル一覧（グリッドボタン／H キーで表示・非表示）。
                     // スライドショー中は隠し、止めたら元の状態に戻す
                     if model.showThumbnails, !model.files.isEmpty, !model.isSlideshowRunning {
-                        Divider()
+                        BarSeparator()
                         ThumbnailStrip(model: model)
                             .background(.bar)
                     }
 
                     // ウィンドウ下端に固定したツールバー
-                    Divider()
+                    BarSeparator()
                     BottomToolbar(model: model)
                 }
                 // 重ねている高さを測り、その分を除いた領域に画像を合わせる
@@ -338,13 +338,13 @@ struct ContentView: View {
     private var fullScreenBottomBars: some View {
         VStack(spacing: 0) {
             if fullScreenThumbnailsShown {
-                Divider()
+                BarSeparator()
                 ThumbnailStrip(model: model)
                     .background(.bar)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if fullScreenToolbarShown {
-                Divider()
+                BarSeparator()
                 BottomToolbar(model: model, isFullScreen: true, onExifShownChange: { shown in
                     fullScreenExifShown = shown
                     if !shown { scheduleFullScreenToolbarHide() }
@@ -1044,5 +1044,14 @@ struct WindowConfigurator: NSViewRepresentable {
                 window.setFrame(rect, display: true)
             }
         }
+    }
+}
+
+/// サムネイル一覧と下部ツールバーの区切り線。
+/// 区切り線そのものは細く半透明なので、画像の上に重ねたときに、そこだけ画像が透けてすき間に見えないよう、
+/// バーと同じ素材を後ろに敷く
+private struct BarSeparator: View {
+    var body: some View {
+        Divider().background(.bar)
     }
 }
