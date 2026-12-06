@@ -69,7 +69,7 @@ extension ViewerModel {
 
         /// キーの位置（キーコード）と、英字の配列（US）でのキー
         static let keysByPosition: [UInt16: String] = [
-            8: "c", 38: "j", 40: "k", 4: "h", 34: "i", 31: "o", 29: "0", 24: "=", 27: "-"
+            8: "c", 38: "j", 40: "k", 4: "h", 5: "g", 34: "i", 31: "o", 29: "0", 24: "=", 27: "-"
         ]
     }
 
@@ -85,6 +85,12 @@ extension ViewerModel {
         // （ここで止めると、メニューのキーボードショートカットにも届かない）
         if event.keyCode == 51, event.isARepeat,
            event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+            return true
+        }
+        // ⌃G（サムネイル一覧の表示・非表示）を押し続けたときのキーリピートも、同じように止める
+        // （一覧が出たり消えたりを繰り返さないように）
+        if event.isARepeat, event.shortcutKey == "g",
+           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .control {
             return true
         }
         // ⌘← / ⌘→: 前・次の画像へ移動（J / K と同じ）。
@@ -145,7 +151,10 @@ extension ViewerModel {
         switch key {
         case "j": next()
         case "k": previous()
-        case "h": toggleThumbnails()
+        case "h":
+            // 押し続けたときのキーリピートでは切り替えない（一覧が出たり消えたりを繰り返さないように）。
+            // キーは受け取ったことにして、ほかには渡さない
+            if !event.isARepeat { toggleThumbnails() }
         case "+", "=", "i": zoomIn()
         case "-", "o": zoomOut()
         case "0": resetZoom()
