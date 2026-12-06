@@ -19,6 +19,11 @@
 		<string>hi</string>
 		<string>ru</string>
 		<string>ko</string>
+		<string>nl</string>
+		<string>tr</string>
+		<string>pl</string>
+		<string>sv</string>
+		<string>da</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Arnuo</string>

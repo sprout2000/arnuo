@@ -6,7 +6,7 @@ import Testing
 @Suite("Localization")
 struct LocalizationTests {
     /// アプリが対応している言語（Info.plist の CFBundleLocalizations と同じ）
-    static let languages: Set<String> = ["ar", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "pt", "ru", "zh-Hans", "zh-Hant"]
+    static let languages: Set<String> = ["ar", "da", "de", "en", "es", "fr", "hi", "it", "ja", "ko", "nl", "pl", "pt", "ru", "sv", "tr", "zh-Hans", "zh-Hant"]
 
     /// リポジトリのいちばん上のフォルダ（このファイルの 2 つ上）
     private static let repository = URL(fileURLWithPath: #filePath)
@@ -33,7 +33,7 @@ struct LocalizationTests {
         return result
     }
 
-    @Test("すべての文字列に、13 言語すべての訳がある")
+    @Test("すべての文字列に、18 言語すべての訳がある")
     func everyStringIsTranslated() throws {
         let catalog = try catalog()
         #expect(!catalog.isEmpty)
