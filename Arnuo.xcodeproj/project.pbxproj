@@ -145,6 +145,7 @@
 			knownRegions = (
 				Base,
 				ar,
+				da,
 				de,
 				en,
 				es,
@@ -153,8 +154,12 @@
 				it,
 				ja,
 				ko,
+				nl,
+				pl,
 				pt,
 				ru,
+				sv,
+				tr,
 				"zh-Hans",
 				"zh-Hant",
 			);
