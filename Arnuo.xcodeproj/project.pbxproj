@@ -152,7 +152,9 @@
 				hi,
 				it,
 				ja,
+				ko,
 				pt,
+				ru,
 				"zh-Hans",
 				"zh-Hant",
 			);
