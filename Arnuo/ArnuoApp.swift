@@ -10,7 +10,7 @@ struct ArnuoApp: App {
         Window("Arnuo", id: "main") {
             ContentView(model: model)
         }
-        .defaultSize(width: 960, height: 640)
+        .defaultSize(ContentView.minimumWindowSize)
         .windowResizability(.contentMinSize)
         .commands {
             // アプリケーションメニューの「設定…」（⌘,）。別ウィンドウではなく、シートで表示する
