@@ -4,6 +4,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    /// ウィンドウの最小サイズ（コンテンツ領域）。起動時の既定のサイズにも使う
+    nonisolated static let minimumWindowSize = CGSize(width: 1100, height: 760)
+
     @ObservedObject var model: ViewerModel
 
     // 左右の「前へ」「次へ」ボタンの表示状態（マウスを動かすと現れ、しばらく動かさないとフェードアウトする）
@@ -189,7 +192,7 @@ struct ContentView: View {
                     .background(Color(nsColor: .windowBackgroundColor))
             }
         }
-        .frame(minWidth: 960, minHeight: 640)
+        .frame(minWidth: Self.minimumWindowSize.width, minHeight: Self.minimumWindowSize.height)
         // ウィンドウ上部（タイトルバー）のツールバー
         .toolbar {
             // 左寄せ: 開く・右に回転・共有・印刷・編集・そのほか
@@ -987,7 +990,7 @@ struct WindowConfigurator: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let window, observers.isEmpty else { return }
             ViewerModel.shared.viewerWindow = window
-            window.contentMinSize = NSSize(width: 960, height: 640)
+            window.contentMinSize = ContentView.minimumWindowSize
             // フルスクリーンのまま起動しないよう、macOS によるウィンドウの状態の復元（フルスクリーンを含む）を使わない。
             // 位置とサイズは、下の saveFrame / restoreFrame で自前で覚えている
             window.isRestorable = false
@@ -1033,8 +1036,8 @@ struct WindowConfigurator: NSViewRepresentable {
             var rect = NSRectFromString(saved)
             // 外したモニターなどで画面外になった場合は復元しない
             guard NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) else { return }
-            // 以前の保存値が最小サイズ（960×640）より小さい場合は、上端を保ったまま引き上げる
-            let minSize = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: 960, height: 640)).size
+            // 以前の保存値が最小サイズより小さい場合は、上端を保ったまま引き上げる
+            let minSize = window.frameRect(forContentRect: NSRect(origin: .zero, size: ContentView.minimumWindowSize)).size
             if rect.width < minSize.width { rect.size.width = minSize.width }
             if rect.height < minSize.height {
                 rect.origin.y -= minSize.height - rect.height
