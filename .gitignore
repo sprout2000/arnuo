@@ -65,3 +65,6 @@ fastlane/test_output
 
 # Local release helper (not published)
 /scripts/release.sh
+
+# Local signing settings (see Config/Signing.xcconfig)
+/Config/Local.xcconfig

@@ -19,6 +19,7 @@
 /* Begin PBXFileReference section */
 		2B40B41E30A977050037C061 /* ArnuoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ArnuoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9168B892D08F0CEDCC9AA269 /* Arnuo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Arnuo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2BC1A0012F00000000C0FFEE /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -50,8 +51,17 @@
 			children = (
 				2B93F2C530B9A37700CA06E5 /* Arnuo */,
 				2B40B41F30A977050037C061 /* ArnuoTests */,
+				2BC1A0022F00000000C0FFEE /* Config */,
 				70A765466A04E50A87D2BA53 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		2BC1A0022F00000000C0FFEE /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				2BC1A0012F00000000C0FFEE /* Signing.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		70A765466A04E50A87D2BA53 /* Products */ = {
@@ -204,6 +214,7 @@
 /* Begin XCBuildConfiguration section */
 		02429956DF7D39BC13C762A2 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2BC1A0012F00000000C0FFEE /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
@@ -239,7 +250,6 @@
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 285FKU3L4F;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
@@ -278,7 +288,6 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 285FKU3L4F;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"DEBUG=1",
@@ -308,7 +317,6 @@
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = 285FKU3L4F;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
@@ -351,6 +359,7 @@
 		};
 		C17F2A64FE7E5B4EFED5C59F /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2BC1A0012F00000000C0FFEE /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED = YES;
@@ -386,7 +395,6 @@
 				COPY_PHASE_STRIP = NO;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 285FKU3L4F;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;

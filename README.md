@@ -161,6 +161,30 @@ If Arnuo crashed, please also attach its crash report:
 1. In Finder, choose **Go** > **Go to Folder…** (<kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>G</kbd>) and open `~/Library/Logs/DiagnosticReports`.
 2. Attach the newest file whose name starts with `Arnuo` (for example, `Arnuo-2026-12-04-174600.ips`).
 
+## :hammer_and_wrench: Building from Source
+
+Requirements:
+
+- A Mac with Apple silicon (the project builds for Apple silicon only by default)
+- Xcode 26 or later
+
+```sh
+git clone https://github.com/sprout2000/arnuo.git
+cd arnuo
+open Arnuo.xcodeproj
+```
+
+Select the _Arnuo_ scheme and choose **Product** > **Run** (<kbd>Cmd</kbd>+<kbd>R</kbd>). To run the tests, choose **Product** > **Test** (<kbd>Cmd</kbd>+<kbd>U</kbd>).
+
+You don't need an Apple Developer account: the app is signed to run locally on your Mac. To sign with your own team instead, create `Config/Local.xcconfig` (it is ignored by Git) with these two lines, replacing `YOUR_TEAM_ID` with your team ID:
+
+```
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+CODE_SIGN_IDENTITY = Apple Development
+```
+
+If you sign with your own team, also change the bundle identifier (`jp.sprout2000.Arnuo`) in the build settings of the _Arnuo_ target, because it is already registered to another team.
+
 ## :page_facing_up: License
 
 _Arnuo_ is released under the [MIT License](./LICENSE.md).
