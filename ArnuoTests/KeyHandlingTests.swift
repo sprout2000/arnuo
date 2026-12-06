@@ -74,6 +74,22 @@ struct KeyHandlingTests {
         #expect(model.showThumbnails != before)
     }
 
+    @Test("H を押し続けたときのキーリピートでは、サムネイル一覧を切り替えない")
+    func hRepeatIsIgnored() {
+        let before = model.showThumbnails
+        #expect(press(4, "h", repeat: true))
+        #expect(model.showThumbnails == before)
+    }
+
+    @Test("⌃G を押し続けたときのキーリピートは、ここで止める（メニューに届いて切り替わらない）")
+    func controlGRepeatIsIgnored() {
+        let before = model.showThumbnails
+        #expect(press(5, "g", .control, repeat: true))
+        #expect(model.showThumbnails == before)
+        // 押し始め（リピートでない）は、メニューのキーボードショートカットに渡す
+        #expect(!press(5, "g", .control))
+    }
+
     @Test("⌘Delete を押し続けたときのキーリピートは、ここで止める（何枚もゴミ箱へ移さない）")
     func commandDeleteRepeatIsIgnored() {
         #expect(press(delete, nil, .command, repeat: true))
