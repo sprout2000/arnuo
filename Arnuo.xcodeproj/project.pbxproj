@@ -18,8 +18,8 @@
 
 /* Begin PBXFileReference section */
 		2B40B41E30A977050037C061 /* ArnuoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ArnuoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		9168B892D08F0CEDCC9AA269 /* Arnuo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Arnuo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2BC1A0012F00000000C0FFEE /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		9168B892D08F0CEDCC9AA269 /* Arnuo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Arnuo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -46,6 +46,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		2BC1A0022F00000000C0FFEE /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				2BC1A0012F00000000C0FFEE /* Signing.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
 		6F708A269FAEB0AB5FA4C482 = {
 			isa = PBXGroup;
 			children = (
@@ -54,14 +62,6 @@
 				2BC1A0022F00000000C0FFEE /* Config */,
 				70A765466A04E50A87D2BA53 /* Products */,
 			);
-			sourceTree = "<group>";
-		};
-		2BC1A0022F00000000C0FFEE /* Config */ = {
-			isa = PBXGroup;
-			children = (
-				2BC1A0012F00000000C0FFEE /* Signing.xcconfig */,
-			);
-			path = Config;
 			sourceTree = "<group>";
 		};
 		70A765466A04E50A87D2BA53 /* Products */ = {
