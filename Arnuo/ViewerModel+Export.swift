@@ -115,12 +115,8 @@ extension ViewerModel {
     }
 
     private func showSaveFailedAlert(for url: URL) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "The image couldn’t be saved.")
-        alert.informativeText = url.lastPathComponent
-        alert.addButton(withTitle: String(localized: "OK"))
-        alert.runModal()
+        showWarning(String(localized: "The image couldn’t be saved."),
+                    informativeText: url.lastPathComponent, asSheet: false)
     }
 
     /// 保存の画面に最初に出す名前。サイズ変更では、名前の後ろに大きさを付ける（例: photo-1280x853.jpg）
@@ -388,11 +384,7 @@ extension ViewerModel {
     }
 
     private func showDesktopPictureFailedAlert() {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "The desktop picture couldn’t be set.")
-        alert.addButton(withTitle: String(localized: "OK"))
-        alert.runModal()
+        showWarning(String(localized: "The desktop picture couldn’t be set."), asSheet: false)
     }
 
     // MARK: ほかのアプリで開く

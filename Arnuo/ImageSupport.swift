@@ -31,9 +31,12 @@ enum ImageSize {
                   source, Thumbnailer.largestImageIndex(of: source, url: url), nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int,
               let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
-        // EXIF の向きが 90° 回転（5〜8）なら、見た目どおりに幅と高さを入れ替える
-        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-        return (5...8).contains(orientation) ? (h, w) : (w, h)
+        return oriented(width: w, height: h, orientation: props[kCGImagePropertyOrientation] as? Int ?? 1)
+    }
+
+    /// 見た目どおりの幅と高さ。EXIF の向き（1〜8）が 90° 回転（5〜8）なら、幅と高さを入れ替える
+    nonisolated static func oriented(width: Int, height: Int, orientation: Int) -> (width: Int, height: Int) {
+        (5...8).contains(orientation) ? (height, width) : (width, height)
     }
 
     /// NSImage の実寸。入っている画像のいちばん大きいピクセル数。
@@ -47,6 +50,16 @@ enum ImageSize {
         if w > 0, h > 0 { return (w, h) }
         return image.size.integerPixelSize
     }
+}
+
+/// 拡張子による画像の形式の分け方
+enum ImageFormat {
+    /// ImageIO ではなく NSImage で読む形式。
+    /// GIF はコマ送りに NSBitmapImageRep が要り、SVG は ImageIO で扱えず、
+    /// ICO・ICNS は中に入っている複数の大きさから NSImage が合うものを選ぶ
+    nonisolated static let decodedWithNSImage: Set<String> = ["gif", "svg", "ico", "icns"]
+    /// 1 つのファイルに複数の大きさの画像が入っている形式（アイコン）
+    nonisolated static let multiSizeIcon: Set<String> = ["ico", "icns"]
 }
 
 extension CanvasView.DecodedImage {
