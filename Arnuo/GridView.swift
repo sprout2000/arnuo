@@ -346,7 +346,7 @@ enum Thumbnailer {
     /// ICO・ICNS は 1 つのファイルに複数の大きさの画像が入っていて、先頭が小さい画像のことがある。
     /// いちばん大きい画像の番号を返す（それ以外の形式は先頭の 0）
     static func largestImageIndex(of source: CGImageSource, url: URL) -> Int {
-        guard ["ico", "icns"].contains(url.pathExtension.lowercased()) else { return 0 }
+        guard ImageFormat.multiSizeIcon.contains(url.pathExtension.lowercased()) else { return 0 }
         var best = 0
         var bestArea = 0
         for i in 0..<CGImageSourceGetCount(source) {

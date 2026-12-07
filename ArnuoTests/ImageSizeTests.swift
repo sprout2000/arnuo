@@ -16,6 +16,16 @@ struct ImageSizeTests {
         #expect(size.height == 20)
     }
 
+    @Test("EXIF の向きが 90° 回転（5〜8）のときだけ、幅と高さを入れ替える")
+    func orientedSize() {
+        for orientation in 1...8 {
+            let size = ImageSize.oriented(width: 40, height: 30, orientation: orientation)
+            let swapped = orientation >= 5
+            #expect(size.width == (swapped ? 30 : 40))
+            #expect(size.height == (swapped ? 40 : 30))
+        }
+    }
+
     @Test("ICO は、先頭ではなく、いちばん大きい画像の大きさ")
     func iconUsesLargestImage() throws {
         let folder = try TemporaryFolder()

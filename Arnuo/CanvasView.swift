@@ -398,15 +398,15 @@ final class CanvasView: NSView {
     /// ICO・ICNS（複数サイズから最適なものを NSImage が選ぶ）は NSImage で読む（縮小しない）
     nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
         let ext = url.pathExtension.lowercased()
-        if !["gif", "svg", "ico", "icns"].contains(ext),
+        if !ImageFormat.decodedWithNSImage.contains(ext),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
-            // EXIF の向きが 90° 回転（5〜8）なら、見た目どおりに幅と高さを入れ替えたものが実寸
+            // EXIF の向きを反映した（見た目どおりの）幅と高さが実寸
             let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-            let fullSize = (5...8).contains(orientation)
-                ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+            let oriented = ImageSize.oriented(width: w, height: h, orientation: orientation)
+            let fullSize = CGSize(width: oriented.width, height: oriented.height)
             let fullLength = max(w, h)
             let length = min(fullLength, maxPixel ?? fullLength)
             let options: [CFString: Any] = [
@@ -445,9 +445,9 @@ final class CanvasView: NSView {
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int,
               let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
-        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-        let fullSize = (5...8).contains(orientation)
-            ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+        let oriented = ImageSize.oriented(width: w, height: h,
+                                          orientation: props[kCGImagePropertyOrientation] as? Int ?? 1)
+        let fullSize = CGSize(width: oriented.width, height: oriented.height)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageIfAbsent: true,   // 入っているプレビューを使い、現像しない
             kCGImageSourceCreateThumbnailWithTransform: true,       // EXIF の向きを反映
@@ -734,8 +734,7 @@ final class CanvasView: NSView {
 
     // MARK: - カーソル
 
-    /// 画像を表示している間は常に手のひらカーソル
-    // MARK: - カーソル
+    // 画像を表示している間は常に手のひらカーソル
 
     /// カーソルを決めるための追跡領域
     ///

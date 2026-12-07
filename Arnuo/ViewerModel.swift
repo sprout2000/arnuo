@@ -249,11 +249,19 @@ final class ViewerModel: ObservableObject {
     }
 
     private func showHiddenFileAlert(for url: URL) {
+        showWarning(String(localized: "“\(url.lastPathComponent)” can’t be opened because it’s a hidden file."))
+    }
+
+    /// 「OK」だけの警告を出す。
+    /// - Parameter asSheet: true なら、画像のウィンドウにシートで出す（ウィンドウがないときや、
+    ///   ほかのシートが出ているときはダイアログ）。false なら、いつもダイアログで出す
+    func showWarning(_ message: String, informativeText: String? = nil, asSheet: Bool = true) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be opened because it’s a hidden file.")
+        alert.messageText = message
+        if let informativeText { alert.informativeText = informativeText }
         alert.addButton(withTitle: String(localized: "OK"))
-        if let window = alertWindow, window.attachedSheet == nil {
+        if asSheet, let window = alertWindow, window.attachedSheet == nil {
             alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
@@ -483,17 +491,9 @@ final class ViewerModel: ObservableObject {
 
     /// ゴミ箱への移動に失敗したことを警告する
     private func showTrashFailedAlert(for url: URL, error: Error) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "“\(url.lastPathComponent)” couldn’t be moved to the Trash.")
-        alert.informativeText = error.localizedDescription
-            + "\n\n" + String(localized: "The image has been removed from the list. The file itself was not changed.")
-        alert.addButton(withTitle: String(localized: "OK"))
-        if let window = alertWindow, window.attachedSheet == nil {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
+        showWarning(String(localized: "“\(url.lastPathComponent)” couldn’t be moved to the Trash."),
+                    informativeText: error.localizedDescription
+                        + "\n\n" + String(localized: "The image has been removed from the list. The file itself was not changed."))
     }
 
     // MARK: - ファイルが見つからないとき
@@ -690,49 +690,24 @@ final class ViewerModel: ObservableObject {
     private func showMissingAlert(for url: URL) {
         stopSlideshow()   // 警告が次々に出ないよう、スライドショーは止める
         removeFromList(url)
-
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be found.")
-        alert.informativeText = String(localized: "The file may have been moved, renamed, or deleted. The image has been removed from the list.")
-        alert.addButton(withTitle: String(localized: "OK"))
-        if let window = alertWindow, window.attachedSheet == nil {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
+        showWarning(String(localized: "“\(url.lastPathComponent)” can’t be found."),
+                    informativeText: String(localized: "The file may have been moved, renamed, or deleted. The image has been removed from the list."))
     }
 
     /// 中身が画像として読めないことを警告する
     private func showUnreadableAlert(for url: URL, removedFromList: Bool) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be opened.")
-        alert.informativeText = removedFromList
-            ? String(localized: "The file may be damaged, or it may not be an image. The image has been removed from the list.")
-            : String(localized: "The file may be damaged, or it may not be an image.")
-        alert.addButton(withTitle: String(localized: "OK"))
-        if let window = alertWindow, window.attachedSheet == nil {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
+        showWarning(String(localized: "“\(url.lastPathComponent)” can’t be opened."),
+                    informativeText: removedFromList
+                        ? String(localized: "The file may be damaged, or it may not be an image. The image has been removed from the list.")
+                        : String(localized: "The file may be damaged, or it may not be an image."))
     }
 
     /// Mac に実体がない（ダウンロードされていない）ことを警告する
     private func showNotDownloadedAlert(for url: URL, removedFromList: Bool) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "“\(url.lastPathComponent)” can’t be opened because it isn’t downloaded to this Mac.")
-        alert.informativeText = removedFromList
-            ? String(localized: "Download it in the Finder, then open it again. The image has been removed from the list.")
-            : String(localized: "Download it in the Finder, then open it again.")
-        alert.addButton(withTitle: String(localized: "OK"))
-        if let window = alertWindow, window.attachedSheet == nil {
-            alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
+        showWarning(String(localized: "“\(url.lastPathComponent)” can’t be opened because it isn’t downloaded to this Mac."),
+                    informativeText: removedFromList
+                        ? String(localized: "Download it in the Finder, then open it again. The image has been removed from the list.")
+                        : String(localized: "Download it in the Finder, then open it again."))
     }
 
     /// Mac に実体があるか。iCloud Drive などのファイルで、ダウンロードされていなければ false
