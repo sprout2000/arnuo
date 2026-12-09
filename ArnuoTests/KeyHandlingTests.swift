@@ -126,11 +126,21 @@ struct KeyHandlingTests {
         #expect(currentName == "d.png")
     }
 
+    @Test("0 でウィンドウに合わせ、1 で実際のサイズ（1:1）にする。どちらもキーを受け取る")
+    func zoomKeys() {
+        #expect(press(29, "0"))
+        #expect(press(18, "1"))
+        // テンキーの 1 も、押した文字で判断する
+        #expect(press(83, "1"))
+        #expect(currentName == "c.png")
+    }
+
     @Test("ショートカットとして見るキー")
     func shortcutKey() {
         #expect(ViewerModel.KeyPress(keyCode: 8, characters: "C").shortcutKey == "c")
         #expect(ViewerModel.KeyPress(keyCode: 8, characters: "ؤ").shortcutKey == "c")
         #expect(ViewerModel.KeyPress(keyCode: 29, characters: "٠").shortcutKey == "0")
+        #expect(ViewerModel.KeyPress(keyCode: 18, characters: "١").shortcutKey == "1")
         #expect(ViewerModel.KeyPress(keyCode: 0, characters: "ش").shortcutKey == nil)
         #expect(ViewerModel.KeyPress(keyCode: 38, characters: nil).shortcutKey == "j")
     }
