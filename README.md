@@ -14,7 +14,7 @@ Simple image viewer for macOS.
 - Supported formats: `jpg` (also `jfif` and `jpe`), `jxl` (JPEG XL), `png` (also `apng`), `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic` and `heics`, `heif`, `avif` and `avifs`, `icns`, `jp2` (JPEG 2000), `psd`, `tga` and camera RAW (`dng`, `cr2`, `cr3`, `nef`, `arw`, `raf`, `orf`, `rw2` and more)
 - Playback of animated GIF, PNG (APNG) and WebP images
 - Automatic updates of the image list when files in the folder change
-- Available in 30 languages: English, Arabic, Chinese (Simplified), Chinese (Traditional), Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Malay, Norwegian, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese
+- Available in [30 languages](#globe_with_meridians-languages)
 
 ## :inbox_tray: Download
 
@@ -138,6 +138,43 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 - **Animation**: How to switch images — None, Slide or Crossfade (default). With Slide, you can also move to the previous or next image with a two-finger swipe on a trackpad
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
+
+## :globe_with_meridians: Languages
+
+_Arnuo_ follows the language set in macOS. To use a different language for _Arnuo_ only, choose it in **System Settings** > **General** > **Language & Region** > **Applications**.
+
+| Language | Native Name |
+| :-- | :-- |
+| English | English |
+| Arabic | العربية |
+| Chinese (Simplified) | 简体中文 |
+| Chinese (Traditional) | 繁體中文 |
+| Czech | Čeština |
+| Danish | Dansk |
+| Dutch | Nederlands |
+| Finnish | Suomi |
+| French | Français |
+| German | Deutsch |
+| Greek | Ελληνικά |
+| Hebrew | עברית |
+| Hindi | हिन्दी |
+| Hungarian | Magyar |
+| Indonesian | Bahasa Indonesia |
+| Italian | Italiano |
+| Japanese | 日本語 |
+| Korean | 한국어 |
+| Malay | Bahasa Melayu |
+| Norwegian | Norsk bokmål |
+| Polish | Polski |
+| Portuguese | Português |
+| Romanian | Română |
+| Russian | Русский |
+| Spanish | Español |
+| Swedish | Svenska |
+| Thai | ไทย |
+| Turkish | Türkçe |
+| Ukrainian | Українська |
+| Vietnamese | Tiếng Việt |
 
 ## :beetle: Reporting Issues
 
