@@ -8,6 +8,11 @@ Simple image viewer for macOS.
 
 ## :thumbsup: Features
 
+- Thumbnail strip for browsing the images in the folder
+- Comparing up to four images side by side
+- Editing: crop, adjustments, filters, markup and background removal (saved as a copy)
+- Full screen slideshow
+- Text recognition
 - Supported formats: `jpg` (also `jfif` and `jpe`), `jxl` (JPEG XL), `png` (also `apng`), `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic` and `heics`, `heif`, `avif` and `avifs`, `icns`, `jp2` (JPEG 2000), `psd`, `tga` and camera RAW (`dng`, `cr2`, `cr3`, `nef`, `arw`, `raf`, `orf`, `rw2` and more)
 - Opening images by drag and drop
 - Playback of animated GIF, PNG (APNG) and WebP images
