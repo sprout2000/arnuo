@@ -8,6 +8,8 @@ Simple image viewer for macOS.
 
 ## :thumbsup: Features
 
+- Wheel zoom and panning
+- Browsing the other images in the same folder
 - Comparing up to four images side by side
 - Editing: crop, adjustments, filters, markup and background removal (saved as a copy)
 - Text recognition
