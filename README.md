@@ -13,7 +13,7 @@ Simple image viewer for macOS.
 - Comparing up to four images side by side
 - Editing: crop, adjustments, filters, markup and background removal (saved as a copy)
 - Text recognition
-- Supported formats: `jpg` (also `jfif` and `jpe`), `jxl` (JPEG XL), `png` (also `apng`), `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic` and `heics`, `heif`, `avif` and `avifs`, `icns`, `jp2` (JPEG 2000), `psd`, `tga` and camera RAW (`dng`, `cr2`, `cr3`, `nef`, `arw`, `raf`, `orf`, `rw2` and more)
+- Support for [16 image formats](#framed_picture-supported-formats), including camera RAW
 - Playback of animated GIF, PNG (APNG) and WebP images
 - Automatic updates of the image list when files in the folder change
 - Available in [30 languages](#globe_with_meridians-languages)
@@ -140,6 +140,29 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 - **Animation**: How to switch images — None, Slide or Crossfade (default). With Slide, you can also move to the previous or next image with a two-finger swipe on a trackpad
 - **Slideshow**: Interval between images (1–30 seconds)
 - **Trash**: Ask before moving files to the Trash
+
+## :framed_picture: Supported Formats
+
+_Arnuo_ opens images with the image decoders built into macOS.
+
+| Format | Extensions | Notes |
+| :-- | :-- | :-- |
+| AVIF | `avif`, `avifs` |  |
+| BMP | `bmp` |  |
+| Camera RAW | `dng`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `arw`, `srf`, `sr2`, `raf`, `orf`, `rw2`, `rwl`, `pef`, `srw`, `3fr`, `fff`, `iiq` | Canon, Nikon, Sony, Fujifilm, OM System, Panasonic, Leica, Pentax, Hasselblad, Phase One and more |
+| GIF | `gif` | Animation |
+| HEIC / HEIF | `heic`, `heics`, `heif` |  |
+| ICNS | `icns` |  |
+| ICO | `ico` |  |
+| JPEG | `jpg`, `jpeg`, `jfif`, `jpe` |  |
+| JPEG 2000 | `jp2`, `j2k`, `jpf`, `jpx` |  |
+| JPEG XL | `jxl` |  |
+| Photoshop | `psd` |  |
+| PNG | `png`, `apng` | Animation (APNG) |
+| SVG | `svg` |  |
+| TGA | `tga` |  |
+| TIFF | `tif`, `tiff` |  |
+| WebP | `webp` | Animation |
 
 ## :globe_with_meridians: Languages
 
