@@ -12,10 +12,7 @@ Simple image viewer for macOS.
 - Browsing the other images in the same folder
 - Comparing up to four images side by side
 - Editing: crop, adjustments, filters, markup and background removal (saved as a copy)
-- Text recognition
 - Support for [16 image formats](#framed_picture-supported-formats), including camera RAW
-- Playback of animated GIF, PNG (APNG) and WebP images
-- Automatic updates of the image list when files in the folder change
 - Available in [30 languages](#globe_with_meridians-languages)
 
 ## :inbox_tray: Download
