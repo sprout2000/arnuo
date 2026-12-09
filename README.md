@@ -141,7 +141,7 @@ Open the settings with <kbd>Cmd</kbd>+<kbd>,</kbd>.
 
 ## :globe_with_meridians: Languages
 
-_Arnuo_ follows the language set in macOS. To use a different language for _Arnuo_ only, choose it in **System Settings** > **General** > **Language & Region** > **Applications**.
+_Arnuo_ follows the language set in macOS. To use a different language for _Arnuo_ only, choose it in **System Settings** > **General** > **Language & Region** > **Applications**. Quit and reopen _Arnuo_ to apply the change.
 
 | Language | Native Name |
 | :-- | :-- |
