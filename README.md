@@ -8,26 +8,11 @@ Simple image viewer for macOS.
 
 ## :thumbsup: Features
 
-- Pan, wheel zoom and pinch zoom (up to 400%)
-- Zoom slider and zoom level menu
-- Browsing other images in the same folder
-- Thumbnail strip at the bottom of the window
-- Comparing up to four images side by side, zooming and panning them together
-- Full screen slideshow
-- 90° rotation of the view (the file is not changed)
-- Editing: crop, rotate, flip, straighten, adjust light and color, apply filters, draw on images, and blur, remove or replace the background (saved as a copy)
-- Exif information
-- Sharing (rotated images are shared in the rotated orientation)
-- Printing
-- Saving a copy in another format (JPEG, PNG, HEIC or TIFF), resizing images and opening images in another app
-- Copying the image, recognizing text in the image and setting the image as the desktop picture
-- Opening images by drag and drop
-- Moving images to the Trash (with confirmation)
-- Dark mode and light mode (follows the system setting by default)
-- Automatic updates of the image list when files are added, removed or replaced in the folder
-- Localization in English, Arabic, Chinese (Simplified), Chinese (Traditional), Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Malay, Norwegian, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese
 - Supported formats: `jpg` (also `jfif` and `jpe`), `jxl` (JPEG XL), `png` (also `apng`), `gif`, `ico`, `svg`, `tiff`, `webp`, `bmp`, `heic` and `heics`, `heif`, `avif` and `avifs`, `icns`, `jp2` (JPEG 2000), `psd`, `tga` and camera RAW (`dng`, `cr2`, `cr3`, `nef`, `arw`, `raf`, `orf`, `rw2` and more)
-- Playback of animated GIF, animated PNG (APNG) and animated WebP images
+- Opening images by drag and drop
+- Playback of animated GIF, PNG (APNG) and WebP images
+- Automatic updates of the image list when files in the folder change
+- Available in 30 languages: English, Arabic, Chinese (Simplified), Chinese (Traditional), Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Malay, Norwegian, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese
 
 ## :inbox_tray: Download
 
