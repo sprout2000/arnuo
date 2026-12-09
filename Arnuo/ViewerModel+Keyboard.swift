@@ -69,7 +69,7 @@ extension ViewerModel {
 
         /// キーの位置（キーコード）と、英字の配列（US）でのキー
         static let keysByPosition: [UInt16: String] = [
-            8: "c", 38: "j", 40: "k", 4: "h", 5: "g", 34: "i", 31: "o", 29: "0", 24: "=", 27: "-"
+            8: "c", 38: "j", 40: "k", 4: "h", 5: "g", 34: "i", 31: "o", 29: "0", 18: "1", 24: "=", 27: "-"
         ]
     }
 
@@ -158,6 +158,7 @@ extension ViewerModel {
         case "+", "=", "i": zoomIn()
         case "-", "o": zoomOut()
         case "0": resetZoom()
+        case "1": actualSize()
         default: return false
         }
         return true

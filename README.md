@@ -50,6 +50,7 @@ _Arnuo_ is signed and notarized by Apple. The first time you open it, macOS asks
 |                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                            |
 |                       <kbd>-</kbd>, <kbd>O</kbd>                        | Zoom Out                                           |
 |                              <kbd>0</kbd>                               | Fit to Window                                      |
+|                              <kbd>1</kbd>                               | Actual Size (1:1)                                  |
 |               <kbd>H</kbd>, <kbd>Ctrl</kbd>+<kbd>G</kbd>                | Show / Hide Thumbnails                             |
 |                       <kbd>Cmd</kbd>+<kbd>O</kbd>                       | Open File                                          |
 |                       <kbd>Cmd</kbd>+<kbd>E</kbd>                       | Edit Image                                         |
