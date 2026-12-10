@@ -105,4 +105,21 @@ struct EditCropTests {
         #expect(session.settings.crop == before)
         #expect(session.currentCropRatio == nil)
     }
+
+    // MARK: - 背景の見本
+
+    @Test("背景の見本を用意すると、少なくとも「そのまま」の見本ができる（人や物が見つかれば、ほかの見本も）")
+    @MainActor
+    func backgroundThumbnails() async throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        // 画像を読み込む前に頼んでも、読み込み終えてから作る
+        session.prepareBackgroundThumbnails()
+        for _ in 0..<500 where session.backgroundThumbnails[.none] == nil || session.subjectState == .detecting {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(session.backgroundThumbnails[.none] != nil)
+        #expect(session.subjectState == .ready || session.subjectState == .notFound)
+        #expect(session.settings.background == .none)   // 見本を作っても、編集の内容は変えない
+    }
 }

@@ -20,6 +20,10 @@ final class EditSession: ObservableObject {
     @Published private(set) var preview: CGImage?
     /// フィルターの見本（小さな画像）
     @Published private(set) var filterThumbnails: [EditFilter: CGImage] = [:]
+    /// 背景の扱いの見本（小さな画像）。写っている人や物の範囲が見つかるまでは「そのまま」だけ
+    @Published private(set) var backgroundThumbnails: [BackgroundMode: CGImage] = [:]
+    /// 背景の見本を表示しようとしたか（画像を読み込む前でも、読み込み終えたら作る）
+    private var wantsBackgroundThumbnails = false
     /// 画像を読み込めなかったか
     @Published private(set) var failedToLoad = false
     /// 編集した画像を保存している途中か（その間は編集できない）
@@ -83,6 +87,7 @@ final class EditSession: ObservableObject {
             self.source = loaded
             self.scheduleRender()
             self.makeFilterThumbnails()
+            if self.wantsBackgroundThumbnails { self.prepareBackgroundThumbnails() }
         }
     }
 
@@ -125,16 +130,30 @@ final class EditSession: ObservableObject {
         }
     }
 
+    /// 見本の向き（回転と反転だけを写した設定）。見本も、表示している画像と同じ向きにする
+    private var thumbnailGeometry: EditSettings {
+        var geometry = EditSettings()
+        geometry.quarterTurns = settings.quarterTurns
+        geometry.flipHorizontal = settings.flipHorizontal
+        geometry.flipVertical = settings.flipVertical
+        return geometry
+    }
+
+    /// 回転・反転したあとに、見本を同じ向きで作り直す
+    private func remakeThumbnails() {
+        makeFilterThumbnails()
+        if wantsBackgroundThumbnails { makeBackgroundThumbnails() }
+    }
+
     /// フィルターの見本を作る（小さく縮めた元の画像に、それぞれのフィルターをかける）
     private func makeFilterThumbnails() {
         guard let source else { return }
-        let quarterTurns = settings.quarterTurns
+        let geometry = thumbnailGeometry
         Task { [weak self] in
             let thumbnails = await Task.detached(priority: .utility) { () -> [(EditFilter, SendableImage)] in
                 guard let small = ViewerModel.scaled(source.cgImage, maxPixel: 160) else { return [] }
                 return EditFilter.allCases.compactMap { filter in
-                    var settings = EditSettings()
-                    settings.quarterTurns = quarterTurns
+                    var settings = geometry
                     settings.filter = filter
                     return EditRenderer.render(small, settings).map { (filter, SendableImage(cgImage: $0)) }
                 }
@@ -148,6 +167,7 @@ final class EditSession: ObservableObject {
 
     func reset() {
         settings = initialSettings
+        remakeThumbnails()   // 回転・反転も戻るので、見本の向きも戻す
     }
 
     /// 回転・反転の後の画像の「幅 ÷ 高さ」（表示用の画像から求める）
@@ -164,7 +184,7 @@ final class EditSession: ObservableObject {
         // マークアップの線も、画像と一緒に回す
         transformStrokes { EditRenderer.rotatedPoint($0, clockwiseTurns: delta) }
         resetCropToAspect()
-        makeFilterThumbnails()   // 見本の向きも合わせる
+        remakeThumbnails()   // 見本の向きも合わせる
     }
 
     func flipHorizontally() {
@@ -172,12 +192,14 @@ final class EditSession: ObservableObject {
         // 切り抜く範囲とマークアップの線も、画像と一緒に裏返す
         settings.crop.origin.x = 1 - settings.crop.maxX
         transformStrokes { CGPoint(x: 1 - $0.x, y: $0.y) }
+        remakeThumbnails()
     }
 
     func flipVertically() {
         settings.flipVertical.toggle()
         settings.crop.origin.y = 1 - settings.crop.maxY
         transformStrokes { CGPoint(x: $0.x, y: 1 - $0.y) }
+        remakeThumbnails()
     }
 
     func setAspect(_ aspect: CropAspect) {
@@ -275,6 +297,37 @@ final class EditSession: ObservableObject {
         if mode != .none { detectSubjectIfNeeded() }
     }
 
+    /// 背景の見本を用意する（「背景」のタブを表示したとき）。
+    /// 見本には写っている人や物の範囲が要るので、まだ求めていなければ求めはじめる
+    func prepareBackgroundThumbnails() {
+        wantsBackgroundThumbnails = true
+        guard source != nil else { return }
+        detectSubjectIfNeeded()
+        if backgroundThumbnails.isEmpty { makeBackgroundThumbnails() }
+    }
+
+    /// 背景の見本を作る（小さく縮めた元の画像の背景を、それぞれのやり方で変える）。
+    /// 範囲がまだないときや見つからなかったときは、「そのまま」だけを作る
+    private func makeBackgroundThumbnails() {
+        guard let source else { return }
+        let geometry = thumbnailGeometry
+        let mask = subjectMask
+        Task { [weak self] in
+            let thumbnails = await Task.detached(priority: .utility) { () -> [(BackgroundMode, SendableImage)] in
+                guard let small = ViewerModel.scaled(source.cgImage, maxPixel: 160) else { return [] }
+                return BackgroundMode.allCases.compactMap { mode in
+                    guard mode == .none || mask != nil else { return nil }
+                    var settings = geometry
+                    settings.background = mode
+                    return EditRenderer.render(small, settings, mask: mask?.cgImage)
+                        .map { (mode, SendableImage(cgImage: $0)) }
+                }
+            }.value
+            guard let self else { return }
+            for (mode, image) in thumbnails { self.backgroundThumbnails[mode] = image.cgImage }
+        }
+    }
+
     /// 写っている人や物の範囲を、まだ求めていなければ求める（時間がかかるので、背景を変えるときだけ）
     private func detectSubjectIfNeeded() {
         guard subjectState == .notStarted, let source else { return }
@@ -287,6 +340,7 @@ final class EditSession: ObservableObject {
             self.subjectMask = mask
             self.subjectState = mask == nil ? .notFound : .ready
             self.scheduleRender()
+            if mask != nil, self.wantsBackgroundThumbnails { self.makeBackgroundThumbnails() }
         }
     }
 
