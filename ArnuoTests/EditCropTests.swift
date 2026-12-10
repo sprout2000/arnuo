@@ -139,4 +139,21 @@ struct EditCropTests {
         let thumbnail = try #require(session.backgroundThumbnails[.none])
         #expect(thumbnail.height > thumbnail.width)
     }
+
+    @Test("フィルターの見本も、トリミングした範囲で作る")
+    @MainActor
+    func filterThumbnailsFollowCrop() async throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png", width: 40, height: 20), quarterTurns: 0)
+        try await waitForPreview(session)
+        session.settings.crop = CGRect(x: 0, y: 0, width: 0.25, height: 1)   // 10 × 20 の縦長
+        session.tab = .filter
+        session.scheduleFilterThumbnails()
+        for _ in 0..<500 {
+            if let thumbnail = session.filterThumbnails[.mono], thumbnail.height > thumbnail.width { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let thumbnail = try #require(session.filterThumbnails[.mono])
+        #expect(thumbnail.height > thumbnail.width)
+    }
 }

@@ -138,6 +138,8 @@ struct FilterPanel: View {
                     }
                 }
             }
+            // トリミングや調整を変えてから開いたときに、見本を今の編集の内容に合わせる
+            .onAppear { session.scheduleFilterThumbnails() }
             if session.settings.filter != .original {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
