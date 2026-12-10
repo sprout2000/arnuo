@@ -184,7 +184,9 @@ struct MarkupPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Picker("Markup", selection: $session.markupTool) {
+            // 同じ値は書き戻さない（ラジオボタンが表示のときに今の値を書き戻しても、変更にしない）
+            Picker("Markup", selection: Binding(get: { session.markupTool },
+                                                set: { if session.markupTool != $0 { session.markupTool = $0 } })) {
                 ForEach(MarkupTool.allCases) { tool in
                     Label(tool.title, systemImage: tool.systemImage).tag(tool)
                 }
