@@ -227,6 +227,8 @@ struct EditSettings: Equatable, Sendable {
     var saturation: Double = 0
     var warmth: Double = 0
     var tint: Double = 0
+    /// シャープネス（-100〜100。正は輪郭をくっきり、負はやわらかく）
+    var sharpness: Double = 0
 
     var filter: EditFilter = .original
     /// フィルターの強さ（0〜1）
