@@ -130,16 +130,30 @@ final class EditSession: ObservableObject {
         }
     }
 
+    /// 見本の向き（回転と反転だけを写した設定）。見本も、表示している画像と同じ向きにする
+    private var thumbnailGeometry: EditSettings {
+        var geometry = EditSettings()
+        geometry.quarterTurns = settings.quarterTurns
+        geometry.flipHorizontal = settings.flipHorizontal
+        geometry.flipVertical = settings.flipVertical
+        return geometry
+    }
+
+    /// 回転・反転したあとに、見本を同じ向きで作り直す
+    private func remakeThumbnails() {
+        makeFilterThumbnails()
+        if wantsBackgroundThumbnails { makeBackgroundThumbnails() }
+    }
+
     /// フィルターの見本を作る（小さく縮めた元の画像に、それぞれのフィルターをかける）
     private func makeFilterThumbnails() {
         guard let source else { return }
-        let quarterTurns = settings.quarterTurns
+        let geometry = thumbnailGeometry
         Task { [weak self] in
             let thumbnails = await Task.detached(priority: .utility) { () -> [(EditFilter, SendableImage)] in
                 guard let small = ViewerModel.scaled(source.cgImage, maxPixel: 160) else { return [] }
                 return EditFilter.allCases.compactMap { filter in
-                    var settings = EditSettings()
-                    settings.quarterTurns = quarterTurns
+                    var settings = geometry
                     settings.filter = filter
                     return EditRenderer.render(small, settings).map { (filter, SendableImage(cgImage: $0)) }
                 }
@@ -153,6 +167,7 @@ final class EditSession: ObservableObject {
 
     func reset() {
         settings = initialSettings
+        remakeThumbnails()   // 回転・反転も戻るので、見本の向きも戻す
     }
 
     /// 回転・反転の後の画像の「幅 ÷ 高さ」（表示用の画像から求める）
@@ -169,8 +184,7 @@ final class EditSession: ObservableObject {
         // マークアップの線も、画像と一緒に回す
         transformStrokes { EditRenderer.rotatedPoint($0, clockwiseTurns: delta) }
         resetCropToAspect()
-        makeFilterThumbnails()   // 見本の向きも合わせる
-        if wantsBackgroundThumbnails { makeBackgroundThumbnails() }
+        remakeThumbnails()   // 見本の向きも合わせる
     }
 
     func flipHorizontally() {
@@ -178,12 +192,14 @@ final class EditSession: ObservableObject {
         // 切り抜く範囲とマークアップの線も、画像と一緒に裏返す
         settings.crop.origin.x = 1 - settings.crop.maxX
         transformStrokes { CGPoint(x: 1 - $0.x, y: $0.y) }
+        remakeThumbnails()
     }
 
     func flipVertically() {
         settings.flipVertical.toggle()
         settings.crop.origin.y = 1 - settings.crop.maxY
         transformStrokes { CGPoint(x: $0.x, y: 1 - $0.y) }
+        remakeThumbnails()
     }
 
     func setAspect(_ aspect: CropAspect) {
@@ -294,15 +310,14 @@ final class EditSession: ObservableObject {
     /// 範囲がまだないときや見つからなかったときは、「そのまま」だけを作る
     private func makeBackgroundThumbnails() {
         guard let source else { return }
-        let quarterTurns = settings.quarterTurns
+        let geometry = thumbnailGeometry
         let mask = subjectMask
         Task { [weak self] in
             let thumbnails = await Task.detached(priority: .utility) { () -> [(BackgroundMode, SendableImage)] in
                 guard let small = ViewerModel.scaled(source.cgImage, maxPixel: 160) else { return [] }
                 return BackgroundMode.allCases.compactMap { mode in
                     guard mode == .none || mask != nil else { return nil }
-                    var settings = EditSettings()
-                    settings.quarterTurns = quarterTurns
+                    var settings = geometry
                     settings.background = mode
                     return EditRenderer.render(small, settings, mask: mask?.cgImage)
                         .map { (mode, SendableImage(cgImage: $0)) }
