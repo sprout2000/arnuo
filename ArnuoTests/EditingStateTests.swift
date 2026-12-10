@@ -128,4 +128,15 @@ struct EditingStateTests {
         session.isSaving = true
         #expect(model.replyToTermination() == .terminateCancel)
     }
+
+    @Test("編集していないときや、編集で何も変えていないときは、尋ねずにウィンドウを閉じる。保存している間は閉じない")
+    func closingWindow() throws {
+        let window = NSWindow()
+        #expect(model.confirmClosingWindow(window))
+        model.startEditing()
+        #expect(model.confirmClosingWindow(window))
+        let session = try #require(model.editSession)
+        session.isSaving = true
+        #expect(!model.confirmClosingWindow(window))
+    }
 }

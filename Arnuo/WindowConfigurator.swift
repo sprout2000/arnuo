@@ -16,6 +16,8 @@ struct WindowConfigurator: NSViewRepresentable {
         private var canSave = false
         /// 通知の登録。deinit（メインアクターの外）から外せるよう nonisolated(unsafe) にしている
         nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
+        /// ウィンドウを閉じる前に尋ねるための delegate（ウィンドウは delegate を強く持たないので、ここで持つ）
+        private var closeGuard: WindowCloseGuard?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -45,6 +47,14 @@ struct WindowConfigurator: NSViewRepresentable {
             observers.append(center.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.saveFrame() }
             })
+
+            // 閉じる前に、編集中の変更を破棄してよいかを尋ねる。SwiftUI が delegate を設定したあとに差し込む
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, !(window.delegate is WindowCloseGuard) else { return }
+                let closeGuard = WindowCloseGuard(original: window.delegate)
+                self.closeGuard = closeGuard
+                window.delegate = closeGuard
+            }
 
             // SwiftUI の初期サイズ適用より後に復元し、その後で保存を有効にする
             DispatchQueue.main.async { [weak self] in self?.restoreFrame() }
@@ -77,6 +87,33 @@ struct WindowConfigurator: NSViewRepresentable {
             if window.frame != rect {
                 window.setFrame(rect, display: true)
             }
+        }
+    }
+
+    /// ウィンドウを閉じる前（閉じるボタン・⌘W）に、編集中の変更を破棄してよいかを尋ねる delegate。
+    /// SwiftUI が設定した元の delegate を包み、ほかの知らせはすべて元の delegate に渡す
+    @MainActor
+    private final class WindowCloseGuard: NSObject, NSWindowDelegate {
+        /// 元の delegate。responds(to:) などはメインアクターの外から呼ばれうるので、変えない値として持つ
+        nonisolated(unsafe) private let original: (any NSWindowDelegate)?
+
+        init(original: (any NSWindowDelegate)?) {
+            self.original = original
+            super.init()
+        }
+
+        nonisolated override func responds(to aSelector: Selector!) -> Bool {
+            super.responds(to: aSelector) || (original?.responds(to: aSelector) ?? false)
+        }
+
+        nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? {
+            if let original, original.responds(to: aSelector) { return original }
+            return super.forwardingTarget(for: aSelector)
+        }
+
+        func windowShouldClose(_ sender: NSWindow) -> Bool {
+            guard ViewerModel.shared.confirmClosingWindow(sender) else { return false }
+            return original?.windowShouldClose?(sender) ?? true
         }
     }
 }

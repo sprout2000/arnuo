@@ -49,7 +49,7 @@ extension ViewerModel {
         if saved, editSession === session { endEditing() }
     }
 
-    // MARK: 終了
+    // MARK: 終了・ウィンドウを閉じる
 
     /// アプリを終了しようとしたとき（⌘Q など）の答え。
     /// 編集中で変更があれば、破棄してよいかを尋ねる。保存している間は、終了しない
@@ -60,16 +60,11 @@ extension ViewerModel {
             NSSound.beep()
             return .terminateCancel
         }
-        guard session.hasChanges else { return .terminateNow }
+        // ウィンドウがもう閉じているときは尋ねない（尋ねても戻る先がなく、終了の確認が繰り返されるため）
+        guard session.hasChanges, let window = alertWindow, window.isVisible else { return .terminateNow }
 
-        BackgroundColorPanel.shared.close()
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = String(localized: "Discard your edits?")
-        alert.addButton(withTitle: String(localized: "Discard")).hasDestructiveAction = true
-        alert.addButton(withTitle: String(localized: "Keep Editing"))   // Esc でも閉じられる
-
-        if let window = alertWindow, window.isVisible, window.attachedSheet == nil {
+        let alert = makeDiscardAlert()
+        if window.attachedSheet == nil {
             let completion: (NSApplication.ModalResponse) -> Void = { response in
                 NSApp.reply(toApplicationShouldTerminate: response == .alertFirstButtonReturn)
             }
@@ -77,5 +72,38 @@ extension ViewerModel {
             return .terminateLater
         }
         return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
+    /// ウィンドウを閉じようとしたとき（閉じるボタン・⌘W）。閉じてよければ true。
+    /// 編集中で変更があれば false を返して尋ね、「破棄」が選ばれたら、編集を終えてから閉じ直す。
+    /// 保存している間は閉じない
+    func confirmClosingWindow(_ window: NSWindow) -> Bool {
+        guard let session = editSession else { return true }
+        if session.isSaving {
+            NSSound.beep()
+            return false
+        }
+        guard session.hasChanges else { return true }
+        guard window.attachedSheet == nil else { return false }
+
+        let alert = makeDiscardAlert()
+        let completion: (NSApplication.ModalResponse) -> Void = { [weak self, weak window] response in
+            guard response == .alertFirstButtonReturn, let self else { return }
+            self.endEditing()
+            window?.performClose(nil)
+        }
+        alert.beginSheetModal(for: window, completionHandler: completion)
+        return false
+    }
+
+    /// 「編集内容を破棄しますか？」の確認（「キャンセル」を押したときと同じ問い）
+    private func makeDiscardAlert() -> NSAlert {
+        BackgroundColorPanel.shared.close()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Discard your edits?")
+        alert.addButton(withTitle: String(localized: "Discard")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Keep Editing"))   // Esc でも閉じられる
+        return alert
     }
 }
