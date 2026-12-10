@@ -64,7 +64,7 @@ struct EditView: View {
             Spacer()
             Button("Cancel") {
                 // 背景の色を選ぶ「カラー」パネルは、確認のダイアログを出す前に閉じる
-                BackgroundColorPanel.shared.close()
+                ColorPanel.shared.close()
                 if session.hasChanges {
                     confirmingDiscard = true
                 } else {

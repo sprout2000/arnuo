@@ -16,7 +16,7 @@ extension ViewerModel {
 
     /// 編集をやめて、ふだんの表示に戻る（編集の内容は捨てる）
     func endEditing() {
-        BackgroundColorPanel.shared.close()
+        ColorPanel.shared.close()
         editSession = nil
     }
 
@@ -24,7 +24,7 @@ extension ViewerModel {
     func saveEditedCopy() {
         guard let session = editSession, !session.isSaving else { return }
         // 保存するときは、背景の色を選ぶ「カラー」パネルを閉じる（保存ダイアログの邪魔にならないように）
-        BackgroundColorPanel.shared.close()
+        ColorPanel.shared.close()
         let url = session.url
         let settings = session.settings
         // 背景を消したときは、透明を残せる PNG を最初に選んでおく

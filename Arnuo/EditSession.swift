@@ -27,7 +27,7 @@ final class EditSession: ObservableObject {
 
     // マークアップの道具（編集の内容ではなく、画面の状態）
     @Published var markupTool: MarkupTool = .pen
-    @Published var markupColor: MarkupColor = .red
+    @Published var markupColor: RGBColor = .red
     /// 線の太さ（1〜10）
     @Published var markupSize: Double = 4
     /// 描いている途中の線（描き終えたら、編集の内容に加える）
