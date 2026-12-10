@@ -218,26 +218,70 @@ struct MarkupPanel: View {
     }
 }
 
-/// 色を選ぶ丸いボタンの並び
+/// 色を選ぶ丸いボタンの並び（マークアップの色）
 private struct ColorSwatches: View {
     @Binding var selection: MarkupColor
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), alignment: .leading, spacing: 8) {
+        SwatchGrid {
             ForEach(MarkupColor.allCases) { color in
-                Button { selection = color } label: {
-                    Circle()
-                        .fill(color.color)
-                        .overlay(Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
-                        .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: selection == color ? 3 : 0)
-                            .padding(-4))
-                        .frame(width: 22, height: 22)
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
+                Swatch(color: color.color, isSelected: selection == color) { selection = color }
             }
         }
+    }
+}
+
+/// 背景を置き換える色を選ぶ。用意した 9 色の丸いボタンと、
+/// 好きな色を macOS の「カラー」パネルで選ぶボタン
+private struct BackgroundColorSwatches: View {
+    @Binding var selection: RGBColor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SwatchGrid {
+                ForEach(MarkupColor.allCases) { preset in
+                    let color = RGBColor(preset: preset)
+                    Swatch(color: color.color, isSelected: selection == color) { selection = color }
+                }
+            }
+            // 押すと「カラー」パネルが開く。今の色を表示するので、用意した色以外を選んだときもここで分かる
+            ColorPicker("Color", selection: Binding(get: { selection.color },
+                                                    set: { if let color = RGBColor(color: $0) { selection = color } }),
+                        supportsOpacity: false)
+                .labelsHidden()
+        }
+    }
+}
+
+/// 色の丸いボタンを 6 個ずつ並べる
+private struct SwatchGrid<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), alignment: .leading, spacing: 8) {
+            content
+        }
+    }
+}
+
+/// 色の丸いボタン。選んでいる色は、まわりに輪を付ける
+private struct Swatch: View {
+    let color: Color
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(color)
+                .overlay(Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
+                .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: isSelected ? 3 : 0)
+                    .padding(-4))
+                .frame(width: 22, height: 22)
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -278,7 +322,7 @@ struct BackgroundPanel: View {
             case .color:
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Color").font(.headline)
-                    ColorSwatches(selection: $session.settings.backgroundColor)
+                    BackgroundColorSwatches(selection: $session.settings.backgroundColor)
                 }
             }
 

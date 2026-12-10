@@ -59,8 +59,9 @@ enum EditRenderer {
         case .remove:
             backgroundImage = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)).cropped(to: input.extent)
         case .color:
-            let c = settings.backgroundColor.components
-            backgroundImage = CIImage(color: CIColor(red: c.red, green: c.green, blue: c.blue)).cropped(to: input.extent)
+            let c = settings.backgroundColor
+            backgroundImage = CIImage(color: CIColor(red: CGFloat(c.red), green: CGFloat(c.green), blue: CGFloat(c.blue)))
+                .cropped(to: input.extent)
         }
         let blend = CIFilter.blendWithMask()
         blend.inputImage = input

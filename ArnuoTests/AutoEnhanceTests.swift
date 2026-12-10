@@ -49,7 +49,7 @@ struct AutoEnhanceTests {
         case 1: changed.flipHorizontal = true
         case 2: changed.straighten = 5
         case 3: changed.background = .blur
-        default: changed.backgroundColor = .black
+        default: changed.backgroundColor = RGBColor(preset: .black)
         }
         #expect(changed.autoEnhanceAnalysisKey != settings.autoEnhanceAnalysisKey)
     }
