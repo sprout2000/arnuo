@@ -64,7 +64,7 @@ struct EditView: View {
             Spacer()
             Button("Cancel") {
                 // 背景の色を選ぶ「カラー」パネルは、確認のダイアログを出す前に閉じる
-                BackgroundColorPanel.shared.close()
+                ColorPanel.shared.close()
                 if session.hasChanges {
                     confirmingDiscard = true
                 } else {
@@ -374,7 +374,11 @@ private struct MarkupInputView: View {
             .position(x: imageRect.midX, y: imageRect.midY)
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { value in session.drawMarkup(at: mapping.imagePoint(value.location)) }
+                    .onChanged { value in
+                        // 描きはじめたら「カラー」パネルを閉じる（選んだ色はそのまま使う。開いていなければ何もしない）
+                        ColorPanel.shared.close()
+                        session.drawMarkup(at: mapping.imagePoint(value.location))
+                    }
                     .onEnded { _ in session.endMarkup() }
             )
             .onHover { inside in

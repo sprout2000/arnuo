@@ -71,13 +71,14 @@ enum MarkupColor: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// 好きな色（sRGB の赤・緑・青、それぞれ 0〜1）。背景を置き換える色に使う
+/// 好きな色（sRGB の赤・緑・青、それぞれ 0〜1）。マークアップの色と、背景を置き換える色に使う
 struct RGBColor: Equatable, Hashable, Sendable {
     var red: Double
     var green: Double
     var blue: Double
 
     static let white = RGBColor(red: 1, green: 1, blue: 1)
+    static let red = RGBColor(preset: .red)
 
     /// 0〜1 の外の値は、0〜1 に収める
     init(red: Double, green: Double, blue: Double) {
@@ -105,7 +106,7 @@ struct RGBColor: Equatable, Hashable, Sendable {
 struct MarkupStroke: Equatable, Sendable, Identifiable {
     var id = UUID()
     var tool: MarkupTool
-    var color: MarkupColor
+    var color: RGBColor
     /// 線の太さ。回転・反転・傾きの補正をした画像の、長い辺に対する割合
     var width: Double
     /// 通った点。回転・反転・傾きの補正をした画像の大きさに対する割合（左上が原点、切り抜く前）

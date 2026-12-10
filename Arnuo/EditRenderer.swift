@@ -89,10 +89,10 @@ enum EditRenderer {
                 CGPoint(x: (p.x - crop.minX) / crop.width * CGFloat(width),
                         y: CGFloat(height) - (p.y - crop.minY) / crop.height * CGFloat(height))
             }
-            let c = stroke.color.components
+            let c = stroke.color
             context.saveGState()
             context.setBlendMode(stroke.tool == .highlighter ? .multiply : .normal)
-            context.setStrokeColor(red: c.red, green: c.green, blue: c.blue, alpha: CGFloat(stroke.opacity))
+            context.setStrokeColor(red: CGFloat(c.red), green: CGFloat(c.green), blue: CGFloat(c.blue), alpha: CGFloat(stroke.opacity))
             context.setLineWidth(max(1, CGFloat(stroke.width) * longest))
             context.beginPath()
             context.move(to: points[0])

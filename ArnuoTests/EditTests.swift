@@ -251,12 +251,25 @@ struct EditTests {
         let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
         session.settings.strokes = [
             MarkupStroke(tool: .pen, color: .red, width: 0.01, points: [CGPoint(x: 0.1, y: 0.1)]),
-            MarkupStroke(tool: .pen, color: .blue, width: 0.01, points: [CGPoint(x: 0.9, y: 0.9)])
+            MarkupStroke(tool: .pen, color: RGBColor(preset: .blue), width: 0.01, points: [CGPoint(x: 0.9, y: 0.9)])
         ]
         session.markupTool = .eraser
         session.drawMarkup(at: CGPoint(x: 0.1, y: 0.1))
         session.endMarkup()
-        #expect(session.settings.strokes.map(\.color) == [.blue])
+        #expect(session.settings.strokes.map(\.color) == [RGBColor(preset: .blue)])
+    }
+
+    @Test("マークアップは、用意した色以外の好きな色でも描ける")
+    @MainActor
+    func customMarkupColor() throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        let custom = RGBColor(red: 0.27, green: 0.52, blue: 0.79)
+        session.markupTool = .pen
+        session.markupColor = custom
+        session.drawMarkup(at: CGPoint(x: 0.5, y: 0.5))
+        session.endMarkup()
+        #expect(session.settings.strokes.map(\.color) == [custom])
     }
 
     // MARK: - 背景

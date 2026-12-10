@@ -197,7 +197,7 @@ struct MarkupPanel: View {
             if session.markupTool != .eraser {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Color").font(.headline)
-                    ColorSwatches(selection: $session.markupColor)
+                    CustomizableColorSwatches(selection: $session.markupColor)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
@@ -221,22 +221,9 @@ struct MarkupPanel: View {
     }
 }
 
-/// 色を選ぶ丸いボタンの並び（マークアップの色）
-private struct ColorSwatches: View {
-    @Binding var selection: MarkupColor
-
-    var body: some View {
-        SwatchGrid {
-            ForEach(MarkupColor.allCases) { color in
-                Swatch(color: color.color, isSelected: selection == color) { selection = color }
-            }
-        }
-    }
-}
-
-/// 背景を置き換える色を選ぶ。用意した 9 色の丸いボタンと、好きな色を選ぶ虹色の丸いボタン。
-/// 虹色のボタンを押すと macOS の「カラー」パネルが開き、そこで選んだ色が背景の色になる
-private struct BackgroundColorSwatches: View {
+/// マークアップの色と、背景を置き換える色を選ぶ。用意した 9 色の丸いボタンと、好きな色を選ぶ虹色の丸いボタン。
+/// 虹色のボタンを押すと macOS の「カラー」パネルが開き、そこで選んだ色になる
+private struct CustomizableColorSwatches: View {
     @Binding var selection: RGBColor
 
     private static let presets = MarkupColor.allCases.map { RGBColor(preset: $0) }
@@ -247,12 +234,12 @@ private struct BackgroundColorSwatches: View {
                 Swatch(color: color.color, isSelected: selection == color) { selection = color }
             }
             CustomColorSwatch(customColor: Self.presets.contains(selection) ? nil : selection.color) {
-                BackgroundColorPanel.shared.open(with: selection) { selection = $0 }
+                ColorPanel.shared.open(with: selection) { selection = $0 }
             }
         }
-        // 「置き換え」以外に切り替えたときは、パネルとのつながりを切って閉じる
+        // 色を選ぶところが見えなくなったとき（タブや道具、背景の扱いを切り替えたとき）は、パネルとのつながりを切って閉じる
         // （編集を閉じるときと保存するときは、ViewerModel が閉じる）
-        .onDisappear { BackgroundColorPanel.shared.close() }
+        .onDisappear { ColorPanel.shared.close() }
     }
 }
 
@@ -289,11 +276,11 @@ private struct CustomColorSwatch: View {
     }
 }
 
-/// macOS の「カラー」パネル（アプリで 1 つ）と、背景を置き換える色をつなぐ。
+/// macOS の「カラー」パネル（アプリで 1 つ）と、マークアップや背景の色をつなぐ。
 /// パネルで色を変えるたびに、つないでいる間だけ受け取る
 @MainActor
-final class BackgroundColorPanel: NSObject {
-    static let shared = BackgroundColorPanel()
+final class ColorPanel: NSObject {
+    static let shared = ColorPanel()
 
     private var onChange: ((RGBColor) -> Void)?
 
@@ -314,7 +301,7 @@ final class BackgroundColorPanel: NSObject {
         panel.orderFront(nil)
     }
 
-    /// つながりを切って、パネルを閉じる。背景の色を選んでいないとき（つないでいないとき）は何もしない
+    /// つながりを切って、パネルを閉じる。好きな色を選んでいないとき（つないでいないとき）は何もしない
     func close() {
         guard onChange != nil else { return }
         disconnect()
@@ -405,7 +392,7 @@ struct BackgroundPanel: View {
             case .color:
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Color").font(.headline)
-                    BackgroundColorSwatches(selection: $session.settings.backgroundColor)
+                    CustomizableColorSwatches(selection: $session.settings.backgroundColor)
                 }
             }
 
