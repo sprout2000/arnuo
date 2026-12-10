@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -68,6 +69,36 @@ enum MarkupColor: String, CaseIterable, Identifiable, Sendable {
         let c = components
         return Color(.sRGB, red: c.red, green: c.green, blue: c.blue)
     }
+}
+
+/// 好きな色（sRGB の赤・緑・青、それぞれ 0〜1）。背景を置き換える色に使う
+struct RGBColor: Equatable, Hashable, Sendable {
+    var red: Double
+    var green: Double
+    var blue: Double
+
+    static let white = RGBColor(red: 1, green: 1, blue: 1)
+
+    /// 0〜1 の外の値は、0〜1 に収める
+    init(red: Double, green: Double, blue: Double) {
+        self.red = min(max(red, 0), 1)
+        self.green = min(max(green, 0), 1)
+        self.blue = min(max(blue, 0), 1)
+    }
+
+    /// あらかじめ用意した色（マークアップと同じ 9 色）から作る
+    init(preset: MarkupColor) {
+        let c = preset.components
+        self.init(red: Double(c.red), green: Double(c.green), blue: Double(c.blue))
+    }
+
+    /// SwiftUI の色（macOS の「カラー」パネルで選んだ色など）から作る。sRGB に直せない色は nil
+    init?(color: Color) {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+        self.init(red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent))
+    }
+
+    var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
 }
 
 /// マークアップの 1 本の線
@@ -208,7 +239,7 @@ struct EditSettings: Equatable, Sendable {
     /// 背景のぼかしの強さ（0〜100）
     var backgroundBlur: Double = 50
     /// 背景を置き換える色
-    var backgroundColor: MarkupColor = .white
+    var backgroundColor: RGBColor = .white
 }
 
 extension EditSettings {

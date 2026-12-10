@@ -284,6 +284,32 @@ struct EditTests {
         #expect(background.red > 230 && background.green > 230 && background.blue > 230)
     }
 
+    @Test("背景は、用意した 9 色以外の好きな色にも置き換えられる")
+    func replaceBackgroundWithCustomColor() throws {
+        var settings = EditSettings()
+        settings.background = .color
+        settings.backgroundColor = RGBColor(red: 0x45 / 255.0, green: 0x85 / 255.0, blue: 0xCA / 255.0)
+        let result = try #require(EditRenderer.render(try twoColorImage(), settings, mask: try leftHalfMask()))
+        #expect(isRed(try pixel(result, x: 5, y: 10)))
+        let background = try pixel(result, x: 35, y: 10)
+        #expect(abs(Int(background.red) - 0x45) <= 6)
+        #expect(abs(Int(background.green) - 0x85) <= 6)
+        #expect(abs(Int(background.blue) - 0xCA) <= 6)
+    }
+
+    @Test("好きな色は 0〜1 に収め、用意した色や SwiftUI の色からも作れる")
+    func rgbColor() throws {
+        let clamped = RGBColor(red: -0.5, green: 0.5, blue: 2)
+        #expect(clamped == RGBColor(red: 0, green: 0.5, blue: 1))
+        #expect(RGBColor(preset: .white) == .white)
+        let blue = MarkupColor.blue.components
+        #expect(RGBColor(preset: .blue) == RGBColor(red: Double(blue.red), green: Double(blue.green), blue: Double(blue.blue)))
+        let roundTrip = try #require(RGBColor(color: RGBColor(red: 0.27, green: 0.52, blue: 0.79).color))
+        #expect(abs(roundTrip.red - 0.27) < 0.001)
+        #expect(abs(roundTrip.green - 0.52) < 0.001)
+        #expect(abs(roundTrip.blue - 0.79) < 0.001)
+    }
+
     @Test("範囲が見つかっていなければ、背景は変えない")
     func backgroundWithoutMask() throws {
         var settings = EditSettings()

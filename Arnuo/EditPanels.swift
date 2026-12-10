@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - 右側の操作
@@ -218,26 +219,150 @@ struct MarkupPanel: View {
     }
 }
 
-/// 色を選ぶ丸いボタンの並び
+/// 色を選ぶ丸いボタンの並び（マークアップの色）
 private struct ColorSwatches: View {
     @Binding var selection: MarkupColor
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), alignment: .leading, spacing: 8) {
+        SwatchGrid {
             ForEach(MarkupColor.allCases) { color in
-                Button { selection = color } label: {
-                    Circle()
-                        .fill(color.color)
-                        .overlay(Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
-                        .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: selection == color ? 3 : 0)
-                            .padding(-4))
-                        .frame(width: 22, height: 22)
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
+                Swatch(color: color.color, isSelected: selection == color) { selection = color }
             }
         }
+    }
+}
+
+/// 背景を置き換える色を選ぶ。用意した 9 色の丸いボタンと、好きな色を選ぶ虹色の丸いボタン。
+/// 虹色のボタンを押すと macOS の「カラー」パネルが開き、そこで選んだ色が背景の色になる
+private struct BackgroundColorSwatches: View {
+    @Binding var selection: RGBColor
+
+    private static let presets = MarkupColor.allCases.map { RGBColor(preset: $0) }
+
+    var body: some View {
+        SwatchGrid {
+            ForEach(Array(Self.presets.enumerated()), id: \.offset) { _, color in
+                Swatch(color: color.color, isSelected: selection == color) { selection = color }
+            }
+            CustomColorSwatch(customColor: Self.presets.contains(selection) ? nil : selection.color) {
+                BackgroundColorPanel.shared.open(with: selection) { selection = $0 }
+            }
+        }
+        // 「置き換え」以外に切り替えたときは、パネルとのつながりを切って閉じる
+        // （編集を閉じるときと保存するときは、ViewerModel が閉じる）
+        .onDisappear { BackgroundColorPanel.shared.close() }
+    }
+}
+
+/// 好きな色を選ぶ虹色の丸いボタン。用意した色以外を選んでいるときは、
+/// 輪を付けて、真ん中にその色を表示する
+private struct CustomColorSwatch: View {
+    /// 選んでいる好きな色（用意した色を選んでいるときは nil）
+    let customColor: Color?
+    let action: () -> Void
+
+    private static let rainbow = AngularGradient(
+        colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(Self.rainbow)
+                .overlay {
+                    if let customColor {
+                        Circle().fill(customColor)
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.8), lineWidth: 1))
+                            .padding(5)
+                    }
+                }
+                .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: customColor != nil ? 3 : 0)
+                    .padding(-4))
+                .frame(width: 22, height: 22)
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Other…")
+        .accessibilityLabel("Other…")
+    }
+}
+
+/// macOS の「カラー」パネル（アプリで 1 つ）と、背景を置き換える色をつなぐ。
+/// パネルで色を変えるたびに、つないでいる間だけ受け取る
+@MainActor
+final class BackgroundColorPanel: NSObject {
+    static let shared = BackgroundColorPanel()
+
+    private var onChange: ((RGBColor) -> Void)?
+
+    private override init() { super.init() }
+
+    /// パネルを今の色で開き、変わった色を onChange で受け取る
+    func open(with color: RGBColor, onChange: @escaping (RGBColor) -> Void) {
+        let panel = NSColorPanel.shared
+        // 今の色を先に設定してからつなぐ（自分で設定した色を、変わった色として受け取らないように）
+        disconnect()
+        panel.showsAlpha = false
+        panel.isContinuous = true
+        panel.color = NSColor(srgbRed: CGFloat(color.red), green: CGFloat(color.green),
+                              blue: CGFloat(color.blue), alpha: 1)
+        self.onChange = onChange
+        panel.setTarget(self)
+        panel.setAction(#selector(colorDidChange(_:)))
+        panel.orderFront(nil)
+    }
+
+    /// つながりを切って、パネルを閉じる。背景の色を選んでいないとき（つないでいないとき）は何もしない
+    func close() {
+        guard onChange != nil else { return }
+        disconnect()
+        NSColorPanel.shared.close()
+    }
+
+    /// パネルからの知らせを止める（パネルの送り先は 1 つなので、つないでいるときだけ外す）
+    private func disconnect() {
+        guard onChange != nil else { return }
+        let panel = NSColorPanel.shared
+        panel.setTarget(nil)
+        panel.setAction(nil)
+        onChange = nil
+    }
+
+    @objc private func colorDidChange(_ sender: NSColorPanel) {
+        guard let color = RGBColor(color: Color(nsColor: sender.color)) else { return }
+        onChange?(color)
+    }
+}
+
+/// 色の丸いボタンを 6 個ずつ並べる
+private struct SwatchGrid<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), alignment: .leading, spacing: 8) {
+            content
+        }
+    }
+}
+
+/// 色の丸いボタン。選んでいる色は、まわりに輪を付ける
+private struct Swatch: View {
+    let color: Color
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(color)
+                .overlay(Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1))
+                .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: isSelected ? 3 : 0)
+                    .padding(-4))
+                .frame(width: 22, height: 22)
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -278,7 +403,7 @@ struct BackgroundPanel: View {
             case .color:
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Color").font(.headline)
-                    ColorSwatches(selection: $session.settings.backgroundColor)
+                    BackgroundColorSwatches(selection: $session.settings.backgroundColor)
                 }
             }
 
