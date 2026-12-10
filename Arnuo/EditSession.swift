@@ -11,7 +11,12 @@ final class EditSession: ObservableObject {
     let initialSettings: EditSettings
 
     @Published var settings: EditSettings {
-        didSet { if settings != oldValue { scheduleRender() } }
+        didSet {
+            guard settings != oldValue else { return }
+            scheduleRender()
+            // 「背景」のタブで強さや色を変えたら、見本も合わせる
+            if tab == .background { scheduleBackgroundThumbnails() }
+        }
     }
     @Published var tab: EditTab = .crop {
         didSet { if tab != oldValue { scheduleRender() } }
@@ -24,6 +29,10 @@ final class EditSession: ObservableObject {
     @Published private(set) var backgroundThumbnails: [BackgroundMode: CGImage] = [:]
     /// 背景の見本を表示しようとしたか（画像を読み込む前でも、読み込み終えたら作る）
     private var wantsBackgroundThumbnails = false
+    /// いまの見本を作ったときの設定（背景の扱いを除く）と、範囲があったか。同じなら作り直さない
+    private var backgroundThumbnailKey: (settings: EditSettings, hasMask: Bool)?
+    private var isMakingBackgroundThumbnails = false
+    private var needsBackgroundThumbnails = false
     /// 画像を読み込めなかったか
     @Published private(set) var failedToLoad = false
     /// 編集した画像を保存している途中か（その間は編集できない）
@@ -142,7 +151,7 @@ final class EditSession: ObservableObject {
     /// 回転・反転したあとに、見本を同じ向きで作り直す
     private func remakeThumbnails() {
         makeFilterThumbnails()
-        if wantsBackgroundThumbnails { makeBackgroundThumbnails() }
+        scheduleBackgroundThumbnails()
     }
 
     /// フィルターの見本を作る（小さく縮めた元の画像に、それぞれのフィルターをかける）
@@ -303,28 +312,47 @@ final class EditSession: ObservableObject {
         wantsBackgroundThumbnails = true
         guard source != nil else { return }
         detectSubjectIfNeeded()
-        if backgroundThumbnails.isEmpty { makeBackgroundThumbnails() }
+        scheduleBackgroundThumbnails()
     }
 
-    /// 背景の見本を作る（小さく縮めた元の画像の背景を、それぞれのやり方で変える）。
+    /// 背景の見本を、いまの編集の内容で作り直す。作っている途中なら、終わってから最新の内容でもう一度作る
+    private func scheduleBackgroundThumbnails() {
+        guard wantsBackgroundThumbnails else { return }
+        needsBackgroundThumbnails = true
+        guard !isMakingBackgroundThumbnails else { return }
+        makeBackgroundThumbnails()
+    }
+
+    /// 背景の見本を作る。表示している画像と同じになるよう、いまの編集の内容
+    /// （トリミング・回転・調整・フィルター・マークアップ・ぼかしの強さ・置き換える色）に、それぞれの背景の扱いを当てる。
     /// 範囲がまだないときや見つからなかったときは、「そのまま」だけを作る
     private func makeBackgroundThumbnails() {
-        guard let source else { return }
-        let geometry = thumbnailGeometry
+        guard let source, needsBackgroundThumbnails else { return }
+        needsBackgroundThumbnails = false
+        var base = settings
+        base.background = .none
         let mask = subjectMask
+        if let key = backgroundThumbnailKey, key.settings == base, key.hasMask == (mask != nil) { return }
+        isMakingBackgroundThumbnails = true
+        // 切り抜いたあとの見本が粗くならないよう、切り抜く範囲が小さいほど大きく縮める前の画像を使う
+        let longestCrop = max(base.crop.width, base.crop.height, 0.1)
+        let maxPixel = Int(min(240 / longestCrop, CGFloat(EditSession.previewPixelLength)))
         Task { [weak self] in
-            let thumbnails = await Task.detached(priority: .utility) { () -> [(BackgroundMode, SendableImage)] in
-                guard let small = ViewerModel.scaled(source.cgImage, maxPixel: 160) else { return [] }
-                return BackgroundMode.allCases.compactMap { mode in
-                    guard mode == .none || mask != nil else { return nil }
-                    var settings = geometry
+            let thumbnails = await Task.detached(priority: .utility) { () -> [BackgroundMode: SendableImage] in
+                guard let small = ViewerModel.scaled(source.cgImage, maxPixel: maxPixel) else { return [:] }
+                var result: [BackgroundMode: SendableImage] = [:]
+                for mode in BackgroundMode.allCases where mode == .none || mask != nil {
+                    var settings = base
                     settings.background = mode
-                    return EditRenderer.render(small, settings, mask: mask?.cgImage)
-                        .map { (mode, SendableImage(cgImage: $0)) }
+                    result[mode] = EditRenderer.render(small, settings, mask: mask?.cgImage).map(SendableImage.init)
                 }
+                return result
             }.value
             guard let self else { return }
-            for (mode, image) in thumbnails { self.backgroundThumbnails[mode] = image.cgImage }
+            self.isMakingBackgroundThumbnails = false
+            self.backgroundThumbnailKey = (base, mask != nil)
+            self.backgroundThumbnails = thumbnails.mapValues(\.cgImage)
+            if self.needsBackgroundThumbnails { self.makeBackgroundThumbnails() }
         }
     }
 
@@ -340,7 +368,7 @@ final class EditSession: ObservableObject {
             self.subjectMask = mask
             self.subjectState = mask == nil ? .notFound : .ready
             self.scheduleRender()
-            if mask != nil, self.wantsBackgroundThumbnails { self.makeBackgroundThumbnails() }
+            self.scheduleBackgroundThumbnails()
         }
     }
 

@@ -122,4 +122,21 @@ struct EditCropTests {
         #expect(session.subjectState == .ready || session.subjectState == .notFound)
         #expect(session.settings.background == .none)   // 見本を作っても、編集の内容は変えない
     }
+
+    @Test("背景の見本は、トリミングした範囲で作る（表示している画像と同じ形）")
+    @MainActor
+    func backgroundThumbnailsFollowCrop() async throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png", width: 40, height: 20), quarterTurns: 0)
+        try await waitForPreview(session)
+        session.settings.crop = CGRect(x: 0, y: 0, width: 0.25, height: 1)   // 10 × 20 の縦長
+        session.tab = .background
+        session.prepareBackgroundThumbnails()
+        for _ in 0..<500 {
+            if let thumbnail = session.backgroundThumbnails[.none], thumbnail.height > thumbnail.width { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let thumbnail = try #require(session.backgroundThumbnails[.none])
+        #expect(thumbnail.height > thumbnail.width)
+    }
 }
