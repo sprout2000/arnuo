@@ -329,8 +329,7 @@ final class EditSession: ObservableObject {
     private func makeBackgroundThumbnails() {
         guard let source, needsBackgroundThumbnails else { return }
         needsBackgroundThumbnails = false
-        var base = settings
-        base.background = .none
+        let base = settings.withoutBackground
         let mask = subjectMask
         if let key = backgroundThumbnailKey, key.settings == base, key.hasMask == (mask != nil) { return }
         isMakingBackgroundThumbnails = true
@@ -376,5 +375,14 @@ final class EditSession: ObservableObject {
     var currentCropRatio: CGFloat? {
         guard let ratio = settings.aspect.ratio(original: geometryAspect) else { return nil }
         return settings.portrait ? 1 / ratio : ratio
+    }
+}
+
+private extension EditSettings {
+    /// 背景の扱いだけを「そのまま」にしたもの（背景の見本のもとにする）
+    var withoutBackground: EditSettings {
+        var settings = self
+        settings.background = .none
+        return settings
     }
 }
