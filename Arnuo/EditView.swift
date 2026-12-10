@@ -8,6 +8,15 @@ struct EditView: View {
     @ObservedObject var model: ViewerModel
     @ObservedObject var session: EditSession
     @State private var confirmingDiscard = false
+    /// タブの切り替えボタンが選んでいるタブ。ボタンが session の値を直接書き換えると、
+    /// 画面を描き直している最中の変更になることがあるので、いったんここで受けて、描き直しのあとに渡す
+    @State private var selectedTab: EditTab
+
+    init(model: ViewerModel, session: EditSession) {
+        self.model = model
+        self.session = session
+        _selectedTab = State(initialValue: session.tab)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,6 +37,12 @@ struct EditView: View {
             }
             .disabled(session.isSaving)   // 保存している間は編集できない
         }
+        .onChange(of: selectedTab) { _, tab in
+            if session.tab != tab { session.tab = tab }
+        }
+        .onChange(of: session.tab) { _, tab in
+            if selectedTab != tab { selectedTab = tab }
+        }
         .confirmationDialog("Discard your edits?", isPresented: $confirmingDiscard) {
             Button("Discard", role: .destructive) { model.endEditing() }
             Button("Keep Editing", role: .cancel) {}
@@ -39,7 +54,7 @@ struct EditView: View {
             Button("Reset") { session.reset() }
                 .disabled(!session.hasChanges || session.isSaving)
             Spacer()
-            Picker("Edit", selection: $session.tab) {
+            Picker("Edit", selection: $selectedTab) {
                 ForEach(EditTab.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
