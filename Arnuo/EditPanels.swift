@@ -132,32 +132,10 @@ struct FilterPanel: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
                       spacing: 10) {
                 ForEach(EditFilter.allCases) { filter in
-                    let selected = session.settings.filter == filter
-                    Button {
+                    ThumbnailChoice(title: filter.title, thumbnail: session.filterThumbnails[filter],
+                                    isSelected: session.settings.filter == filter) {
                         session.settings.filter = filter
-                    } label: {
-                        VStack(spacing: 4) {
-                            Group {
-                                if let thumbnail = session.filterThumbnails[filter] {
-                                    Image(decorative: thumbnail, scale: 1)
-                                        .resizable()
-                                        .scaledToFill()
-                                } else {
-                                    Color.secondary.opacity(0.15)
-                                }
-                            }
-                            .frame(height: 80)
-                            .frame(maxWidth: .infinity)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .overlay(RoundedRectangle(cornerRadius: 6)
-                                .strokeBorder(selected ? Color.accentColor : Color.clear, lineWidth: 3))
-                            Text(filter.title)
-                                .font(.caption)
-                                .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                        }
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                 }
             }
             if session.settings.filter != .original {
@@ -170,6 +148,63 @@ struct FilterPanel: View {
                             .foregroundStyle(.secondary)
                     }
                     Slider(value: $session.settings.filterIntensity, in: 0...1)
+                }
+            }
+        }
+    }
+}
+
+/// 見本の小さな画像と名前を並べたボタン（フィルターと背景の扱いを選ぶ）。選んでいるものは枠を付ける
+private struct ThumbnailChoice: View {
+    let title: LocalizedStringKey
+    let thumbnail: CGImage?
+    let isSelected: Bool
+    /// 見本を作っている途中か（見本がないあいだ、くるくる回る印を出す）
+    var isLoading = false
+    /// 透明な部分を市松模様で見せるか（背景を消す見本）
+    var showsTransparency = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                ZStack {
+                    if let thumbnail {
+                        if showsTransparency { Checkerboard() }
+                        Image(decorative: thumbnail, scale: 1)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Color.secondary.opacity(0.15)
+                        if isLoading { ProgressView().controlSize(.small) }
+                    }
+                }
+                .frame(height: 80)
+                .frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 3))
+                Text(title)
+                    .font(.caption)
+                    .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 透明な部分を示す、白と灰色の市松模様
+private struct Checkerboard: View {
+    var body: some View {
+        Canvas { context, size in
+            let cell: CGFloat = 8
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+            for row in 0..<Int((size.height / cell).rounded(.up)) {
+                for column in 0..<Int((size.width / cell).rounded(.up)) where (row + column) % 2 == 1 {
+                    context.fill(Path(CGRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell,
+                                             width: cell, height: cell)),
+                                 with: .color(Color(white: 0.8)))
                 }
             }
         }
@@ -363,12 +398,19 @@ struct BackgroundPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Picker("Background", selection: Binding(get: { session.settings.background },
-                                                    set: { session.setBackground($0) })) {
-                ForEach(BackgroundMode.allCases) { Text($0.title).tag($0) }
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
+                      spacing: 10) {
+                ForEach(BackgroundMode.allCases) { mode in
+                    ThumbnailChoice(title: mode.title, thumbnail: thumbnail(for: mode),
+                                    isSelected: session.settings.background == mode,
+                                    isLoading: session.subjectState == .detecting,
+                                    showsTransparency: mode == .remove) {
+                        session.setBackground(mode)
+                    }
+                }
             }
-            .pickerStyle(.radioGroup)
-            .labelsHidden()
+            // 見本を作るには、写っている人や物の範囲が要る。タブを開いたら探しはじめる
+            .onAppear { session.prepareBackgroundThumbnails() }
 
             switch session.settings.background {
             case .none:
@@ -396,7 +438,7 @@ struct BackgroundPanel: View {
                 }
             }
 
-            if session.settings.background != .none {
+            if session.settings.background != .none || session.subjectState == .notFound {
                 switch session.subjectState {
                 case .detecting:
                     HStack(spacing: 8) {
@@ -411,5 +453,11 @@ struct BackgroundPanel: View {
                 }
             }
         }
+    }
+
+    /// 背景の扱いの見本。写っている人や物が見つからなかったときは、どれも元の画像のまま
+    private func thumbnail(for mode: BackgroundMode) -> CGImage? {
+        if let thumbnail = session.backgroundThumbnails[mode] { return thumbnail }
+        return session.subjectState == .notFound ? session.backgroundThumbnails[.none] : nil
     }
 }
