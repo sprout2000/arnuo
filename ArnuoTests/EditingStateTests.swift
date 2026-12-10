@@ -113,4 +113,19 @@ struct EditingStateTests {
         model.finishSavingEditedCopy(old, saved: true)
         #expect(model.editSession === newer)
     }
+
+    @Test("編集していないときや、編集で何も変えていないときは、尋ねずに終了する")
+    func terminatesWithoutChanges() {
+        #expect(model.replyToTermination() == .terminateNow)
+        model.startEditing()
+        #expect(model.replyToTermination() == .terminateNow)
+    }
+
+    @Test("保存している間は、終了しない")
+    func doesNotTerminateWhileSaving() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.isSaving = true
+        #expect(model.replyToTermination() == .terminateCancel)
+    }
 }
