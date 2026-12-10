@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - 右側の操作
@@ -231,25 +232,102 @@ private struct ColorSwatches: View {
     }
 }
 
-/// 背景を置き換える色を選ぶ。用意した 9 色の丸いボタンと、
-/// 好きな色を macOS の「カラー」パネルで選ぶボタン
+/// 背景を置き換える色を選ぶ。用意した 9 色の丸いボタンと、好きな色を選ぶ虹色の丸いボタン。
+/// 虹色のボタンを押すと macOS の「カラー」パネルが開き、そこで選んだ色が背景の色になる
 private struct BackgroundColorSwatches: View {
     @Binding var selection: RGBColor
+    @StateObject private var colorPanel = ColorPanelLink()
+
+    private static let presets = MarkupColor.allCases.map { RGBColor(preset: $0) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SwatchGrid {
-                ForEach(MarkupColor.allCases) { preset in
-                    let color = RGBColor(preset: preset)
-                    Swatch(color: color.color, isSelected: selection == color) { selection = color }
-                }
+        SwatchGrid {
+            ForEach(Array(Self.presets.enumerated()), id: \.offset) { _, color in
+                Swatch(color: color.color, isSelected: selection == color) { selection = color }
             }
-            // 押すと「カラー」パネルが開く。今の色を表示するので、用意した色以外を選んだときもここで分かる
-            ColorPicker("Color", selection: Binding(get: { selection.color },
-                                                    set: { if let color = RGBColor(color: $0) { selection = color } }),
-                        supportsOpacity: false)
-                .labelsHidden()
+            CustomColorSwatch(customColor: Self.presets.contains(selection) ? nil : selection.color) {
+                colorPanel.open(with: selection) { selection = $0 }
+            }
         }
+        // 「置き換え」以外に切り替えたときや編集を閉じたときは、パネルとのつながりを切って閉じる
+        .onDisappear { colorPanel.close() }
+    }
+}
+
+/// 好きな色を選ぶ虹色の丸いボタン。用意した色以外を選んでいるときは、
+/// 輪を付けて、真ん中にその色を表示する
+private struct CustomColorSwatch: View {
+    /// 選んでいる好きな色（用意した色を選んでいるときは nil）
+    let customColor: Color?
+    let action: () -> Void
+
+    private static let rainbow = AngularGradient(
+        colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center)
+
+    var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(Self.rainbow)
+                .overlay {
+                    if let customColor {
+                        Circle().fill(customColor)
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.8), lineWidth: 1))
+                            .padding(5)
+                    }
+                }
+                .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: customColor != nil ? 3 : 0)
+                    .padding(-4))
+                .frame(width: 22, height: 22)
+                .frame(width: 26, height: 26)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Other…")
+        .accessibilityLabel("Other…")
+    }
+}
+
+/// macOS の「カラー」パネル（全アプリで 1 つ）と、選ぶ色をつなぐ。
+/// パネルで色を変えるたびに、つないでいる間だけ受け取る
+@MainActor
+private final class ColorPanelLink: NSObject, ObservableObject {
+    private var onChange: ((RGBColor) -> Void)?
+
+    /// パネルを今の色で開き、変わった色を onChange で受け取る
+    func open(with color: RGBColor, onChange: @escaping (RGBColor) -> Void) {
+        let panel = NSColorPanel.shared
+        // 今の色を先に設定してからつなぐ（自分で設定した色を、変わった色として受け取らないように）
+        disconnect()
+        panel.showsAlpha = false
+        panel.isContinuous = true
+        panel.color = NSColor(srgbRed: CGFloat(color.red), green: CGFloat(color.green),
+                              blue: CGFloat(color.blue), alpha: 1)
+        self.onChange = onChange
+        panel.setTarget(self)
+        panel.setAction(#selector(colorDidChange(_:)))
+        panel.orderFront(nil)
+    }
+
+    /// つながりを切り、このボタンが開いたパネルなら閉じる
+    func close() {
+        let panel = NSColorPanel.shared
+        let wasConnected = onChange != nil
+        disconnect()
+        if wasConnected { panel.close() }
+    }
+
+    /// パネルからの知らせを止める（パネルの送り先は 1 つなので、つないでいるときだけ外す）
+    private func disconnect() {
+        guard onChange != nil else { return }
+        let panel = NSColorPanel.shared
+        panel.setTarget(nil)
+        panel.setAction(nil)
+        onChange = nil
+    }
+
+    @objc private func colorDidChange(_ sender: NSColorPanel) {
+        guard let color = RGBColor(color: Color(nsColor: sender.color)) else { return }
+        onChange?(color)
     }
 }
 
