@@ -260,6 +260,7 @@ struct EditTests {
     }
 
     @Test("マークアップは、用意した色以外の好きな色でも描ける")
+    @MainActor
     func customMarkupColor() throws {
         let folder = try TemporaryFolder()
         let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
