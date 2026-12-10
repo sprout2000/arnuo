@@ -268,6 +268,9 @@ final class EditSession: ObservableObject {
     // MARK: 背景
 
     func setBackground(_ mode: BackgroundMode) {
+        // 同じ値なら何もしない。項目を選ぶボタン（ラジオボタン）は、表示するときに今の値を
+        // 書き戻すことがあり、そのたびに設定を書き換えると、画面を描き直している最中の変更になる
+        guard settings.background != mode else { return }
         settings.background = mode
         if mode != .none { detectSubjectIfNeeded() }
     }
