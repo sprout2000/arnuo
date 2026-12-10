@@ -236,7 +236,6 @@ private struct ColorSwatches: View {
 /// 虹色のボタンを押すと macOS の「カラー」パネルが開き、そこで選んだ色が背景の色になる
 private struct BackgroundColorSwatches: View {
     @Binding var selection: RGBColor
-    @StateObject private var colorPanel = ColorPanelLink()
 
     private static let presets = MarkupColor.allCases.map { RGBColor(preset: $0) }
 
@@ -246,11 +245,12 @@ private struct BackgroundColorSwatches: View {
                 Swatch(color: color.color, isSelected: selection == color) { selection = color }
             }
             CustomColorSwatch(customColor: Self.presets.contains(selection) ? nil : selection.color) {
-                colorPanel.open(with: selection) { selection = $0 }
+                BackgroundColorPanel.shared.open(with: selection) { selection = $0 }
             }
         }
-        // 「置き換え」以外に切り替えたときや編集を閉じたときは、パネルとのつながりを切って閉じる
-        .onDisappear { colorPanel.close() }
+        // 「置き換え」以外に切り替えたときは、パネルとのつながりを切って閉じる
+        // （編集を閉じるときと保存するときは、ViewerModel が閉じる）
+        .onDisappear { BackgroundColorPanel.shared.close() }
     }
 }
 
@@ -287,11 +287,15 @@ private struct CustomColorSwatch: View {
     }
 }
 
-/// macOS の「カラー」パネル（全アプリで 1 つ）と、選ぶ色をつなぐ。
+/// macOS の「カラー」パネル（アプリで 1 つ）と、背景を置き換える色をつなぐ。
 /// パネルで色を変えるたびに、つないでいる間だけ受け取る
 @MainActor
-private final class ColorPanelLink: NSObject, ObservableObject {
+final class BackgroundColorPanel: NSObject {
+    static let shared = BackgroundColorPanel()
+
     private var onChange: ((RGBColor) -> Void)?
+
+    private override init() { super.init() }
 
     /// パネルを今の色で開き、変わった色を onChange で受け取る
     func open(with color: RGBColor, onChange: @escaping (RGBColor) -> Void) {
@@ -308,12 +312,11 @@ private final class ColorPanelLink: NSObject, ObservableObject {
         panel.orderFront(nil)
     }
 
-    /// つながりを切り、このボタンが開いたパネルなら閉じる
+    /// つながりを切って、パネルを閉じる。背景の色を選んでいないとき（つないでいないとき）は何もしない
     func close() {
-        let panel = NSColorPanel.shared
-        let wasConnected = onChange != nil
+        guard onChange != nil else { return }
         disconnect()
-        if wasConnected { panel.close() }
+        NSColorPanel.shared.close()
     }
 
     /// パネルからの知らせを止める（パネルの送り先は 1 つなので、つないでいるときだけ外す）
