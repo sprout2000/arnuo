@@ -128,6 +128,32 @@ struct EditTests {
         #expect(abs(color.red - color.green) < 12 && abs(color.green - color.blue) < 12)
     }
 
+    @Test("シャープネスを上げると境目がくっきりし、下げるとやわらかくなる（0 なら元のまま）")
+    func sharpness() throws {
+        // 左半分が暗い灰色、右半分が明るい灰色。シャープネスは画像の大きさに対する割合で効くので、大きめにする
+        let context = try #require(CGContext(
+            data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 0.3, green: 0.3, blue: 0.3, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 200, height: 200))
+        context.setFillColor(red: 0.7, green: 0.7, blue: 0.7, alpha: 1)
+        context.fill(CGRect(x: 200, y: 0, width: 200, height: 200))
+        let image = try #require(context.makeImage())
+
+        // 境目のすぐ左（暗い側）の明るさ
+        func edge(_ sharpness: Double) throws -> Int {
+            var settings = EditSettings()
+            settings.sharpness = sharpness
+            let result = try #require(EditRenderer.render(image, settings))
+            #expect(result.width == 400 && result.height == 200)
+            return try pixel(result, x: 199, y: 100).red
+        }
+        let plain = try edge(0)
+        #expect(try edge(100) < plain)    // 暗い側は、より暗くなる
+        #expect(try edge(-100) > plain)   // ぼけて、明るい側と混ざる
+    }
+
     @Test("モノのフィルターで白黒になり、強さ 0 なら元のまま")
     func monoFilter() throws {
         var settings = EditSettings()

@@ -93,6 +93,7 @@ struct AdjustPanel: View {
                 AdjustSlider(title: "Saturation", value: $session.settings.saturation)
                 AdjustSlider(title: "Warmth", value: $session.settings.warmth)
                 AdjustSlider(title: "Tint", value: $session.settings.tint)
+                AdjustSlider(title: "Sharpness", value: $session.settings.sharpness)
             }
             Text("Double-click a slider to reset it.")
                 .font(.caption)

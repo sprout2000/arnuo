@@ -25,6 +25,7 @@ enum EditRenderer {
         let geometrySize = image.extent.size
         if applyCrop { image = cropped(image, to: settings.crop) }
         image = colorAdjusted(image, settings)
+        image = sharpened(image, settings, longestSide: max(geometrySize.width, geometrySize.height))
         image = filtered(image, settings)
         image = vignetted(image, settings)
         guard let rendered = context.createCGImage(image, from: image.extent, format: .RGBA8,
@@ -212,6 +213,24 @@ enum EditRenderer {
             image = filter.outputImage ?? image
         }
         return image.cropped(to: input.extent)
+    }
+
+    /// シャープネス。正は輪郭をくっきりさせ、負はやわらかく（ぼかす）。
+    /// 効き具合は画像の長い辺に対する割合で決める（表示用の小さな画像でも、保存用でも同じ見た目）
+    /// - Parameter longestSide: 切り抜く前の画像の長い辺（切り抜いても効き具合が変わらないように）
+    static func sharpened(_ input: CIImage, _ settings: EditSettings, longestSide: CGFloat) -> CIImage {
+        guard settings.sharpness != 0 else { return input }
+        let amount = settings.sharpness / 100
+        if amount > 0 {
+            let filter = CIFilter.unsharpMask()
+            filter.inputImage = input
+            filter.radius = Float(longestSide * 0.0015)   // 2048 ピクセルで約 3 ピクセル
+            filter.intensity = Float(amount * 1.5)
+            return filter.outputImage?.cropped(to: input.extent) ?? input
+        }
+        let sigma = Double(longestSide) * 0.002 * -amount    // 2048 ピクセルで最大約 4 ピクセル
+        guard sigma > 0.1 else { return input }
+        return input.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: input.extent)
     }
 
     /// フィルター。強さが 1 未満なら、元の画像と混ぜる
