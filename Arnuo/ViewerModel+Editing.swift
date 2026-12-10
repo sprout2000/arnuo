@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 // 編集: 表示中の画像を編集画面で編集し、コピーとして保存する
@@ -46,5 +47,35 @@ extension ViewerModel {
     func finishSavingEditedCopy(_ session: EditSession, saved: Bool) {
         session.isSaving = false
         if saved, editSession === session { endEditing() }
+    }
+
+    // MARK: 終了
+
+    /// アプリを終了しようとしたとき（⌘Q など）の答え。
+    /// 編集中で変更があれば、破棄してよいかを尋ねる。保存している間は、終了しない
+    func replyToTermination() -> NSApplication.TerminateReply {
+        guard let session = editSession else { return .terminateNow }
+        // 書き出しの途中で終了して、ファイルが壊れないように
+        if session.isSaving {
+            NSSound.beep()
+            return .terminateCancel
+        }
+        guard session.hasChanges else { return .terminateNow }
+
+        BackgroundColorPanel.shared.close()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Discard your edits?")
+        alert.addButton(withTitle: String(localized: "Discard")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Keep Editing"))   // Esc でも閉じられる
+
+        if let window = alertWindow, window.isVisible, window.attachedSheet == nil {
+            let completion: (NSApplication.ModalResponse) -> Void = { response in
+                NSApp.reply(toApplicationShouldTerminate: response == .alertFirstButtonReturn)
+            }
+            alert.beginSheetModal(for: window, completionHandler: completion)
+            return .terminateLater
+        }
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
     }
 }

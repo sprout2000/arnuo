@@ -124,7 +124,7 @@ final class ViewerModel: ObservableObject {
     @Published var compareSelection: [URL] = []
 
     /// 警告をシートで出すウィンドウ（「設定」パネルなどの上ではなく、画像のウィンドウに出す）
-    private var alertWindow: NSWindow? { viewerWindow ?? NSApp.keyWindow ?? NSApp.mainWindow }
+    var alertWindow: NSWindow? { viewerWindow ?? NSApp.keyWindow ?? NSApp.mainWindow }
 
     var currentURL: URL? {
         guard let index, files.indices.contains(index) else { return nil }

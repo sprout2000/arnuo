@@ -285,4 +285,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // ⌘Q などで終了するとき。編集中で変更があれば、破棄してよいかを尋ねる
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        ViewerModel.shared.replyToTermination()
+    }
 }
