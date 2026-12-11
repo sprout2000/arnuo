@@ -12,6 +12,8 @@ extension ViewerModel {
         guard canExport, let url = currentURL else { return }
         if isExifShown { exifCloseRequest += 1 }
         editSession = EditSession(url: url, quarterTurns: currentRotation)
+        // 編集中は元のファイルを開いたままにするので、外付けディスクを取り出すときに閉じられるようにする
+        VolumeUnmountWatcher.shared.start()
     }
 
     /// 編集をやめて、ふだんの表示に戻る（編集の内容は捨てる）

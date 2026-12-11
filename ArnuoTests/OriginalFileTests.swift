@@ -44,4 +44,22 @@ struct OriginalFileTests {
         defer { try? FileManager.default.removeItem(at: source.url.deletingLastPathComponent()) }
         #expect(source.isTemporary)
     }
+
+    @Test("ディスクを取り出すときは、中身を写してから閉じ、そのあとも保存できる")
+    func releasesBeforeUnmount() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url)
+        let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
+
+        #expect(!original.release(ifOn: URL(fileURLWithPath: "/Volumes/NotThisOne")))   // ほかのディスクなら閉じない
+        #expect(original.release(ifOn: volume))
+        #expect(!original.release(ifOn: volume))   // 2 回目は何もしない
+
+        let source = try #require(original.readableURL())
+        #expect(!source.isTemporary)   // 写しは OriginalFile が持ち、なくなるときに消す
+        #expect(source.url != url)
+        let destination = folder.file("edited.png")
+        #expect(EditRenderer.export(from: source.url, settings: EditSettings(), to: destination, format: .png))
+    }
 }
