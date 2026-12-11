@@ -14,8 +14,10 @@ extension ViewerModel {
     /// 画像を並べて比べているか（2 枚以上選んでいるとき）
     var isComparing: Bool { compareSelection.count >= 2 }
 
-    /// 並べて表示する画像（選んだ順。先頭は、比べ始めたときに表示していた画像）
-    var compareURLs: [URL] { compareSelection }
+    /// 並べて表示する画像。選んだ順ではなく、サムネイルと同じ順に左から並べる
+    var compareURLs: [URL] {
+        compareSelection.sorted { (files.firstIndex(of: $0) ?? .max) < (files.firstIndex(of: $1) ?? .max) }
+    }
 
     /// これ以上、比較する画像を選べないか（上限まで選んでいる）
     var isCompareSelectionFull: Bool { compareSelection.count >= Self.maxCompareCount }
@@ -50,11 +52,11 @@ extension ViewerModel {
     }
 
     /// 比較をやめて、選んだ画像をすべて外す（Esc）。
-    /// 表示していた画像が並べた画像に残っていればその画像に戻り、外していれば並べていた先頭の画像を表示する
+    /// 表示していた画像が並べた画像に残っていればその画像に戻り、外していれば並べていたいちばん左の画像を表示する
     func endComparison() {
         if let current = currentURL, !compareSelection.contains(current),
-           let first = compareSelection.first, let i = files.firstIndex(of: first) {
-            // スライドせずに切り替える（並べていた先頭の画像が、そのまま 1 枚の表示になる）
+           let first = compareURLs.first, let i = files.firstIndex(of: first) {
+            // スライドせずに切り替える（並べていたいちばん左の画像が、そのまま 1 枚の表示になる）
             index = i
         }
         compareSelection = []

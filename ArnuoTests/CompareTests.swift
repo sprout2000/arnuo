@@ -36,19 +36,19 @@ struct CompareTests {
         #expect(!model.isComparing)
     }
 
-    @Test("ほかの画像を選ぶと、表示中の画像も選ばれ、表示中の画像を先にして 2 枚が並ぶ")
+    @Test("ほかの画像を選ぶと、表示中の画像も選ばれ、サムネイルの順に 2 枚が並ぶ")
     func selectingAnotherImageAddsCurrentImage() {
         model.toggleCompare(url("d.png"))
         #expect(model.isComparing)
         #expect(compareNames == ["b.png", "d.png"])
     }
 
-    @Test("並べる順番は、選んだ順（先頭は表示していた画像）")
-    func compareURLsFollowSelectionOrder() {
+    @Test("並べる順番は、選んだ順ではなく、サムネイルの順")
+    func compareURLsFollowFileOrder() {
         model.toggleCompare(url("d.png"))
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
-        #expect(compareNames == ["b.png", "d.png", "a.png", "c.png"])
+        #expect(compareNames == ["a.png", "b.png", "c.png", "d.png"])
     }
 
     @Test("4 枚まで選べて、5 枚目は選べない")
@@ -67,7 +67,7 @@ struct CompareTests {
         model.toggleCompare(url("d.png"))   // b.png と d.png
         model.toggleCompare(url("a.png"))   // b.png・d.png・a.png
         model.toggleCompare(url("b.png"))
-        #expect(compareNames == ["d.png", "a.png"])
+        #expect(compareNames == ["a.png", "d.png"])
         model.toggleCompare(url("a.png"))
         #expect(model.compareSelection.isEmpty)
         #expect(!model.isComparing)
@@ -84,14 +84,14 @@ struct CompareTests {
         #expect(model.currentURL?.lastPathComponent == "b.png")
     }
 
-    @Test("表示していた画像を外してから Esc を押すと、並べていた先頭の画像を表示する")
+    @Test("表示していた画像を外してから Esc を押すと、並べていたいちばん左の画像を表示する")
     func endComparisonAfterRemovingCurrentImage() {
         model.toggleCompare(url("d.png"))   // b.png と d.png
         model.toggleCompare(url("a.png"))   // b.png・d.png・a.png
-        model.toggleCompare(url("b.png"))   // 表示していた b.png を外す → d.png・a.png
+        model.toggleCompare(url("b.png"))   // 表示していた b.png を外す → a.png・d.png
         model.endComparison()
         #expect(model.compareSelection.isEmpty)
-        #expect(model.currentURL?.lastPathComponent == "d.png")
+        #expect(model.currentURL?.lastPathComponent == "a.png")
     }
 
     // MARK: - サムネイルのクリック
@@ -107,7 +107,7 @@ struct CompareTests {
     func tapTogglesWhileSelecting() {
         model.toggleCompare(url("a.png"))   // b.png と a.png
         model.thumbnailTapped(3)            // d.png を足す
-        #expect(compareNames == ["b.png", "a.png", "d.png"])
+        #expect(compareNames == ["a.png", "b.png", "d.png"])
         #expect(model.currentURL?.lastPathComponent == "b.png")   // 表示中の画像は変わらない
         model.thumbnailTapped(0)            // a.png を外す
         #expect(compareNames == ["b.png", "d.png"])
@@ -153,7 +153,7 @@ struct CompareTests {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
         model.removeFromList(url("c.png"))
-        #expect(compareNames == ["b.png", "a.png"])
+        #expect(compareNames == ["a.png", "b.png"])
         #expect(model.isComparing)
     }
 
