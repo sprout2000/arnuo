@@ -680,7 +680,7 @@ final class ViewerModel: ObservableObject {
             if folderWatcher != nil, let watchedFolder,
                url.deletingLastPathComponent().resolvingSymlinksInPath().path
                 == watchedFolder.resolvingSymlinksInPath().path {
-                skipMissing(url)
+                skipMissingUnlessRenamed(url, in: watchedFolder)
             } else {
                 showMissingAlert(for: url)
             }
@@ -715,6 +715,27 @@ final class ViewerModel: ObservableObject {
     }
 
     /// 消えたファイルを一覧から外して飛ばす。「前へ」で移ってきたときは、さらに前の画像を表示する
+    /// 表示中の画像がなくなっていたとき、名前を変えただけかをフォルダを読み直して確かめる。
+    /// 名前を変えただけなら新しい名前で表示し続け、そうでなければ飛ばして次の画像を表示する
+    private func skipMissingUnlessRenamed(_ url: URL, in folder: URL) {
+        // ファイル ID が分からなければ確かめようがないので、すぐに飛ばす
+        guard let identifier = fileIdentifiers[url] else {
+            skipMissing(url)
+            return
+        }
+        Task { [weak self] in
+            let listing = await Task.detached(priority: .userInitiated) { ViewerModel.listFolder(folder) }.value
+            // 確かめている間に別の画像へ移ったり、フォルダが変わったりしていたら、何もしない
+            guard let self, self.currentURL == url, self.watchedFolder == folder,
+                  !FileManager.default.fileExists(atPath: url.path) else { return }
+            if let listing, listing.identifiers.values.contains(identifier) {
+                self.applyFolderListing(listing)   // 名前を変えた画像として引き継ぐ
+            } else {
+                self.skipMissing(url)
+            }
+        }
+    }
+
     private func skipMissing(_ url: URL) {
         guard let removed = files.firstIndex(of: url) else { return }
         removeFromList(url)
@@ -793,6 +814,10 @@ final class ViewerModel: ObservableObject {
                 for (url, readable) in results {
                     if readable {
                         self.validatedFiles[url] = dates[url] ?? .distantPast
+                    } else if !FileManager.default.fileExists(atPath: url.path) {
+                        // 読めなかったのではなく、なくなっていた（名前を変えた・消した）。
+                        // 名前を変えただけなら同じ画像として引き継ぐので、ここでは外さず、フォルダの読み直しに任せる
+                        continue
                     } else if url != self.currentURL {
                         // 表示中の画像は、表示の前の確認（警告あり）に任せる
                         self.reject(url)
