@@ -32,14 +32,45 @@ final class EditSession: ObservableObject {
     @Published private(set) var backgroundThumbnails: [BackgroundMode: CGImage] = [:]
     /// 背景の見本を表示しようとしたか（画像を読み込む前でも、読み込み終えたら作る）
     private var wantsBackgroundThumbnails = false
-    /// いまの見本を作ったときの設定（背景の扱いを除く）と、範囲があったか。同じなら作り直さない
-    private var backgroundThumbnailKey: (settings: EditSettings, hasMask: Bool)?
-    private var isMakingBackgroundThumbnails = false
-    private var needsBackgroundThumbnails = false
-    /// フィルターの見本を作ったときの設定（フィルターを除く）と、範囲を使ったか。同じなら作り直さない
-    private var filterThumbnailKey: (settings: EditSettings, hasMask: Bool)?
-    private var isMakingFilterThumbnails = false
-    private var needsFilterThumbnails = false
+    /// フィルターの見本を作る段取り。表示している画像と同じになるよう、いまの編集の内容
+    /// （トリミング・回転・調整・マークアップ・背景・フィルターの強さ）に、それぞれのフィルターを当てる
+    private lazy var filterThumbnailMaker = ThumbnailMaker<EditFilter>(
+        content: { [weak self] in
+            guard let self, let source = self.source else { return nil }
+            let base = self.settings.withFilter(.original)
+            // 背景を変えているときは、写っている人や物の範囲も使う（範囲が見つかったら作り直す）
+            // 自動補正の分析結果は、フィルターによらず同じ
+            return .init(source: source, base: base, mask: base.background == .none ? nil : self.subjectMask,
+                         enhancement: self.currentAutoEnhancement)
+        },
+        render: { small, content in
+            var result: [EditFilter: SendableImage] = [:]
+            for filter in EditFilter.allCases {
+                result[filter] = EditRenderer.render(small, content.base.withFilter(filter), mask: content.mask?.cgImage,
+                                                     enhancement: content.enhancement).map(SendableImage.init)
+            }
+            return result
+        },
+        publish: { [weak self] in self?.filterThumbnails = $0 })
+
+    /// 背景の見本を作る段取り。表示している画像と同じになるよう、いまの編集の内容
+    /// （トリミング・回転・調整・フィルター・マークアップ・ぼかしの強さ・置き換える色）に、それぞれの背景の扱いを当てる。
+    /// 範囲がまだないときや見つからなかったときは、「そのまま」だけを作る
+    private lazy var backgroundThumbnailMaker = ThumbnailMaker<BackgroundMode>(
+        content: { [weak self] in
+            guard let self, let source = self.source else { return nil }
+            return .init(source: source, base: self.settings.withoutBackground, mask: self.subjectMask)
+        },
+        render: { small, content in
+            var result: [BackgroundMode: SendableImage] = [:]
+            for mode in BackgroundMode.allCases where mode == .none || content.mask != nil {
+                var settings = content.base
+                settings.background = mode
+                result[mode] = EditRenderer.render(small, settings, mask: content.mask?.cgImage).map(SendableImage.init)
+            }
+            return result
+        },
+        publish: { [weak self] in self?.backgroundThumbnails = $0 })
     /// 画像を読み込めなかったか
     @Published private(set) var failedToLoad = false
     /// 編集した画像を保存している途中か（その間は編集できない）
@@ -150,46 +181,7 @@ final class EditSession: ObservableObject {
     /// フィルターの見本を、いまの編集の内容で作り直す（「フィルター」のタブを表示したときなど）。
     /// 作っている途中なら、終わってから最新の内容でもう一度作る
     func scheduleFilterThumbnails() {
-        needsFilterThumbnails = true
-        guard !isMakingFilterThumbnails else { return }
-        makeFilterThumbnails()
-    }
-
-    /// フィルターの見本を作る。表示している画像と同じになるよう、いまの編集の内容
-    /// （トリミング・回転・調整・マークアップ・背景・フィルターの強さ）に、それぞれのフィルターを当てる
-    private func makeFilterThumbnails() {
-        guard let source, needsFilterThumbnails else { return }
-        needsFilterThumbnails = false
-        let base = settings.withFilter(.original)
-        // 背景を変えているときは、写っている人や物の範囲も使う（範囲が見つかったら作り直す）
-        let mask = base.background == .none ? nil : subjectMask
-        if let key = filterThumbnailKey, key.settings == base, key.hasMask == (mask != nil) { return }
-        isMakingFilterThumbnails = true
-        let maxPixel = Self.thumbnailSourcePixels(crop: base.crop)
-        let enhancement = currentAutoEnhancement   // 自動補正の分析結果は、フィルターによらず同じ
-        Task { [weak self] in
-            let thumbnails = await Task.detached(priority: .utility) { () -> [EditFilter: SendableImage] in
-                guard let small = ViewerModel.scaled(source.cgImage, maxPixel: maxPixel) else { return [:] }
-                var result: [EditFilter: SendableImage] = [:]
-                for filter in EditFilter.allCases {
-                    result[filter] = EditRenderer.render(small, base.withFilter(filter), mask: mask?.cgImage,
-                                                         enhancement: enhancement).map(SendableImage.init)
-                }
-                return result
-            }.value
-            guard let self else { return }
-            self.isMakingFilterThumbnails = false
-            self.filterThumbnailKey = (base, mask != nil)
-            self.filterThumbnails = thumbnails.mapValues(\.cgImage)
-            if self.needsFilterThumbnails { self.makeFilterThumbnails() }
-        }
-    }
-
-    /// 見本のもとにする画像の長い辺のピクセル数。
-    /// 切り抜いたあとの見本が粗くならないよう、切り抜く範囲が小さいほど大きく縮める前の画像を使う
-    private nonisolated static func thumbnailSourcePixels(crop: CGRect) -> Int {
-        let longestCrop = max(crop.width, crop.height, 0.1)
-        return Int(min(240 / longestCrop, CGFloat(previewPixelLength)))
+        filterThumbnailMaker.request()
     }
 
     // MARK: 操作
@@ -334,39 +326,7 @@ final class EditSession: ObservableObject {
     /// 背景の見本を、いまの編集の内容で作り直す。作っている途中なら、終わってから最新の内容でもう一度作る
     private func scheduleBackgroundThumbnails() {
         guard wantsBackgroundThumbnails else { return }
-        needsBackgroundThumbnails = true
-        guard !isMakingBackgroundThumbnails else { return }
-        makeBackgroundThumbnails()
-    }
-
-    /// 背景の見本を作る。表示している画像と同じになるよう、いまの編集の内容
-    /// （トリミング・回転・調整・フィルター・マークアップ・ぼかしの強さ・置き換える色）に、それぞれの背景の扱いを当てる。
-    /// 範囲がまだないときや見つからなかったときは、「そのまま」だけを作る
-    private func makeBackgroundThumbnails() {
-        guard let source, needsBackgroundThumbnails else { return }
-        needsBackgroundThumbnails = false
-        let base = settings.withoutBackground
-        let mask = subjectMask
-        if let key = backgroundThumbnailKey, key.settings == base, key.hasMask == (mask != nil) { return }
-        isMakingBackgroundThumbnails = true
-        let maxPixel = Self.thumbnailSourcePixels(crop: base.crop)
-        Task { [weak self] in
-            let thumbnails = await Task.detached(priority: .utility) { () -> [BackgroundMode: SendableImage] in
-                guard let small = ViewerModel.scaled(source.cgImage, maxPixel: maxPixel) else { return [:] }
-                var result: [BackgroundMode: SendableImage] = [:]
-                for mode in BackgroundMode.allCases where mode == .none || mask != nil {
-                    var settings = base
-                    settings.background = mode
-                    result[mode] = EditRenderer.render(small, settings, mask: mask?.cgImage).map(SendableImage.init)
-                }
-                return result
-            }.value
-            guard let self else { return }
-            self.isMakingBackgroundThumbnails = false
-            self.backgroundThumbnailKey = (base, mask != nil)
-            self.backgroundThumbnails = thumbnails.mapValues(\.cgImage)
-            if self.needsBackgroundThumbnails { self.makeBackgroundThumbnails() }
-        }
+        backgroundThumbnailMaker.request()
     }
 
     /// 写っている人や物の範囲を、まだ求めていなければ求める（時間がかかるので、背景を変えるときだけ）
