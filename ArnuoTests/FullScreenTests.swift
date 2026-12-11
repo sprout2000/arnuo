@@ -19,8 +19,8 @@ struct FullScreenTests {
         return true
     }
 
-    /// システムがフルスクリーンで使いうる表示オプション
-    private static let systemOptions: [NSApplication.PresentationOptions] = [
+    /// システムがフルスクリーンで使いうる表示オプション（テストの引数はメインアクターの外で読まれるので、nonisolated にする）
+    private nonisolated static let systemOptions: [NSApplication.PresentationOptions] = [
         [.fullScreen, .autoHideMenuBar, .autoHideDock],
         [.fullScreen, .autoHideMenuBar, .autoHideDock, .autoHideToolbar],
         [.fullScreen, .hideMenuBar, .hideDock],
