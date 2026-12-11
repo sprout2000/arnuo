@@ -640,7 +640,6 @@ final class ViewerModel: ObservableObject {
         func renamedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] {
             Dictionary(dictionary.map { (renamedURL($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         }
-        let current = currentURL.map(renamedURL)
         let oldIndex = index
         if !renamed.isEmpty {
             // 一覧を差し替える前に付け替える（一覧にない画像は比較の対象から外れるので）
@@ -648,6 +647,8 @@ final class ViewerModel: ObservableObject {
             rotations = renamedKeys(rotations)
             validatedFiles = renamedKeys(validatedFiles)
         }
+        // 比べていた画像が消えて 1 枚だけ残るなら、比較をやめて、残った画像を表示する
+        let current = lastComparedImage(remainingIn: list) ?? currentURL.map(renamedURL)
         files = list
         let remaining = Set(list)
         rotations = rotations.filter { remaining.contains($0.key) }
@@ -715,6 +716,14 @@ final class ViewerModel: ObservableObject {
     }
 
     /// 消えたファイルを一覧から外して飛ばす。「前へ」で移ってきたときは、さらに前の画像を表示する
+    /// 一覧が変わって、比べていた画像が 1 枚しか残らなくなるなら、その画像（比較をやめて、この画像を表示する）。
+    /// チェックを外して 1 枚だけ残ったときと同じにする
+    private func lastComparedImage(remainingIn list: [URL]) -> URL? {
+        guard isComparing else { return nil }
+        let remaining = compareSelection.filter(list.contains)
+        return remaining.count == 1 ? remaining[0] : nil
+    }
+
     /// 表示中の画像がなくなっていたとき、名前を変えただけかをフォルダを読み直して確かめる。
     /// 名前を変えただけなら新しい名前で表示し続け、そうでなければ飛ばして次の画像を表示する
     private func skipMissingUnlessRenamed(_ url: URL, in folder: URL) {
@@ -880,6 +889,12 @@ final class ViewerModel: ObservableObject {
         modificationDates[url] = nil
         validatedFiles[url] = nil
         guard let removed = files.firstIndex(of: url) else { return }
+        // 比べていた画像が外れて 1 枚だけ残るなら、比較をやめて、残った画像を表示する
+        if let remaining = lastComparedImage(remainingIn: files.filter { $0 != url }) {
+            files.remove(at: removed)
+            index = files.firstIndex(of: remaining)
+            return
+        }
         files.remove(at: removed)
         if files.count < 2 { stopSlideshow() }
         if files.isEmpty {
