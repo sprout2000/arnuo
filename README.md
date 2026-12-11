@@ -102,6 +102,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 - Move the pointer to the bottom edge of the screen to show the bottom toolbar. It hides again a few seconds after the pointer leaves it.
 - Click the Thumbnails button in the bottom toolbar, or press <kbd>H</kbd>, to show or hide the thumbnail strip. The image is resized so that it is not hidden behind the thumbnail strip.
 - Move the pointer to the top edge of the screen to show the menu bar and the top toolbar.
+- The Dock doesn't appear in full screen, so it doesn't cover the bottom toolbar or the thumbnail strip. Use <kbd>Cmd</kbd>+<kbd>Tab</kbd> or Mission Control to switch to other apps.
 - Press <kbd>Esc</kbd> to exit full screen.
 
 ### :film_projector: Slideshow
@@ -114,7 +115,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 ### :mag: Comparing Images
 
 - In the thumbnail strip, click the checkbox at the top right of another image's thumbnail. The current image is selected as well, and the two images are shown side by side.
-- Select more images to compare up to four at once (four images are shown in two rows). The images are shown in the order you selected them. While comparing, clicking a thumbnail also selects or deselects it.
+- Select more images to compare up to four at once (four images are shown in two rows). The images are shown from left to right in the same order as the thumbnails. While comparing, clicking a thumbnail also selects or deselects it.
 - Zooming and panning one image zooms and pans the others in the same way, so you can compare the same part of each image.
 - When you deselect images until only one is left, the comparison ends and that image is shown. Press <kbd>Esc</kbd> to end the comparison and return to the image you were viewing.
 - While comparing, moving to the previous or next image, rotating, sharing, printing, moving to the Trash, the slideshow, the Exif information, editing and the commands in the More menu are not available.
@@ -124,10 +125,10 @@ In full screen, the image fills the screen and the toolbars are hidden.
 Click the Edit button in the top toolbar, or press <kbd>Cmd</kbd>+<kbd>E</kbd>, to edit the current image.
 
 - **Crop & Rotate**: Drag the corners, edges or inside of the frame to crop. Choose an aspect ratio (Free, Original, Square, 4:3, 3:2 or 16:9) and switch between portrait and landscape. Rotate, flip and straighten the image.
-- **Adjustment**: Click **Auto Enhance** to improve the image automatically, or change the exposure, brightness, contrast, highlights, shadows, vignette, saturation, warmth and tint. Double-click a slider to reset it.
-- **Filter**: Choose one of nine filters, such as Mono, Noir and Sepia, and change its intensity.
-- **Markup**: Draw on the image with the pen or highlighter, choosing the color and size. Use the eraser to remove a line, Undo to remove the last line, or Clear All Markup.
-- **Background**: Keep the people or objects in the photo and blur, remove or replace the background with a color. The subject is found on your Mac with macOS's Vision framework. To keep a removed background transparent, save as PNG, HEIC or TIFF.
+- **Adjustment**: Click **Auto Enhance** to improve the image automatically, or change the exposure, brightness, contrast, highlights, shadows, vignette, saturation, warmth, tint and sharpness. Double-click a slider to reset it.
+- **Filter**: Choose one of nine filters, such as Mono, Noir and Sepia, and change its intensity. The thumbnails show each filter applied to your edited image.
+- **Markup**: Draw on the image with the pen or highlighter, choosing the size and one of the preset colors or any color (click the rainbow swatch). Use the eraser to remove a line, Undo to remove the last line, or Clear All Markup.
+- **Background**: Keep the people or objects in the photo and blur, remove or replace the background with a color (a preset color or any color). The thumbnails show how each option looks. The subject is found on your Mac with macOS's Vision framework. To keep a removed background transparent, save as PNG, HEIC or TIFF.
 - Click **Save as Copy** to save the edited image in JPEG, PNG, HEIC or TIFF. The original file is not changed. Click **Reset** to undo all edits, or **Cancel** (or press <kbd>Esc</kbd>) to stop editing.
 
 ### :gear: Settings
