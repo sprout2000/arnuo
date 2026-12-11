@@ -214,6 +214,12 @@ extension ViewerModel {
                 relocateFolder(to: moved)
                 return
             }
+            // 見張っているフォルダごとなくなっていたら（ディスクを取り出したなど）、なくなった画像をまとめて外す。
+            // パスを比べる前に確かめる（なくなったパスでは /var と /private/var の違いを解けず、別のフォルダに見えるため）
+            if folderWatcher != nil, let watchedFolder, !FileManager.default.fileExists(atPath: watchedFolder.path) {
+                applyFolderListing(nil)
+                return
+            }
             // 見張っているフォルダで消えたファイルは、警告せずに飛ばして、同じ向きの次の画像を表示する
             // （フォルダの見張りが一覧を作り直すより先に、その画像へ移ったとき。スライドショーも止めない）
             // パスは、シンボリックリンクをたどった形で比べる（/var と /private/var のように、
