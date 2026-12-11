@@ -273,6 +273,12 @@ struct ContentView: View {
         }
         // フルスクリーンでは上部のツールバーをふだん隠し、画面上端にマウスを動かすとメニューバーと一緒に出す
         .hidesToolbarInFullScreen()
+        // フルスクリーンに入り始めたときから、フルスクリーンの並べ方にする。
+        // 入り終わるまで待つと、まずツールバーを除いた大きさで画像を合わせ、そのあと画面いっぱいに引き伸ばすことになる
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
+            guard (note.object as? NSWindow) === model.viewerWindow else { return }
+            isFullScreen = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
             isFullScreen = true
