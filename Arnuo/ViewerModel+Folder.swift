@@ -267,6 +267,12 @@ extension ViewerModel {
     /// 表示中の画像がなくなっていたとき、名前を変えただけかをフォルダを読み直して確かめる。
     /// 名前を変えただけなら新しい名前で表示し続け、そうでなければ飛ばして次の画像を表示する
     func skipMissingUnlessRenamed(_ url: URL, in folder: URL) {
+        // フォルダごとなくなっていたら（ディスクを取り出したなど）、なくなった画像をまとめて外す。
+        // 1 枚ずつ飛ばすと、飛んだ先の画像もなくなっていて、全部の画像を順に読みにいってしまう
+        guard FileManager.default.fileExists(atPath: folder.path) else {
+            applyFolderListing(nil)
+            return
+        }
         // ファイル ID が分からなければ確かめようがないので、すぐに飛ばす
         guard let identifier = fileIdentifiers[url] else {
             skipMissing(url)
@@ -279,6 +285,8 @@ extension ViewerModel {
                   !FileManager.default.fileExists(atPath: url.path) else { return }
             if let listing, listing.identifiers.values.contains(identifier) {
                 self.applyFolderListing(listing)   // 名前を変えた画像として引き継ぐ
+            } else if listing == nil {
+                self.applyFolderListing(nil)       // フォルダが読めない。なくなった画像をまとめて外す
             } else {
                 self.skipMissing(url)
             }
