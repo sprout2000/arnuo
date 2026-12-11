@@ -2,7 +2,7 @@ import AppKit
 import Testing
 @testable import Arnuo
 
-/// 編集画面の、画像の置き方とマークアップの位置の換算
+/// Image layout and markup position conversion in the editor
 @Suite("Edit view layout")
 struct EditViewLayoutTests {
     private func isClose(_ a: CGPoint, _ b: CGPoint) -> Bool {
@@ -13,38 +13,38 @@ struct EditViewLayoutTests {
         isClose(a.origin, b.origin) && abs(a.width - b.width) < 0.0001 && abs(a.height - b.height) < 0.0001
     }
 
-    // MARK: - 画像を表示領域に収める
+    // MARK: - Fitting the image to the area
 
-    @Test("横長の画像は、幅いっぱいにして上下の真ん中に置く")
+    @Test("A landscape image fills the width and is centered vertically")
     func fitWideImage() {
         let rect = EditLayout.fittedRect(CGSize(width: 400, height: 200),
                                           in: CGRect(x: 0, y: 0, width: 300, height: 300))
         #expect(isClose(rect, CGRect(x: 0, y: 75, width: 300, height: 150)))
     }
 
-    @Test("縦長の画像は、高さいっぱいにして左右の真ん中に置く")
+    @Test("A portrait image fills the height and is centered horizontally")
     func fitTallImage() {
         let rect = EditLayout.fittedRect(CGSize(width: 200, height: 400),
                                           in: CGRect(x: 0, y: 0, width: 300, height: 300))
         #expect(isClose(rect, CGRect(x: 75, y: 0, width: 150, height: 300)))
     }
 
-    @Test("余白を取った領域でも、その中の真ん中に置く（小さな画像は拡大して収める）")
+    @Test("In an area with margins, it's centered within it (small images are enlarged to fit)")
     func fitInsetArea() {
         let area = CGRect(x: 0, y: 0, width: 548, height: 448).insetBy(dx: 24, dy: 24)   // 500 × 400
         let rect = EditLayout.fittedRect(CGSize(width: 100, height: 100), in: area)
         #expect(isClose(rect, CGRect(x: 74, y: 24, width: 400, height: 400)))
     }
 
-    @Test("大きさのない画像や領域では、何も置かない")
+    @Test("Nothing is placed for an image or area without a size")
     func fitEmpty() {
         #expect(EditLayout.fittedRect(.zero, in: CGRect(x: 0, y: 0, width: 300, height: 300)) == .zero)
         #expect(EditLayout.fittedRect(CGSize(width: 100, height: 100), in: .zero) == .zero)
     }
 
-    // MARK: - マークアップの位置の換算
+    // MARK: - Converting markup positions
 
-    @Test("切り抜いていないときは、画像の中の割合を、そのまま画面の画像の位置に換算する")
+    @Test("Without a crop, relative positions in the image convert directly to positions in the on-screen image")
     func mappingWithoutCrop() {
         let mapping = MarkupMapping(imageRect: CGRect(x: 100, y: 50, width: 400, height: 300),
                                     crop: CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -53,29 +53,29 @@ struct EditViewLayoutTests {
         #expect(isClose(mapping.viewPoint(CGPoint(x: 0.5, y: 0.5)), CGPoint(x: 300, y: 200)))
     }
 
-    @Test("切り抜いているときは、切り抜いた範囲が画面の画像いっぱいになるように換算する")
+    @Test("With a crop, positions convert so the cropped area fills the on-screen image")
     func mappingWithCrop() {
-        // 右半分だけを表示している
+        // Only the right half is shown
         let mapping = MarkupMapping(imageRect: CGRect(x: 100, y: 50, width: 400, height: 300),
                                     crop: CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
         #expect(isClose(mapping.viewPoint(CGPoint(x: 0.5, y: 0)), CGPoint(x: 100, y: 50)))
         #expect(isClose(mapping.viewPoint(CGPoint(x: 0.75, y: 0.5)), CGPoint(x: 300, y: 200)))
-        // 画面の位置から画像の中の位置へ戻すと、元に戻る
+        // Converting back from the screen position to the image gives the original
         #expect(isClose(mapping.imagePoint(CGPoint(x: 300, y: 200)), CGPoint(x: 0.75, y: 0.5)))
         #expect(isClose(mapping.imagePoint(mapping.viewPoint(CGPoint(x: 0.6, y: 0.3))), CGPoint(x: 0.6, y: 0.3)))
     }
 
-    @Test("線の太さに使う、切り抜く前の画像の長い辺の画面上の長さ")
+    @Test("The on-screen length of the uncropped image's long side, used for the line width")
     func longestSide() {
         let cropped = MarkupMapping(imageRect: CGRect(x: 0, y: 0, width: 400, height: 300),
                                     crop: CGRect(x: 0.5, y: 0, width: 0.5, height: 1))
-        #expect(abs(cropped.longestSide - 800) < 0.0001)   // 切り抜く前の幅は 400 ÷ 0.5
+        #expect(abs(cropped.longestSide - 800) < 0.0001)   // The uncropped width is 400 ÷ 0.5
         let whole = MarkupMapping(imageRect: CGRect(x: 0, y: 0, width: 400, height: 300),
                                   crop: CGRect(x: 0, y: 0, width: 1, height: 1))
         #expect(abs(whole.longestSide - 400) < 0.0001)
     }
 
-    @Test("「トリミングと回転」のタブでは画像全体を、ほかのタブでは切り抜いた範囲を表示する")
+    @Test("The Crop & Rotate tab shows the whole image, other tabs the cropped area")
     @MainActor
     func displayedCropPerTab() throws {
         let folder = try TemporaryFolder()

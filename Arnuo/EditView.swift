@@ -1,15 +1,15 @@
 import AppKit
 import SwiftUI
 
-// MARK: - 編集画面
+// MARK: - Editor
 
-/// 編集画面。左に画像、右にタブごとの操作を並べる
+/// The editor: the image on the left, the controls for each tab on the right
 struct EditView: View {
     @ObservedObject var model: ViewerModel
     @ObservedObject var session: EditSession
     @State private var confirmingDiscard = false
-    /// タブの切り替えボタンが選んでいるタブ。ボタンが session の値を直接書き換えると、
-    /// 画面を描き直している最中の変更になることがあるので、いったんここで受けて、描き直しのあとに渡す
+    /// The tab chosen in the tab picker. If the picker wrote session's value directly, the change could happen
+    /// while the view is being updated, so it's received here first and passed on after the update
     @State private var selectedTab: EditTab
 
     init(model: ViewerModel, session: EditSession) {
@@ -27,7 +27,7 @@ struct EditView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Divider()
                 ScrollView {
-                    // 中身の幅にかかわらず、左端にそろえる（中身が狭いと、真ん中に寄ってしまうため）
+                    // Align to the leading edge regardless of the content's width (narrow content would otherwise be centered)
                     sidePanel
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
@@ -35,7 +35,7 @@ struct EditView: View {
                 .frame(width: 300)
                 .background(.bar)
             }
-            .disabled(session.isSaving)   // 保存している間は編集できない
+            .disabled(session.isSaving)   // No editing while saving
         }
         .onChange(of: selectedTab) { _, tab in
             if session.tab != tab { session.tab = tab }
@@ -63,7 +63,7 @@ struct EditView: View {
             .disabled(session.isSaving)
             Spacer()
             Button("Cancel") {
-                // 背景の色を選ぶ「カラー」パネルは、確認のダイアログを出す前に閉じる
+                // Close the Colors panel for the background color before showing the confirmation dialog
                 ColorPanel.shared.close()
                 if session.hasChanges {
                     confirmingDiscard = true
@@ -74,7 +74,7 @@ struct EditView: View {
             .keyboardShortcut(.cancelAction)
             .disabled(session.isSaving)
             if session.isSaving {
-                // 保存が終わるまで、ボタンの代わりに進み具合を出す
+                // Show the progress instead of the buttons until saving finishes
                 HStack(spacing: 6) {
                     ProgressView().controlSize(.small)
                     Text("Saving…")
@@ -102,7 +102,7 @@ struct EditView: View {
     }
 }
 
-/// 編集中の画像。「トリミングと回転」のタブでは、切り抜く範囲の枠を重ねる
+/// The image being edited. On the Crop & Rotate tab, the crop frame is drawn over it
 private struct EditPreview: View {
     @ObservedObject var session: EditSession
 
@@ -113,7 +113,7 @@ private struct EditPreview: View {
                 if let preview = session.preview {
                     let imageSize = CGSize(width: preview.width, height: preview.height)
                     let rect = EditLayout.fittedRect(imageSize, in: CGRect(origin: .zero, size: area).insetBy(dx: 24, dy: 24))
-                    // 透明な部分（背景を削除したところなど）が分かるよう、画像の後ろに市松模様を敷く
+                    // Put a checkerboard behind the image so transparent areas (e.g. a removed background) are visible
                     Checkerboard()
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
@@ -122,7 +122,7 @@ private struct EditPreview: View {
                         .interpolation(.high)
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
-                    // マークアップの線（描いている途中の線も）
+                    // Markup strokes (including the one being drawn)
                     MarkupStrokesView(session: session, imageRect: rect)
                     if session.tab == .crop {
                         CropOverlay(session: session, imageRect: rect)
@@ -144,9 +144,9 @@ private struct EditPreview: View {
     }
 }
 
-/// 編集画面での、画像の置き方の計算（画面の部品の外に置き、どこからでも呼べるようにする）
+/// Layout calculations for the image in the editor (outside the views, so they can be called from anywhere)
 enum EditLayout {
-    /// 領域に収まるよう縦横の比を保って縮めた（小さな画像は拡大した）、画像の位置と大きさ
+    /// The position and size of the image, scaled to fit the area keeping its aspect ratio (small images are enlarged)
     static func fittedRect(_ size: CGSize, in area: CGRect) -> CGRect {
         guard size.width > 0, size.height > 0, area.width > 0, area.height > 0 else { return .zero }
         let scale = min(area.width / size.width, area.height / size.height)
@@ -156,9 +156,9 @@ enum EditLayout {
     }
 }
 
-/// 透明な部分を表す市松模様（明るいグレーと暗いグレーの正方形を交互に並べる）
+/// A checkerboard for transparent areas (alternating light and dark gray squares)
 private struct Checkerboard: View {
-    /// 1 マスの大きさ（ポイント）
+    /// The size of one square (points)
     var squareSize: CGFloat = 8
 
     var body: some View {
@@ -179,21 +179,21 @@ private struct Checkerboard: View {
     }
 }
 
-/// 切り抜く範囲の枠。四隅（縦横の比が自由なら、辺も）をドラッグして大きさを、内側をドラッグして位置を変える
+/// The crop frame. Drag the corners (and the edges when the ratio is free) to resize, and the inside to move it
 private struct CropOverlay: View {
     @ObservedObject var session: EditSession
-    /// 画面上の画像の位置と大きさ
+    /// The position and size of the image on screen
     let imageRect: CGRect
 
-    /// ドラッグを始めたときの範囲
+    /// The crop rectangle when the drag began
     @State private var dragStart: CGRect?
 
-    /// つまむ場所（左・右・上・下のどの辺を動かすか）
+    /// What is being dragged (which of the left, right, top and bottom edges move)
     private struct Handle: Hashable {
         var left = false, right = false, top = false, bottom = false
     }
 
-    /// いちばん小さい範囲（画像の大きさに対する割合）
+    /// The smallest crop rectangle (relative to the image size)
     static let minimumSize = EditRenderer.minimumCropSize
 
     private var cropRect: CGRect {
@@ -207,7 +207,7 @@ private struct CropOverlay: View {
     var body: some View {
         let rect = cropRect
         ZStack {
-            // 範囲の外を暗くする
+            // Darken outside the crop rectangle
             Path { path in
                 path.addRect(imageRect)
                 path.addRect(rect)
@@ -215,7 +215,7 @@ private struct CropOverlay: View {
             .fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
             .allowsHitTesting(false)
 
-            // 三分割の線と枠
+            // Rule-of-thirds lines and the frame
             Path { path in
                 for i in 1...2 {
                     let x = rect.minX + rect.width * CGFloat(i) / 3
@@ -234,7 +234,7 @@ private struct CropOverlay: View {
                 .stroke(Color.white, lineWidth: 1.5)
                 .allowsHitTesting(false)
 
-            // 内側をドラッグして動かす
+            // Drag the inside to move it
             Rectangle()
                 .fill(Color.white.opacity(0.001))
                 .frame(width: max(rect.width - 24, 1), height: max(rect.height - 24, 1))
@@ -249,7 +249,7 @@ private struct CropOverlay: View {
         }
     }
 
-    /// 表示するつまみ。縦横の比を決めているときは四隅だけ
+    /// The handles to show. Only the corners when an aspect ratio is chosen
     private var handles: [Handle] {
         var result = [
             Handle(left: true, top: true), Handle(right: true, top: true),
@@ -302,13 +302,13 @@ private struct CropOverlay: View {
     }
 }
 
-// MARK: - マークアップ
+// MARK: - Markup
 
-/// 画面上でのマークアップの位置の換算（切り抜く前の画像に対する割合 ⇔ 画面の座標）
+/// Converts markup positions on screen (relative to the uncropped image ⇔ screen coordinates)
 struct MarkupMapping {
-    /// 画面上の画像の位置と大きさ
+    /// The position and size of the image on screen
     let imageRect: CGRect
-    /// 表示している画像が、切り抜く前の画像のどの範囲か
+    /// Which part of the uncropped image is shown
     let crop: CGRect
 
     func viewPoint(_ p: CGPoint) -> CGPoint {
@@ -321,20 +321,20 @@ struct MarkupMapping {
                 y: crop.minY + (v.y - imageRect.minY) / imageRect.height * crop.height)
     }
 
-    /// 切り抜く前の画像の長い辺の、画面上の長さ
+    /// The on-screen length of the long side of the uncropped image
     var longestSide: CGFloat {
         max(imageRect.width / crop.width, imageRect.height / crop.height)
     }
 }
 
 extension EditSession {
-    /// 表示している画像が、切り抜く前の画像のどの範囲か（「トリミングと回転」のタブでは全体）
+    /// Which part of the uncropped image is shown (the whole image on the Crop & Rotate tab)
     var displayedCrop: CGRect {
         tab == .crop ? CGRect(x: 0, y: 0, width: 1, height: 1) : settings.crop
     }
 }
 
-/// マークアップの線を、画像の上に重ねて描く
+/// Draws the markup strokes over the image
 private struct MarkupStrokesView: View {
     @ObservedObject var session: EditSession
     let imageRect: CGRect
@@ -361,7 +361,7 @@ private struct MarkupStrokesView: View {
     }
 }
 
-/// 「マークアップ」のタブで、画像の上をドラッグして線を描く（消しゴムなら消す）
+/// On the Markup tab, drag over the image to draw (or erase with the eraser)
 private struct MarkupInputView: View {
     @ObservedObject var session: EditSession
     let imageRect: CGRect
@@ -375,7 +375,7 @@ private struct MarkupInputView: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        // 描きはじめたら「カラー」パネルを閉じる（選んだ色はそのまま使う。開いていなければ何もしない）
+                        // Close the Colors panel when drawing starts (the chosen color stays; does nothing if it isn't open)
                         ColorPanel.shared.close()
                         session.drawMarkup(at: mapping.imagePoint(value.location))
                     }

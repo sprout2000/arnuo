@@ -3,10 +3,10 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// フォルダ内の画像の一覧
+/// The list of images in a folder
 @Suite("Folder listing")
 struct FolderListingTests {
-    @Test("対応形式の画像だけを、名前順（数字は数として）に並べる")
+    @Test("Lists only supported images, by name (numbers in numeric order)")
     func listsSupportedImagesInNaturalOrder() throws {
         let folder = try TemporaryFolder()
         try folder.writeImage("img10.png")
@@ -18,7 +18,7 @@ struct FolderListingTests {
         #expect(names == ["img1.jpg", "img2.png", "img10.png"])
     }
 
-    @Test("隠しファイルは一覧に入れない")
+    @Test("Hidden files aren't listed")
     func excludesHiddenFiles() throws {
         let folder = try TemporaryFolder()
         try folder.writeImage("visible.png")
@@ -28,7 +28,7 @@ struct FolderListingTests {
         #expect(names == ["visible.png"])
     }
 
-    @Test("画像の拡張子が付いたフォルダは一覧に入れない")
+    @Test("Folders with an image extension aren't listed")
     func excludesFolders() throws {
         let folder = try TemporaryFolder()
         try folder.writeImage("photo.png")
@@ -38,7 +38,7 @@ struct FolderListingTests {
         #expect(names == ["photo.png"])
     }
 
-    @Test("サブフォルダの中の画像は一覧に入れない")
+    @Test("Images in subfolders aren't listed")
     func excludesImagesInSubfolders() throws {
         let folder = try TemporaryFolder()
         try folder.writeImage("top.png")
@@ -49,13 +49,13 @@ struct FolderListingTests {
         #expect(names == ["top.png"])
     }
 
-    @Test("存在しないフォルダは読めない（nil）")
+    @Test("A folder that doesn't exist can't be read (nil)")
     func missingFolderReturnsNil() throws {
         let folder = try TemporaryFolder()
         #expect(ViewerModel.imageFiles(in: folder.file("missing")) == nil)
     }
 
-    @Test("一覧と同時に、それぞれの更新日時も読む")
+    @Test("The modification dates are read together with the list")
     func listsModificationDates() throws {
         let folder = try TemporaryFolder()
         let a = try folder.writeImage("a.png")

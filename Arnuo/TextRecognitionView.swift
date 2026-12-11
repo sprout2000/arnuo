@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-// MARK: - テキストの読み取り
+// MARK: - Text recognition
 
-/// 画像の中の文字を読み取って表示するパネル。文字は選んでコピーしたり、直したりできる
+/// A panel that shows the text recognized in an image. The text can be selected, copied and corrected
 struct TextRecognitionView: View {
     let target: TextRecognitionTarget
     @Environment(\.dismiss) private var dismiss

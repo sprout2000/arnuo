@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-// MARK: - 名前を付けて保存・画像のサイズ変更・ほかのアプリで開く
+// MARK: - Save As, Resize Image and Open With
 
-/// ツールバーの「…」とメニューバーの「ファイル」に並べる項目
+/// The items in the … button of the toolbar and in the File menu
 struct ExportMenuItems: View {
     @ObservedObject var model: ViewerModel
-    /// メニューバーに出すときは、キーボードショートカットを付ける
+    /// Adds keyboard shortcuts when shown in the menu bar
     var showsShortcuts = false
 
     var body: some View {
@@ -17,7 +17,7 @@ struct ExportMenuItems: View {
         Button("Resize Image…") { model.showResize = true }
             .disabled(disabled)
         Divider()
-        // ⌘C はキー操作の側で受ける（メニューの「コピー」は、文字を入力する欄でも使うため）
+        // ⌘C is handled by the key handling (the Copy menu item is also used in text fields)
         Button("Copy Image (⌘C)") { model.copyCurrentImage() }
             .disabled(disabled)
         Button("Recognize Text…") { model.recognizeTextInCurrentImage() }
@@ -31,7 +31,7 @@ struct ExportMenuItems: View {
     }
 }
 
-/// 「プログラムから開く」: 表示中の画像を開けるアプリの一覧（いつも使うアプリが先頭）
+/// Open With: the apps that can open the current image (the default app first)
 struct OpenWithMenu: View {
     @ObservedObject var model: ViewerModel
 
@@ -44,16 +44,16 @@ struct OpenWithMenu: View {
                     Label {
                         Text(ViewerModel.applicationName(app))
                     } icon: {
-                        // アプリのアイコンを、色を付けたまま表示する（メニューでは、何もしないと単色にされたり、出なかったりする）
+                        // Show app icons in color (menus otherwise make them monochrome or hide them)
                         Image(nsImage: ViewerModel.applicationIcon(app))
                             .renderingMode(.original)
                     }
                 }
-                // メニューの項目に、名前とアイコンの両方を出す
+                // Show both the name and the icon in the menu item
                 .labelStyle(.titleAndIcon)
             }
             Divider()
-            // Finder: 画像のファイルを選んだ状態で、そのフォルダを Finder で開く
+            // Finder: open the folder in Finder with the image file selected
             if let finder = ViewerModel.finderURL {
                 Button {
                     model.revealCurrentImageInFinder()
@@ -72,13 +72,13 @@ struct OpenWithMenu: View {
     }
 }
 
-/// 「画像のサイズ変更」のパネル。幅か高さを決めると、縦横の比を保ってもう一方も決まる。
-/// 縮小したコピーを保存し、元のファイルは変えない（元より大きくはできない）
+/// The Resize Image panel. Setting the width or height sets the other, keeping the aspect ratio.
+/// Saves a smaller copy and leaves the original unchanged (it can't be made larger than the original)
 struct ResizeView: View {
     @ObservedObject var model: ViewerModel
     @Environment(\.dismiss) private var dismiss
 
-    /// 元の大きさ（EXIF の向きと、表示上の回転を反映したピクセル数）
+    /// The original size (pixels, with the EXIF orientation and the on-screen rotation applied)
     @State private var original: (width: Int, height: Int) = (0, 0)
     @State private var width = 0
     @State private var height = 0
@@ -127,7 +127,7 @@ struct ResizeView: View {
                 }
             }
 
-            // よく使う大きさ（元の大きさに対する割合）
+            // Common sizes (relative to the original size)
             HStack(spacing: 8) {
                 ForEach([0.25, 0.5, 0.75], id: \.self) { ratio in
                     Button {
@@ -150,7 +150,7 @@ struct ResizeView: View {
                 Button("Save…") {
                     let size = (width, height)
                     dismiss()
-                    // パネルを閉じてから、保存の画面を出す
+                    // Close the panel before showing the save dialog
                     DispatchQueue.main.async { model.saveResized(width: size.0, height: size.1) }
                 }
                 .keyboardShortcut(.defaultAction)

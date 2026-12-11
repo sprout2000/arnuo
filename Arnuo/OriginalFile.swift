@@ -1,20 +1,20 @@
 import Foundation
 
-/// 編集を始めた元の画像ファイルを、開いたまま持っておく。
-/// 編集の途中で名前を変えられたり、移動・削除されたりしても、保存するときに元の大きさの画像を読めるように。
-/// macOS では、開いたままのファイルは名前を変えても移動しても同じものを指し、削除されても閉じるまでは中身を読める。
-/// 開いたままだと、そのファイルのある外付けディスクを取り出せないので、取り出すときは中身を一時フォルダに写して閉じる
+/// Keeps the original image file being edited open,
+/// so the full-size image can be read when saving even if it was renamed, moved or deleted while editing.
+/// On macOS, an open file still refers to the same file after a rename or move, and can be read until closed even if deleted.
+/// While it's open, the external disk holding it can't be ejected, so on eject its contents are copied to a temporary folder and it's closed
 final class OriginalFile: @unchecked Sendable {
-    /// 編集を始めたときの場所
+    /// The location when editing started
     let url: URL
-    /// ファイルのあるボリューム（取り出されるときに、閉じるかを決める）
+    /// The volume holding the file (decides whether to close it when a volume is ejected)
     private let volume: URL?
 
-    // 以下は lock で守る（保存は裏のスレッド、取り出しの知らせはメインスレッドで扱う）
+    // Protected by lock (saving happens on a background thread, eject notifications on the main thread)
     private let lock = NSLock()
-    /// 開いたファイル（開けなかったときや、閉じたあとは -1）
+    /// The open file (-1 if it couldn't be opened or after closing)
     private var descriptor: Int32
-    /// ディスクを取り出すために閉じたとき、写しておいた中身
+    /// The contents copied when the file was closed to eject its disk
     private var detachedCopy: URL?
 
     init(url: URL) {
@@ -28,15 +28,15 @@ final class OriginalFile: @unchecked Sendable {
         if let detachedCopy { try? FileManager.default.removeItem(at: detachedCopy.deletingLastPathComponent()) }
     }
 
-    /// 今の場所。名前を変えたり移動したりしていれば、その先。削除されて見つからなければ nil
+    /// The current location: where it was renamed or moved to. nil if it was deleted and can't be found
     var currentURL: URL? {
         lock.withLock { currentURLLocked }
     }
 
-    /// 元の大きさの画像を読める場所。
-    /// - 今の場所にあれば、そこを返す
-    /// - ディスクを取り出すために閉じていれば、写しておいた中身を返す
-    /// - 削除されていれば、開いたままの中身を一時フォルダに書き出して返す（isTemporary が true。使い終わったら folder ごと消す）
+    /// Where the full-size image can be read.
+    /// - If it's at its current location, that location
+    /// - If it was closed to eject its disk, the copied contents
+    /// - If it was deleted, its open contents written to a temporary folder (isTemporary is true; remove the folder when done)
     func readableURL() -> (url: URL, isTemporary: Bool)? {
         lock.withLock {
             if let current = currentURLLocked { return (current, false) }
@@ -46,8 +46,8 @@ final class OriginalFile: @unchecked Sendable {
         }
     }
 
-    /// そのボリュームが取り出されるなら、中身を一時フォルダに写してから閉じる（取り出しを妨げないように）
-    /// - Returns: 閉じたか
+    /// If that volume is being ejected, copies the contents to a temporary folder and closes the file (so the eject isn't blocked)
+    /// - Returns: Whether it was closed
     @discardableResult
     func release(ifOn volume: URL) -> Bool {
         guard let mine = self.volume,
@@ -62,25 +62,25 @@ final class OriginalFile: @unchecked Sendable {
         }
     }
 
-    // MARK: - lock の中で使う
+    // MARK: - Used while holding lock
 
     private var currentURLLocked: URL? {
         guard descriptor >= 0 else {
-            // 閉じたあと（取り出したあと）は、元の場所にまだあればそこを使う
+            // After closing (after an eject), use the original location if the file is still there
             return detachedCopy == nil && FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         if fcntl(descriptor, F_GETPATH, &buffer) != -1 {
-            // 終わりの 0 までを、UTF-8 の文字列として読む
+            // Read up to the terminating 0 as a UTF-8 string
             let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
             let path = String(decoding: bytes, as: UTF8.self)
             if !path.isEmpty, isOpenFile(at: path) { return URL(fileURLWithPath: path) }
         }
-        // 削除されたあとも前の場所が返ることがあるので、同じファイルかを確かめてから使う
+        // The old location may still be returned after a deletion, so check it's the same file before using it
         return isOpenFile(at: url.path) ? url : nil
     }
 
-    /// 開いたままの中身を、一時フォルダの中の新しいフォルダに書き出す
+    /// Writes the open contents to a new folder inside the temporary folder
     private func copyContentsLocked() -> URL? {
         guard descriptor >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
@@ -98,7 +98,7 @@ final class OriginalFile: @unchecked Sendable {
         return copy
     }
 
-    /// その場所にあるのが、開いているのと同じファイルか（同じ名前の別のファイルに置き換わっていないか）
+    /// Whether the file at that path is the one that's open (not replaced by another file with the same name)
     private func isOpenFile(at path: String) -> Bool {
         var opened = stat(), found = stat()
         guard fstat(descriptor, &opened) == 0, stat(path, &found) == 0 else { return false }

@@ -3,15 +3,15 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// 開けるファイルの判定（対応形式・隠しファイル・中身の確認）
+/// Deciding which files can be opened (supported formats, hidden files, content checks)
 @MainActor
 @Suite("File support")
 struct FileSupportTests {
     let model = ViewerModel()
 
-    // MARK: - 対応形式
+    // MARK: - Supported formats
 
-    @Test("対応形式の拡張子なら開ける（大文字・小文字を区別しない）",
+    @Test("Files with a supported extension can be opened (case-insensitive)",
           arguments: ["a.png", "b.JPG", "c.jpeg", "d.HeIc", "e.avif", "f.webp", "g.tif", "h.icns", "i.jxl", "j.JXL",
                      "k.jp2", "l.psd", "m.TGA", "n.dng", "o.CR3", "p.nef", "q.arw", "r.raf",
                      "s.jfif", "t.JPE", "u.apng", "v.heics", "w.avifs"])
@@ -21,38 +21,38 @@ struct FileSupportTests {
         #expect(model.isSupported(url))
     }
 
-    @Test("対応していない拡張子は開けない", arguments: ["a.txt", "b.xcf", "c.pdf", "noextension"])
+    @Test("Unsupported extensions can't be opened", arguments: ["a.txt", "b.xcf", "c.pdf", "noextension"])
     func unsupportedExtensions(name: String) throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText(name, "dummy")
         #expect(!model.isSupported(url))
     }
 
-    @Test("拡張子が画像でも、フォルダは開けない")
+    @Test("Folders can't be opened even with an image extension")
     func folderIsNotSupported() throws {
         let folder = try TemporaryFolder()
         let url = try folder.makeFolder("photos.png")
         #expect(!model.isSupported(url))
     }
 
-    @Test("存在しないファイルは開けない")
+    @Test("Files that don't exist can't be opened")
     func missingFileIsNotSupported() throws {
         let folder = try TemporaryFolder()
         #expect(!model.isSupported(folder.file("missing.png")))
     }
 
-    // MARK: - 隠しファイル
+    // MARK: - Hidden files
 
-    @Test("名前が「.」で始まるファイルは隠しファイル")
+    @Test("Files whose names start with a dot are hidden")
     func dotFileIsHidden() throws {
         let folder = try TemporaryFolder()
         #expect(ViewerModel.isHidden(try folder.writeImage(".secret.png")))
         #expect(!ViewerModel.isHidden(try folder.writeImage("visible.png")))
     }
 
-    // MARK: - 中身の確認
+    // MARK: - Content checks
 
-    @Test("正しい画像は読める", arguments: ["a.png", "b.jpg", "c.tiff", "d.bmp"])
+    @Test("A valid image can be read", arguments: ["a.png", "b.jpg", "c.tiff", "d.bmp"])
     func readableImages(name: String) throws {
         let folder = try TemporaryFolder()
         let type: UTType = switch (name as NSString).pathExtension {
@@ -65,35 +65,35 @@ struct FileSupportTests {
         #expect(ViewerModel.isReadableImage(url))
     }
 
-    @Test("拡張子だけ画像の文字のファイルは読めない")
+    @Test("A file with only an image extension can't be read")
     func fakeImageIsNotReadable() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText("fake.png", "This is not an image.")
         #expect(!ViewerModel.isReadableImage(url))
     }
 
-    @Test("SVG は先頭に <svg があれば読める")
+    @Test("An SVG with <svg near the beginning can be read")
     func simpleSVGIsReadable() throws {
         let folder = try TemporaryFolder()
         #expect(ViewerModel.isReadableImage(try folder.writeText("a.svg", minimalSVG)))
     }
 
-    @Test("先頭に長いコメントがある SVG も読める（4KB を超える位置に <svg がある）")
+    @Test("An SVG with a long comment at the beginning can be read (<svg beyond 4KB)")
     func svgWithLongCommentIsReadable() throws {
         let folder = try TemporaryFolder()
         let comment = "<!-- " + String(repeating: "x", count: 10_000) + " -->\n"
         #expect(ViewerModel.isReadableImage(try folder.writeText("long.svg", comment + minimalSVG)))
     }
 
-    @Test("UTF-16 で保存された SVG も読める", arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian])
+    @Test("An SVG saved as UTF-16 can be read", arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian])
     func utf16SVGIsReadable(encoding: String.Encoding) throws {
         let folder = try TemporaryFolder()
-        // 先頭に BOM（バイト順を表す印）を付ける
+        // Add a BOM (byte order mark) at the beginning
         let url = try folder.writeText("utf16.svg", "\u{FEFF}" + minimalSVG, encoding: encoding)
         #expect(ViewerModel.isReadableImage(url))
     }
 
-    @Test("<svg がない .svg ファイルは読めない")
+    @Test("An .svg file without <svg can't be read")
     func svgWithoutTagIsNotReadable() throws {
         let folder = try TemporaryFolder()
         #expect(!ViewerModel.isReadableImage(try folder.writeText("bad.svg", "<html></html>")))

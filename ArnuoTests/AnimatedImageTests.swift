@@ -4,10 +4,10 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// APNG・アニメーション WebP を、ImageIO でコマ送りする画像として見分けること
+/// Recognizing APNG and animated WebP as images whose frames ImageIO steps through
 @Suite("Animated images")
 struct AnimatedImageTests {
-    @Test("2 コマ以上の APNG は、コマ送りする画像として読む")
+    @Test("An APNG with two or more frames is read as an animated image")
     func apngIsAnimated() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeAPNG("anim.png")
@@ -15,11 +15,11 @@ struct AnimatedImageTests {
         #expect(CanvasView.hasAnimationFrames(source))
         let decoded = try #require(CanvasView.decodeImage(at: url))
         #expect(decoded.isAnimated)
-        // 表示の大きさは、最初のコマと同じ
+        // The display size is the same as the first frame
         #expect(decoded.size == CGSize(width: 40, height: 20))
     }
 
-    @Test("1 コマの PNG は、コマ送りしない")
+    @Test("A single-frame PNG isn't animated")
     func stillPNGIsNotAnimated() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("still.png")
@@ -27,7 +27,7 @@ struct AnimatedImageTests {
         #expect(!decoded.isAnimated)
     }
 
-    @Test("複数の画像が入っていても、ICO や TIFF はコマ送りしない")
+    @Test("ICO and TIFF aren't animated even with several images inside")
     func multiImageFormatsAreNotAnimated() throws {
         let folder = try TemporaryFolder()
         let url = folder.file("pages.tiff")
@@ -40,7 +40,7 @@ struct AnimatedImageTests {
         #expect(!CanvasView.hasAnimationFrames(source))
     }
 
-    @Test("ImageIO が APNG のコマを順に渡してくれる")
+    @Test("ImageIO delivers the APNG frames in order")
     @MainActor
     func imageIODeliversFrames() async throws {
         let folder = try TemporaryFolder()
@@ -58,7 +58,7 @@ struct AnimatedImageTests {
     }
 }
 
-/// 届いたコマの数を数える（コマはメインキューで届く）
+/// Counts the frames received (frames arrive on the main queue)
 private final class FrameCounter {
     var count = 0
 }

@@ -4,10 +4,10 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// 画像の読み込み・サムネイル・ICO
+/// Image loading, thumbnails and ICO
 @Suite("Image decoding")
 struct ImageDecodingTests {
-    @Test("ふつうの画像は、元の大きさのまま読み込む")
+    @Test("A normal image is loaded at its original size")
     func decodesAtFullSize() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png", width: 40, height: 20)
@@ -17,7 +17,7 @@ struct ImageDecodingTests {
         #expect(!decoded.isReduced)
     }
 
-    @Test("EXIF で 90° 回転させる写真は、見た目どおりに幅と高さを入れ替える", arguments: [5, 6, 7, 8])
+    @Test("A photo rotated 90° by EXIF has its width and height swapped as displayed", arguments: [5, 6, 7, 8])
     func swapsSizeForRotatedOrientation(orientation: Int) throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("rotated.jpg", width: 40, height: 20,
@@ -27,7 +27,7 @@ struct ImageDecodingTests {
         #expect(decoded.size == CGSize(width: 20, height: 40))
     }
 
-    @Test("EXIF で回転させない向きなら、幅と高さはそのまま", arguments: [1, 2, 3, 4])
+    @Test("With an EXIF orientation that doesn't rotate, width and height stay as they are", arguments: [1, 2, 3, 4])
     func keepsSizeForUnrotatedOrientation(orientation: Int) throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("upright.jpg", width: 40, height: 20,
@@ -37,18 +37,18 @@ struct ImageDecodingTests {
         #expect(decoded.size == CGSize(width: 40, height: 20))
     }
 
-    @Test("上限より大きい画像は縮小して読み込み、実寸は元の大きさのまま保つ")
+    @Test("An image larger than the limit is loaded scaled down, keeping the actual size as the original")
     func reducesLargeImage() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("large.png", width: 400, height: 200)
 
         let decoded = try #require(CanvasView.decodeImage(at: url, maxPixel: 100))
         #expect(decoded.isReduced)
-        #expect(decoded.size == CGSize(width: 400, height: 200))   // 縮尺の計算は元の大きさで行う
+        #expect(decoded.size == CGSize(width: 400, height: 200))   // Scales are calculated with the original size
         #expect(decoded.loadedPixelLength == 100)
     }
 
-    @Test("上限より小さい画像は縮小しない")
+    @Test("An image smaller than the limit isn't scaled down")
     func doesNotReduceSmallImage() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("small.png", width: 40, height: 20)
@@ -57,7 +57,7 @@ struct ImageDecodingTests {
         #expect(!decoded.isReduced)
     }
 
-    @Test("読めないファイルは nil")
+    @Test("An unreadable file gives nil")
     func undecodableFileReturnsNil() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText("fake.png", "not an image")
@@ -66,7 +66,7 @@ struct ImageDecodingTests {
 
     // MARK: - ICO
 
-    @Test("ICO は、入っている中でいちばん大きい画像を選ぶ")
+    @Test("For ICO, the largest image inside is chosen")
     func picksLargestIconImage() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeIcon("app.ico", sizes: [16, 64, 32])
@@ -77,7 +77,7 @@ struct ImageDecodingTests {
         #expect(props[kCGImagePropertyPixelWidth] as? Int == 64)
     }
 
-    @Test("ICO・ICNS 以外は、先頭の画像（0 番）を使う")
+    @Test("Formats other than ICO and ICNS use the first image (index 0)")
     func otherFormatsUseFirstImage() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png")
@@ -85,9 +85,9 @@ struct ImageDecodingTests {
         #expect(Thumbnailer.largestImageIndex(of: source, url: url) == 0)
     }
 
-    // MARK: - サムネイル
+    // MARK: - Thumbnails
 
-    @Test("サムネイルは、長い辺が上限以下の大きさで作る")
+    @Test("Thumbnails are made with the long side within the limit")
     func thumbnailIsSmall() async throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("photo.png", width: 1000, height: 500)

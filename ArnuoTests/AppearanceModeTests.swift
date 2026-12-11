@@ -3,10 +3,10 @@ import Foundation
 import Testing
 @testable import Arnuo
 
-/// ダークモード・ライトモードの設定
+/// The dark and light mode setting
 @Suite("Appearance mode")
 struct AppearanceModeTests {
-    /// テスト用の、ほかと混ざらない設定の置き場所
+    /// A place for settings used only by the test, kept apart from others
     private func makeDefaults() throws -> UserDefaults {
         let name = "ArnuoTests.Appearance.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
@@ -14,14 +14,14 @@ struct AppearanceModeTests {
         return defaults
     }
 
-    @Test("まだ選んでいないときは、システムの設定に従う")
+    @Test("Follows the system setting when nothing has been chosen")
     func defaultFollowsSystem() throws {
         let defaults = try makeDefaults()
         #expect(AppearanceMode.resolve(in: defaults) == .system)
         #expect(AppearanceMode.system.appearanceName == nil)
     }
 
-    @Test("選んだモードを覚えている（前の版で選んだダーク・ライトもそのまま）",
+    @Test("Remembers the chosen mode (including dark or light chosen in an older version)",
           arguments: [AppearanceMode.system, .dark, .light])
     func remembersChoice(mode: AppearanceMode) throws {
         let defaults = try makeDefaults()
@@ -29,14 +29,14 @@ struct AppearanceModeTests {
         #expect(AppearanceMode.resolve(in: defaults) == mode)
     }
 
-    @Test("知らない値が入っていたら、システムの設定に従う")
+    @Test("Follows the system setting if an unknown value is stored")
     func unknownValueFallsBackToSystem() throws {
         let defaults = try makeDefaults()
         defaults.set("sepia", forKey: AppearanceMode.key)
         #expect(AppearanceMode.resolve(in: defaults) == .system)
     }
 
-    @Test("ダークとライトは、それぞれの見た目に固定する")
+    @Test("Dark and light each fix the appearance")
     func fixedAppearances() {
         #expect(AppearanceMode.dark.appearanceName == .darkAqua)
         #expect(AppearanceMode.light.appearanceName == .aqua)

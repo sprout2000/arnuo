@@ -3,10 +3,10 @@ import CoreImage
 import Testing
 @testable import Arnuo
 
-/// 自動補正の分析を、スライダーを動かすたびには繰り返さないこと
+/// The Auto Enhance analysis isn't repeated on every slider change
 @Suite("Auto enhance")
 struct AutoEnhanceTests {
-    /// 暗めのグラデーションの画像（自動補正で明るくなるように）
+    /// A darkish gradient image (so Auto Enhance brightens it)
     private func darkGradient(width: Int = 64, height: Int = 48) throws -> CGImage {
         let context = try #require(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -20,12 +20,12 @@ struct AutoEnhanceTests {
         return try #require(context.makeImage())
     }
 
-    /// 画像のピクセルの並び（同じ見た目かどうかを比べる）
+    /// The image's pixels (to compare whether two images look the same)
     private func bytes(_ image: CGImage) throws -> Data {
         try #require(image.dataProvider?.data as Data?)
     }
 
-    @Test("明るさや色・フィルター・切り抜きを変えても、分析の設定は変わらない")
+    @Test("Changing light, color, filter or crop doesn't change the analysis settings")
     func keyIgnoresAdjustments() {
         var settings = EditSettings()
         settings.autoEnhance = true
@@ -39,7 +39,7 @@ struct AutoEnhanceTests {
         #expect(settings.autoEnhanceAnalysisKey == key)
     }
 
-    @Test("回転・反転・傾き・背景の処理を変えたら、分析し直す",
+    @Test("Changing rotation, flip, straightening or background handling requires a new analysis",
           arguments: [0, 1, 2, 3, 4])
     func keyFollowsGeometryAndBackground(change: Int) {
         let settings = EditSettings()
@@ -54,7 +54,7 @@ struct AutoEnhanceTests {
         #expect(changed.autoEnhanceAnalysisKey != settings.autoEnhanceAnalysisKey)
     }
 
-    @Test("分析の結果を渡して描いても、その場で分析したのと同じ見た目になる")
+    @Test("Drawing with a given analysis result looks the same as analyzing on the spot")
     func cachedAnalysisMatchesFreshAnalysis() throws {
         let source = try darkGradient()
         var settings = EditSettings()
@@ -66,7 +66,7 @@ struct AutoEnhanceTests {
         #expect(try bytes(fresh) == bytes(cached))
     }
 
-    @Test("自動補正がオフなら、分析の結果を渡しても補正しない")
+    @Test("With Auto Enhance off, a given analysis result isn't applied")
     func analysisIsIgnoredWhenOff() throws {
         let source = try darkGradient()
         var on = EditSettings()

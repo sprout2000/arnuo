@@ -2,24 +2,24 @@ import AppKit
 import Testing
 @testable import Arnuo
 
-/// 画像を表示する部品（CanvasView）の、拡大・縮小・移動
+/// Zooming and panning in the image view (CanvasView)
 @MainActor
 @Suite("Canvas view")
 struct CanvasViewTests {
-    /// 画像を表示する領域の大きさ
+    /// The size of the area showing the image
     static let area = CGSize(width: 1000, height: 800)
 
-    /// 表示した画像と、その部品
+    /// The shown image and its view
     struct Fixture {
         let folder: TemporaryFolder
         let canvas: CanvasView
-        /// 縮尺が変わったときに知らされた、最後の値（縮尺・最小・最大）
+        /// The last values reported when the scale changed (scale, minimum, maximum)
         let lastZoomState: () -> (scale: CGFloat, minScale: CGFloat, maxScale: CGFloat)?
-        /// 使う人がズームを操作したと知らされた回数
+        /// How many times the user's zooming was reported
         let userZoomCount: () -> Int
     }
 
-    /// 指定した大きさの画像を読み込んで表示し、読み込み終えるまで待つ
+    /// Loads and shows an image of the given size, and waits until it's loaded
     private func makeCanvas(width: Int = 4000, height: Int = 3000,
                             configure: (CanvasView) -> Void = { _ in }) async throws -> Fixture {
         let folder = try TemporaryFolder()
@@ -40,13 +40,13 @@ struct CanvasViewTests {
 
     private func isClose(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.0001 }
 
-    // MARK: - ウィンドウに合わせた表示
+    // MARK: - Fit to window
 
-    @Test("読み込むと、ウィンドウに合わせた大きさで表示し、縮尺の範囲を知らせる")
+    @Test("After loading, shows the image fitted to the window and reports the scale range")
     func fitsImageToWindow() async throws {
         let fixture = try await makeCanvas()
         let canvas = fixture.canvas
-        // 4000 × 3000 を 1000 × 800 に収めると 25%
+        // 4000 × 3000 fitted into 1000 × 800 is 25%
         #expect(isClose(canvas.displayScale, 0.25))
         #expect(canvas.isFittedToWindow)
         #expect(canvas.displayOffset == .zero)
@@ -54,16 +54,16 @@ struct CanvasViewTests {
         #expect(isClose(state.scale, 0.25) && isClose(state.minScale, 0.25) && isClose(state.maxScale, 4))
     }
 
-    @Test("ウィンドウより小さな画像は、引き伸ばさずに実寸で表示する")
+    @Test("Images smaller than the window are shown at actual size, not stretched")
     func smallImageIsNotEnlarged() async throws {
         let fixture = try await makeCanvas(width: 500, height: 400)
         #expect(isClose(fixture.canvas.displayScale, 1))
         #expect(fixture.canvas.isFittedToWindow)
     }
 
-    // MARK: - 拡大・縮小
+    // MARK: - Zooming
 
-    @Test("拡大すると縮尺が上がり、使う人の操作として知らせる")
+    @Test("Zooming in raises the scale and is reported as a user action")
     func zoomIn() async throws {
         let fixture = try await makeCanvas()
         let canvas = fixture.canvas
@@ -75,14 +75,14 @@ struct CanvasViewTests {
         #expect(isClose(try #require(fixture.lastZoomState()).scale, 0.5))
     }
 
-    @Test("400% より大きくはならない")
+    @Test("Doesn't go above 400%")
     func zoomIsLimitedToMaximum() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.zoom(by: 100, animated: false)
         #expect(isClose(canvas.displayScale, 4))
     }
 
-    @Test("ウィンドウに合わせた表示より小さくはならない")
+    @Test("Doesn't go below fit to window")
     func zoomIsLimitedToFit() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.zoom(by: 2, animated: false)
@@ -91,23 +91,23 @@ struct CanvasViewTests {
         #expect(canvas.isFittedToWindow)
     }
 
-    @Test("縮尺を直接指定できる（スライダー・縮尺のメニュー）")
+    @Test("The scale can be set directly (slider, zoom menu)")
     func setScale() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.setScale(1)
         #expect(isClose(canvas.displayScale, 1))
     }
 
-    @Test("指定した点を中心に拡大すると、その点の近くが見えるように位置がずれる")
+    @Test("Zooming around a point shifts the position so the area near that point stays visible")
     func zoomAroundAnchor() async throws {
         let canvas = try await makeCanvas().canvas
-        // 左上の角を中心に 2 倍にする。画像は 2000 × 1500 になり、右下へずれる（端で止まる）
+        // Zoom 2× around the top left corner. The image becomes 2000 × 1500 and shifts down and right (stopping at the edges)
         canvas.zoom(by: 2, anchor: .zero, animated: false)
         #expect(isClose(canvas.displayOffset.x, 500))
         #expect(isClose(canvas.displayOffset.y, 350))
     }
 
-    @Test("元に戻すと、ウィンドウに合わせた表示になる")
+    @Test("Resetting returns to fit to window")
     func resetZoom() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.zoom(by: 3, anchor: .zero, animated: false)
@@ -117,9 +117,9 @@ struct CanvasViewTests {
         #expect(isClose(canvas.displayScale, 0.25))
     }
 
-    // MARK: - 移動
+    // MARK: - Panning
 
-    @Test("移動は、画像の端が表示領域の内側に入らないところで止まる")
+    @Test("Panning stops before the image's edges come inside the view")
     func panIsClampedToEdges() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.zoom(by: 2, animated: false)   // 2000 × 1500
@@ -131,16 +131,16 @@ struct CanvasViewTests {
         #expect(isClose(canvas.displayOffset.y, -250))
     }
 
-    @Test("ウィンドウに合わせて表示しているときは、移動しない")
+    @Test("Doesn't pan when fitted to the window")
     func panDoesNothingWhenFitted() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.pan(dx: 100, dy: 100)
         #expect(canvas.displayOffset == .zero)
     }
 
-    // MARK: - スライドショー中・回転
+    // MARK: - Slideshow and rotation
 
-    @Test("ズームを止めているとき（スライドショー中）は、拡大も移動もしない")
+    @Test("With zooming locked (during a slideshow), neither zooming nor panning works")
     func zoomLockedIgnoresZoomAndPan() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.zoomLocked = true
@@ -150,7 +150,7 @@ struct CanvasViewTests {
         #expect(canvas.displayOffset == .zero)
     }
 
-    @Test("ズームを止めると、拡大していた表示はウィンドウに合わせた表示に戻る")
+    @Test("Locking zoom returns a zoomed-in view to fit to window")
     func lockingZoomResetsZoom() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.zoom(by: 2, animated: false)
@@ -159,47 +159,47 @@ struct CanvasViewTests {
         #expect(canvas.isFittedToWindow)
     }
 
-    @Test("回すと、ウィンドウに合わせた表示に戻り、縦横を入れ替えた大きさで合わせる")
+    @Test("Rotating returns to fit to window, fitting with width and height swapped")
     func rotationRefits() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.zoom(by: 2, animated: false)
         canvas.quarterTurns = 1
-        // 縦長（3000 × 4000）を 1000 × 800 に収めると 20%
+        // A portrait image (3000 × 4000) fitted into 1000 × 800 is 20%
         #expect(canvas.isFittedToWindow)
         #expect(isClose(canvas.displayScale, 0.2))
     }
 
-    /// アニメーションでウィンドウに合わせた表示に戻るまで待つ
+    /// Waits until the animation returns to fit to window
     private func waitUntilFitted(_ canvas: CanvasView) async throws {
         for _ in 0..<100 where !canvas.isFittedToWindow {
             try await Task.sleep(for: .milliseconds(20))
         }
     }
 
-    // MARK: - 比較表示の連動
+    // MARK: - Linked zoom in the compare view
 
-    @Test("ほかの画像の拡大率と位置に合わせる")
+    @Test("Matches the other images' zoom factor and position")
     func applySyncedView() async throws {
         let canvas = try await makeCanvas().canvas
         canvas.applySyncedView(zoomFactor: 2, relativeOffset: CGPoint(x: 0.1, y: 0))
         #expect(isClose(canvas.zoomLevel, 2))
-        // 画像は 2000 × 1500 なので、幅の 10% = 200 ポイント
+        // The image is 2000 × 1500, so 10% of the width = 200 points
         #expect(isClose(canvas.displayOffset.x, 200))
     }
 
-    @Test("あとから読み込み終えた画像も、ほかの画像の拡大率と位置に合わせる")
+    @Test("An image that finishes loading later also matches the other images' zoom factor and position")
     func adoptsSyncedViewOnLoad() async throws {
         let canvas = try await makeCanvas { canvas in
             canvas.syncedViewState = { (zoomFactor: 3, relativeOffset: CGPoint(x: 0, y: 0.05)) }
         }.canvas
         #expect(isClose(canvas.zoomLevel, 3))
-        // 画像は 3000 × 2250 なので、高さの 5% = 112.5 ポイント
+        // The image is 3000 × 2250, so 5% of the height = 112.5 points
         #expect(isClose(canvas.displayOffset.y, 112.5))
     }
 
-    // MARK: - 動く画像
+    // MARK: - Animated images
 
-    @Test("APNG は再生し、止めておく間は再生せず、解除するとまた再生する")
+    @Test("Plays APNG, doesn't play while paused, and plays again when resumed")
     func pausesAnimatedImage() async throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeAPNG("anim.png")
@@ -218,7 +218,7 @@ struct CanvasViewTests {
         #expect(canvas.isAnimating)
     }
 
-    @Test("止めておく間に読み込んだ動く画像は、再生を始めない")
+    @Test("An animated image loaded while paused doesn't start playing")
     func pausedCanvasDoesNotStartAnimation() async throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeAPNG("anim.png")
@@ -232,11 +232,11 @@ struct CanvasViewTests {
         #expect(!canvas.isAnimating)
     }
 
-    // MARK: - 上下に重なっているツールバー
+    // MARK: - Toolbars overlaid above and below
 
-    @Test("上下に重なっているツールバーの分を除いた領域に、画像を合わせる")
+    @Test("Fits the image to the area without the toolbars overlaid above and below")
     func fitsImageBetweenInsets() async throws {
-        // 1000 × 800 から上 100・下 100 を除いた 1000 × 600 に、2000 × 2000 を収めると 30%
+        // 2000 × 2000 fitted into 1000 × 600 (1000 × 800 minus 100 at the top and bottom) is 30%
         let fixture = try await makeCanvas(width: 2000, height: 2000) { canvas in
             canvas.topInset = 100
             canvas.bottomInset = 100
@@ -245,14 +245,14 @@ struct CanvasViewTests {
         #expect(fixture.canvas.isFittedToWindow)
     }
 
-    @Test("余白がなければ、ウィンドウ全体に画像を合わせる")
+    @Test("Without insets, fits the image to the whole window")
     func fitsImageWithoutInsets() async throws {
-        // 1000 × 800 に、2000 × 2000 を収めると 40%
+        // 2000 × 2000 fitted into 1000 × 800 is 40%
         let fixture = try await makeCanvas(width: 2000, height: 2000)
         #expect(isClose(fixture.canvas.displayScale, 0.4))
     }
 
-    @Test("拡大した画像をビューの外に描かない（比較表示で隣の画像に重ならない）")
+    @Test("Doesn't draw a zoomed image outside the view (so it doesn't overlap the neighbor in the compare view)")
     func clipsToBounds() {
         let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
         #expect(canvas.clipsToBounds)

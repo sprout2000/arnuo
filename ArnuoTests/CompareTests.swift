@@ -2,22 +2,22 @@ import Foundation
 import Testing
 @testable import Arnuo
 
-/// 比較表示（サムネイルのチェックボックスで選んだ画像を並べる）
+/// The compare view (shows the images checked in the thumbnail strip side by side)
 @MainActor
 @Suite("Compare")
 struct CompareTests {
     let folder: TemporaryFolder
     let model: ViewerModel
 
-    /// a.png〜e.png の 5 枚が入ったフォルダを用意し、b.png を開く
+    /// Prepares a folder with five images, a.png to e.png, and opens b.png
     init() throws {
         folder = try TemporaryFolder()
         for name in ["a.png", "b.png", "c.png", "d.png", "e.png"] {
             try folder.writeImage(name)
         }
         model = ViewerModel()
-        model.addsToRecentDocuments = false   // テストのファイルを「最近開いたファイル」に並べない
-        folder.closesBeforeRemoval(model)     // 後片付けで、フォルダを消す前に画像を閉じる
+        model.addsToRecentDocuments = false   // Don't add the test files to Recent Items
+        folder.closesBeforeRemoval(model)     // When cleaning up, close the image before removing the folder
         model.open(url: folder.file("b.png"))
     }
 
@@ -27,23 +27,23 @@ struct CompareTests {
 
     private var compareNames: [String] { model.compareURLs.map(\.lastPathComponent) }
 
-    // MARK: - 選ぶ・外す
+    // MARK: - Checking and unchecking
 
-    @Test("表示中の画像だけを選んでも、比較は始まらない")
+    @Test("Checking only the current image doesn't start comparing")
     func currentImageAloneIsNotSelected() {
         model.toggleCompare(url("b.png"))
         #expect(model.compareSelection.isEmpty)
         #expect(!model.isComparing)
     }
 
-    @Test("ほかの画像を選ぶと、表示中の画像も選ばれ、サムネイルの順に 2 枚が並ぶ")
+    @Test("Checking another image also checks the current one, and shows the two in thumbnail order")
     func selectingAnotherImageAddsCurrentImage() {
         model.toggleCompare(url("d.png"))
         #expect(model.isComparing)
         #expect(compareNames == ["b.png", "d.png"])
     }
 
-    @Test("並べる順番は、選んだ順ではなく、サムネイルの順")
+    @Test("The images are arranged in thumbnail order, not the order they were checked")
     func compareURLsFollowFileOrder() {
         model.toggleCompare(url("d.png"))
         model.toggleCompare(url("a.png"))
@@ -51,7 +51,7 @@ struct CompareTests {
         #expect(compareNames == ["a.png", "b.png", "c.png", "d.png"])
     }
 
-    @Test("4 枚まで選べて、5 枚目は選べない")
+    @Test("Up to four images can be checked, not a fifth")
     func selectionIsLimitedToFour() {
         for name in ["a.png", "c.png", "d.png"] {
             model.toggleCompare(url(name))
@@ -62,10 +62,10 @@ struct CompareTests {
         #expect(!model.compareSelection.contains(url("e.png")))
     }
 
-    @Test("外して 1 枚だけ残ったら、比較をやめて、残った画像を表示する")
+    @Test("When unchecking leaves only one, comparing ends and the remaining image is shown")
     func lastRemainingImageIsShown() {
-        model.toggleCompare(url("d.png"))   // b.png と d.png
-        model.toggleCompare(url("a.png"))   // b.png・d.png・a.png
+        model.toggleCompare(url("d.png"))   // b.png and d.png
+        model.toggleCompare(url("a.png"))   // b.png, d.png and a.png
         model.toggleCompare(url("b.png"))
         #expect(compareNames == ["a.png", "d.png"])
         model.toggleCompare(url("a.png"))
@@ -74,7 +74,7 @@ struct CompareTests {
         #expect(model.currentURL?.lastPathComponent == "d.png")
     }
 
-    @Test("Esc（比較をやめる）で、選んだ画像がすべて外れ、表示していた画像に戻る")
+    @Test("Esc (end comparing) unchecks all images and returns to the image that was shown")
     func endComparisonClearsSelection() {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
@@ -84,38 +84,38 @@ struct CompareTests {
         #expect(model.currentURL?.lastPathComponent == "b.png")
     }
 
-    @Test("表示していた画像を外してから Esc を押すと、並べていたいちばん左の画像を表示する")
+    @Test("Pressing Esc after unchecking the shown image shows the leftmost compared image")
     func endComparisonAfterRemovingCurrentImage() {
-        model.toggleCompare(url("d.png"))   // b.png と d.png
-        model.toggleCompare(url("a.png"))   // b.png・d.png・a.png
-        model.toggleCompare(url("b.png"))   // 表示していた b.png を外す → a.png・d.png
+        model.toggleCompare(url("d.png"))   // b.png and d.png
+        model.toggleCompare(url("a.png"))   // b.png, d.png and a.png
+        model.toggleCompare(url("b.png"))   // Uncheck b.png, which was shown → a.png and d.png
         model.endComparison()
         #expect(model.compareSelection.isEmpty)
         #expect(model.currentURL?.lastPathComponent == "a.png")
     }
 
-    // MARK: - サムネイルのクリック
+    // MARK: - Clicking thumbnails
 
-    @Test("比較する画像を選んでいないときは、サムネイルのクリックでその画像を表示する")
+    @Test("Without checked images, clicking a thumbnail shows that image")
     func tapShowsImageWithoutSelection() {
         model.thumbnailTapped(3)
         #expect(model.currentURL?.lastPathComponent == "d.png")
         #expect(model.compareSelection.isEmpty)
     }
 
-    @Test("比較する画像を選んでいる間は、サムネイルのクリックで選ぶ・外すを切り替える")
+    @Test("While images are checked, clicking a thumbnail toggles its check")
     func tapTogglesWhileSelecting() {
-        model.toggleCompare(url("a.png"))   // b.png と a.png
-        model.thumbnailTapped(3)            // d.png を足す
+        model.toggleCompare(url("a.png"))   // b.png and a.png
+        model.thumbnailTapped(3)            // Add d.png
         #expect(compareNames == ["a.png", "b.png", "d.png"])
-        #expect(model.currentURL?.lastPathComponent == "b.png")   // 表示中の画像は変わらない
-        model.thumbnailTapped(0)            // a.png を外す
+        #expect(model.currentURL?.lastPathComponent == "b.png")   // The shown image doesn't change
+        model.thumbnailTapped(0)            // Uncheck a.png
         #expect(compareNames == ["b.png", "d.png"])
     }
 
-    // MARK: - 比較表示中に使えないもの
+    // MARK: - Unavailable while comparing
 
-    @Test("比較表示中は、前後に移動しない")
+    @Test("Doesn't move to the previous or next image while comparing")
     func navigationIsDisabledWhileComparing() {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
@@ -127,7 +127,7 @@ struct CompareTests {
         #expect(model.neighborForSwipe(1) == nil)
     }
 
-    @Test("比較表示中は、回転・共有・スライドショーを使えない")
+    @Test("Rotate, Share and Slideshow aren't available while comparing")
     func otherActionsAreDisabledWhileComparing() {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
@@ -138,7 +138,7 @@ struct CompareTests {
         #expect(!model.isSlideshowRunning)
     }
 
-    @Test("比較をやめると、共有できるようになる")
+    @Test("Share becomes available after comparing ends")
     func shareIsAvailableAfterComparison() {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
@@ -146,9 +146,9 @@ struct CompareTests {
         #expect(model.shareURL == url("b.png"))
     }
 
-    // MARK: - 一覧の変化
+    // MARK: - List changes
 
-    @Test("一覧から外れた画像は、比較の対象からも外れる")
+    @Test("An image removed from the list is also removed from the comparison")
     func removedImageLeavesComparison() {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
@@ -157,39 +157,39 @@ struct CompareTests {
         #expect(model.isComparing)
     }
 
-    @Test("一覧から外れて 1 枚しか残らなければ、比較をやめて、残った画像を表示する")
+    @Test("If removing from the list leaves only one, comparing ends and the remaining image is shown")
     func comparisonEndsWhenOneImageRemains() {
-        model.toggleCompare(url("a.png"))     // b.png と a.png
+        model.toggleCompare(url("a.png"))     // b.png and a.png
         model.removeFromList(url("a.png"))
         #expect(model.compareSelection.isEmpty)
         #expect(!model.isComparing)
         #expect(model.currentURL?.lastPathComponent == "b.png")
     }
 
-    @Test("何枚かをまとめて一覧から外すと、表示中の画像が外れたときは、1 枚ずつ外したときと同じ位置の画像を表示する")
+    @Test("Removing several images at once, if the shown image is among them, shows the image at the same position as removing them one by one")
     func removeSeveralFromList() {
-        model.removeFromList([url("b.png"), url("c.png"), url("e.png")])   // 表示中の b.png も外れる
+        model.removeFromList([url("b.png"), url("c.png"), url("e.png")])   // The shown b.png is removed too
         #expect(model.files.map(\.lastPathComponent) == ["a.png", "d.png"])
         #expect(model.currentURL?.lastPathComponent == "d.png")
     }
 
-    @Test("まとめて外して、比べていた画像が 1 枚だけ残ったら、比較をやめて、その画像を表示する")
+    @Test("If removing several at once leaves only one compared image, comparing ends and that image is shown")
     func removeSeveralWhileComparing() {
-        model.toggleCompare(url("e.png"))     // b.png と e.png
+        model.toggleCompare(url("e.png"))     // b.png and e.png
         model.removeFromList([url("a.png"), url("b.png")])
         #expect(!model.isComparing)
         #expect(model.currentURL?.lastPathComponent == "e.png")
     }
 
-    @Test("表示していた画像が一覧から外れて 1 枚しか残らなければ、次の画像ではなく、残った比較の画像を表示する")
+    @Test("If removing the shown image leaves only one, the remaining compared image is shown, not the next image")
     func remainingComparedImageIsShownAfterRemovingCurrent() {
-        model.toggleCompare(url("e.png"))     // b.png と e.png
+        model.toggleCompare(url("e.png"))     // b.png and e.png
         model.removeFromList(url("b.png"))
         #expect(!model.isComparing)
-        #expect(model.currentURL?.lastPathComponent == "e.png")   // 隣の c.png ではない
+        #expect(model.currentURL?.lastPathComponent == "e.png")   // Not the neighboring c.png
     }
 
-    @Test("画像を閉じると、比較の対象もなくなる")
+    @Test("Closing the image clears the comparison too")
     func closeClearsComparison() {
         model.toggleCompare(url("a.png"))
         model.toggleCompare(url("c.png"))
@@ -197,9 +197,9 @@ struct CompareTests {
         #expect(model.compareSelection.isEmpty)
     }
 
-    // MARK: - 並べ方
+    // MARK: - Layout
 
-    @Test("2 枚と 3 枚は横 1 列、4 枚は 2 × 2 に並べる")
+    @Test("Two and three images are in one row, four in 2 × 2")
     func layoutRows() {
         let urls = (1...4).map { URL(fileURLWithPath: "/tmp/\($0).png") }
         #expect(CompareView.rows(of: Array(urls.prefix(2))).map(\.count) == [2])

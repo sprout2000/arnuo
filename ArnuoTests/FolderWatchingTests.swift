@@ -4,55 +4,55 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// 表示中のフォルダの見張り（ファイルが増えた・消えた・書き換えられた）
+/// Watching the shown folder (files added, removed or overwritten)
 @MainActor
 @Suite("Folder watching")
 struct FolderWatchingTests {
     let folder: TemporaryFolder
     let model: ViewerModel
 
-    /// a.png・b.png・c.png の 3 枚が入ったフォルダを用意する
+    /// Prepares a folder with three images, a.png, b.png and c.png
     init() throws {
         folder = try TemporaryFolder()
         for name in ["a.png", "b.png", "c.png"] {
             try folder.writeImage(name)
         }
         model = ViewerModel()
-        model.addsToRecentDocuments = false   // テストのファイルを「最近開いたファイル」に並べない
-        folder.closesBeforeRemoval(model)     // 後片付けで、フォルダを消す前に画像を閉じる
+        model.addsToRecentDocuments = false   // Don't add the test files to Recent Items
+        folder.closesBeforeRemoval(model)     // When cleaning up, close the image before removing the folder
     }
 
     private var names: [String] { model.files.map(\.lastPathComponent) }
     private var currentName: String? { model.currentURL?.lastPathComponent }
 
-    /// フォルダの見張りが変化に気づいて、条件を満たすまで待つ（最大 3 秒）
+    /// Waits until the folder watcher notices the change and the condition holds (up to 3 seconds)
     private func waitUntil(_ condition: () -> Bool) async throws {
         for _ in 0..<60 where !condition() {
             try await Task.sleep(for: .milliseconds(50))
         }
     }
 
-    @Test("フォルダに画像が増えたら、一覧に加わる（名前順の位置に入る）")
+    @Test("An image added to the folder joins the list (in name order)")
     func addedImageAppears() async throws {
         model.open(url: folder.file("b.png"))
         try folder.writeImage("ab.png")
         try await waitUntil { names.count == 4 }
 
         #expect(names == ["a.png", "ab.png", "b.png", "c.png"])
-        #expect(currentName == "b.png")   // 表示中の画像は変わらない
+        #expect(currentName == "b.png")   // The shown image doesn't change
     }
 
-    @Test("画像以外のファイルが増えても、一覧には加わらない")
+    @Test("Files other than images added to the folder don't join the list")
     func addedNonImageIsIgnored() async throws {
         model.open(url: folder.file("b.png"))
         try folder.writeText("note.txt", "memo")
-        try folder.writeImage("d.png")   // 見張りが動いたことを確かめるため、画像も 1 枚足す
+        try folder.writeImage("d.png")   // Also add an image, to confirm the watcher ran
         try await waitUntil { names.count == 4 }
 
         #expect(names == ["a.png", "b.png", "c.png", "d.png"])
     }
 
-    @Test("表示中でない画像が消えたら、黙って一覧から外す")
+    @Test("An image that isn't shown is removed from the list silently when it disappears")
     func removedOtherImageDisappears() async throws {
         model.open(url: folder.file("b.png"))
         try FileManager.default.removeItem(at: folder.file("c.png"))
@@ -62,7 +62,7 @@ struct FolderWatchingTests {
         #expect(currentName == "b.png")
     }
 
-    @Test("表示中の画像が消えたら、次の画像を表示する")
+    @Test("When the shown image disappears, the next image is shown")
     func removedCurrentImageShowsNext() async throws {
         model.open(url: folder.file("b.png"))
         try FileManager.default.removeItem(at: folder.file("b.png"))
@@ -72,25 +72,25 @@ struct FolderWatchingTests {
         #expect(currentName == "c.png")
     }
 
-    @Test("画像が書き換えられたら、更新日時が新しくなる（サムネイルを作り直すため）")
+    @Test("When an image is overwritten, its modification date is updated (so its thumbnail is remade)")
     func overwrittenImageUpdatesDate() async throws {
         model.open(url: folder.file("a.png"))
         let url = try #require(model.files.first { $0.lastPathComponent == "b.png" })
         let before = try #require(model.modificationDates[url])
 
-        // 更新日時がはっきり変わるように、少し時間を置いてから書き換える
+        // Wait a moment before overwriting, so the modification date clearly changes
         try await Task.sleep(for: .milliseconds(1100))
         try folder.writeImage("b.png", width: 30, height: 30)
         try await waitUntil { (model.modificationDates[url] ?? before) > before }
 
         let after = try #require(model.modificationDates[url])
         #expect(after > before)
-        #expect(names == ["a.png", "b.png", "c.png"])   // 一覧はそのまま
+        #expect(names == ["a.png", "b.png", "c.png"])   // The list is unchanged
     }
 
-    // MARK: - フォルダごとなくなったとき（ディスクを取り出したときなど）
+    // MARK: - When the whole folder is gone (e.g. its disk is ejected)
 
-    /// a.png〜e.png の入ったフォルダ album を作り、c.png を開く
+    /// Makes a folder named album with a.png to e.png, and opens c.png
     private func openAlbum() throws -> URL {
         let album = try folder.makeFolder("album")
         for name in ["a.png", "b.png", "c.png", "d.png", "e.png"] {
@@ -100,7 +100,7 @@ struct FolderWatchingTests {
         return album
     }
 
-    @Test("フォルダごとなくなったら、一覧をまとめて空にする")
+    @Test("When the whole folder is gone, the list is emptied at once")
     func folderRemovedClearsList() async throws {
         let album = try openAlbum()
         try FileManager.default.removeItem(at: album)
@@ -109,19 +109,19 @@ struct FolderWatchingTests {
         #expect(model.index == nil)
     }
 
-    @Test("フォルダごとなくなった直後に隣の画像へ移っても、なくなった画像を 1 枚ずつたどらない")
+    @Test("Moving to a neighbor right after the folder is gone doesn't step through every missing image")
     func folderRemovedDoesNotStepThroughMissingImages() async throws {
         let album = try openAlbum()
-        // 表示した画像の番号を記録する（たどると、なくなった画像の番号が次々に入る）
+        // Record the shown image indexes (stepping through would add the missing images' indexes one after another)
         var shown: [Int] = []
         let subscription = model.$index.dropFirst().sink { if let index = $0 { shown.append(index) } }
         defer { subscription.cancel() }
 
         try FileManager.default.removeItem(at: album)
-        model.previous()   // フォルダの見張りが読み直すより先に、なくなった b.png へ移る
+        model.previous()   // Move to the missing b.png before the folder watcher rereads
         try await waitUntil { model.files.isEmpty }
 
         #expect(model.files.isEmpty)
-        #expect(shown.count <= 1)   // 移った先（b.png）の 1 回だけ。そこから先はたどらない
+        #expect(shown.count <= 1)   // Only once, to the image moved to (b.png). No stepping beyond it
     }
 }

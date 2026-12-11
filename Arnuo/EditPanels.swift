@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-// MARK: - 右側の操作
+// MARK: - Controls on the right
 
-/// 「トリミングと回転」: 縦横の比・回転・反転・傾きの補正
+/// Crop & Rotate: aspect ratio, rotation, flipping and straightening
 struct CropPanel: View {
     @ObservedObject var session: EditSession
 
@@ -66,7 +66,7 @@ struct CropPanel: View {
     }
 }
 
-/// 「調整」: 明るさと色のスライダー
+/// Adjustment: sliders for light and color
 struct AdjustPanel: View {
     @ObservedObject var session: EditSession
 
@@ -103,7 +103,7 @@ struct AdjustPanel: View {
     }
 }
 
-/// 名前と値を添えたスライダー。ダブルクリックで 0 に戻す
+/// A slider with its name and value. Double-click to reset it to 0
 private struct AdjustSlider: View {
     let title: LocalizedStringKey
     @Binding var value: Double
@@ -124,7 +124,7 @@ private struct AdjustSlider: View {
     }
 }
 
-/// 「フィルター」: 見本を並べて選ぶ。強さも変えられる
+/// Filter: choose from thumbnails, and change the intensity
 struct FilterPanel: View {
     @ObservedObject var session: EditSession
 
@@ -139,7 +139,7 @@ struct FilterPanel: View {
                     }
                 }
             }
-            // トリミングや調整を変えてから開いたときに、見本を今の編集の内容に合わせる
+            // Match the thumbnails to the current edits when opened after cropping or adjusting
             .onAppear { session.scheduleFilterThumbnails() }
             if session.settings.filter != .original {
                 VStack(alignment: .leading, spacing: 2) {
@@ -157,14 +157,14 @@ struct FilterPanel: View {
     }
 }
 
-/// 見本の小さな画像と名前を並べたボタン（フィルターと背景の扱いを選ぶ）。選んでいるものは枠を付ける
+/// A button with a small thumbnail and a name (to choose a filter or background option). The chosen one has a border
 private struct ThumbnailChoice: View {
     let title: LocalizedStringKey
     let thumbnail: CGImage?
     let isSelected: Bool
-    /// 見本を作っている途中か（見本がないあいだ、くるくる回る印を出す）
+    /// Whether the thumbnail is being made (shows a spinner while there's none)
     var isLoading = false
-    /// 透明な部分を市松模様で見せるか（背景を消す見本）
+    /// Whether to show transparent areas as a checkerboard (the Remove background thumbnail)
     var showsTransparency = false
     let action: () -> Void
 
@@ -197,7 +197,7 @@ private struct ThumbnailChoice: View {
     }
 }
 
-/// 透明な部分を示す、白と灰色の市松模様
+/// A white and gray checkerboard that shows transparent areas
 private struct Checkerboard: View {
     var body: some View {
         Canvas { context, size in
@@ -214,15 +214,15 @@ private struct Checkerboard: View {
     }
 }
 
-// MARK: - マークアップ
+// MARK: - Markup
 
-/// 「マークアップ」: 道具・色・太さ
+/// Markup: tool, color and size
 struct MarkupPanel: View {
     @ObservedObject var session: EditSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            // 同じ値は書き戻さない（ラジオボタンが表示のときに今の値を書き戻しても、変更にしない）
+            // Don't write back the same value (writing the current value back while the radio buttons are drawn isn't a change)
             Picker("Markup", selection: Binding(get: { session.markupTool },
                                                 set: { if session.markupTool != $0 { session.markupTool = $0 } })) {
                 ForEach(MarkupTool.allCases) { tool in
@@ -259,8 +259,8 @@ struct MarkupPanel: View {
     }
 }
 
-/// マークアップの色と、背景を置き換える色を選ぶ。用意した 9 色の丸いボタンと、好きな色を選ぶ虹色の丸いボタン。
-/// 虹色のボタンを押すと macOS の「カラー」パネルが開き、そこで選んだ色になる
+/// Chooses the markup color or the background replacement color: 9 preset color buttons and a rainbow button for any color.
+/// The rainbow button opens macOS's Colors panel, and the color chosen there is used
 private struct CustomizableColorSwatches: View {
     @Binding var selection: RGBColor
 
@@ -275,16 +275,16 @@ private struct CustomizableColorSwatches: View {
                 ColorPanel.shared.open(with: selection) { selection = $0 }
             }
         }
-        // 色を選ぶところが見えなくなったとき（タブや道具、背景の扱いを切り替えたとき）は、パネルとのつながりを切って閉じる
-        // （編集を閉じるときと保存するときは、ViewerModel が閉じる）
+        // When the swatches disappear (switching tabs, tools or background options), disconnect and close the panel
+        // (ViewerModel closes it when editing ends or the copy is saved)
         .onDisappear { ColorPanel.shared.close() }
     }
 }
 
-/// 好きな色を選ぶ虹色の丸いボタン。用意した色以外を選んでいるときは、
-/// 輪を付けて、真ん中にその色を表示する
+/// The rainbow button to choose any color. When a color other than the presets is chosen,
+/// it gets a ring and shows that color in the center
 private struct CustomColorSwatch: View {
-    /// 選んでいる好きな色（用意した色を選んでいるときは nil）
+    /// The chosen custom color (nil when a preset is chosen)
     let customColor: Color?
     let action: () -> Void
 
@@ -314,8 +314,8 @@ private struct CustomColorSwatch: View {
     }
 }
 
-/// macOS の「カラー」パネル（アプリで 1 つ）と、マークアップや背景の色をつなぐ。
-/// パネルで色を変えるたびに、つないでいる間だけ受け取る
+/// Connects macOS's Colors panel (one per app) to the markup or background color.
+/// Receives each color change in the panel only while connected
 @MainActor
 final class ColorPanel: NSObject {
     static let shared = ColorPanel()
@@ -324,10 +324,10 @@ final class ColorPanel: NSObject {
 
     private override init() { super.init() }
 
-    /// パネルを今の色で開き、変わった色を onChange で受け取る
+    /// Opens the panel with the current color and reports changed colors through onChange
     func open(with color: RGBColor, onChange: @escaping (RGBColor) -> Void) {
         let panel = NSColorPanel.shared
-        // 今の色を先に設定してからつなぐ（自分で設定した色を、変わった色として受け取らないように）
+        // Set the current color before connecting (so the color set here isn't reported as a change)
         disconnect()
         panel.showsAlpha = false
         panel.isContinuous = true
@@ -339,14 +339,14 @@ final class ColorPanel: NSObject {
         panel.orderFront(nil)
     }
 
-    /// つながりを切って、パネルを閉じる。好きな色を選んでいないとき（つないでいないとき）は何もしない
+    /// Disconnects and closes the panel. Does nothing unless a custom color is being chosen (connected)
     func close() {
         guard onChange != nil else { return }
         disconnect()
         NSColorPanel.shared.close()
     }
 
-    /// パネルからの知らせを止める（パネルの送り先は 1 つなので、つないでいるときだけ外す）
+    /// Stops messages from the panel (it has only one target, so remove it only while connected)
     private func disconnect() {
         guard onChange != nil else { return }
         let panel = NSColorPanel.shared
@@ -361,7 +361,7 @@ final class ColorPanel: NSObject {
     }
 }
 
-/// 色の丸いボタンを 6 個ずつ並べる
+/// Lays out the color buttons six per row
 private struct SwatchGrid<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -372,7 +372,7 @@ private struct SwatchGrid<Content: View>: View {
     }
 }
 
-/// 色の丸いボタン。選んでいる色は、まわりに輪を付ける
+/// A round color button. The chosen color has a ring around it
 private struct Swatch: View {
     let color: Color
     let isSelected: Bool
@@ -393,9 +393,9 @@ private struct Swatch: View {
     }
 }
 
-// MARK: - 背景
+// MARK: - Background
 
-/// 「背景」: 写っている人や物はそのままにして、背景をぼかす・消す・置き換える
+/// Background: keep the people and objects in the photo, and blur, remove or replace the background
 struct BackgroundPanel: View {
     @ObservedObject var session: EditSession
 
@@ -412,7 +412,7 @@ struct BackgroundPanel: View {
                     }
                 }
             }
-            // 見本を作るには、写っている人や物の範囲が要る。タブを開いたら探しはじめる
+            // The thumbnails need the subject mask, so start finding it when the tab opens
             .onAppear { session.prepareBackgroundThumbnails() }
 
             switch session.settings.background {
@@ -458,7 +458,7 @@ struct BackgroundPanel: View {
         }
     }
 
-    /// 背景の扱いの見本。写っている人や物が見つからなかったときは、どれも元の画像のまま
+    /// The thumbnail of a background option. If no subject was found, all of them show the original image
     private func thumbnail(for mode: BackgroundMode) -> CGImage? {
         if let thumbnail = session.backgroundThumbnails[mode] { return thumbnail }
         return session.subjectState == .notFound ? session.backgroundThumbnails[.none] : nil

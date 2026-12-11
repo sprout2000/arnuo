@@ -3,96 +3,96 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// フォルダの一覧。名前順の対応画像と、それぞれの更新日時・ファイル ID
+/// A folder listing: the supported images by name, with their modification dates and file identifiers
 struct FolderListing: Sendable {
     let files: [URL]
     let dates: [URL: Date]
-    /// ファイル ID（名前を変えても変わらない番号）。名前を変えたファイルを、同じ画像として見分けるのに使う
+    /// File identifiers (numbers that don't change on rename), used to recognize renamed files as the same images
     var identifiers: [URL: UInt64] = [:]
 }
 
-/// 画面の状態を持つモデル。画面（SwiftUI・AppKit）からしか使わないので、メインアクターに置く
+/// The model holding the screen state. Used only from the UI (SwiftUI and AppKit), so it's on the main actor
 @MainActor
 final class ViewerModel: ObservableObject {
     static let shared = ViewerModel()
 
     nonisolated static let supportedExtensions: Set<String> = Set([
         "gif", "jpg", "jpeg", "jxl", "png", "svg", "ico", "icns", "webp", "heic", "heif", "avif", "tif", "tiff", "bmp",
-        // JPEG 2000・Photoshop・TGA
+        // JPEG 2000, Photoshop and TGA
         "jp2", "j2k", "jpf", "jpx", "psd", "tga"
     ]).union(alternateExtensions).union(rawExtensions)
 
-    /// 対応している形式の、別の拡張子。中身は JPEG（jfif・jpe）、APNG（apng）、
-    /// HEIC と AVIF の連続した画像（heics・avifs）で、今の読み込みと再生の仕組みでそのまま扱える
+    /// Other extensions of supported formats. The content is JPEG (jfif, jpe), APNG (apng),
+    /// or HEIC and AVIF image sequences (heics, avifs), which the current loading and playback handle as they are
     nonisolated static let alternateExtensions: Set<String> = ["jfif", "jpe", "apng", "heics", "avifs"]
 
-    /// カメラの RAW の拡張子。macOS 標準の RAW 処理で読める、主なカメラメーカーのもの
+    /// Camera RAW extensions from major camera makers, readable with macOS's built-in RAW processing
     nonisolated static let rawExtensions: Set<String> = [
-        "dng",                  // Adobe（多くのスマートフォンやカメラ）
+        "dng",                  // Adobe (many smartphones and cameras)
         "cr2", "cr3", "crw",    // Canon
         "nef", "nrw",           // Nikon
         "arw", "srf", "sr2",    // Sony
         "raf",                  // Fujifilm
-        "orf",                  // OM System・Olympus
-        "rw2", "rwl",           // Panasonic・Leica
+        "orf",                  // OM System and Olympus
+        "rw2", "rwl",           // Panasonic and Leica
         "pef",                  // Pentax
         "srw",                  // Samsung
         "3fr", "fff",           // Hasselblad
         "iiq"                   // Phase One
     ]
 
-    /// AVIF は macOS 13 から、JPEG XL は macOS 14 から標準で読めるが、UTType に定数がないので識別子から作る
+    /// AVIF is readable from macOS 13 and JPEG XL from macOS 14, but UTType has no constants for them, so they're made from identifiers
     nonisolated static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp,
                                                        .rawImage]
         + ["public.avif", "public.jpeg-xl", "public.jpeg-2000", "com.adobe.photoshop-image", "com.truevision.tga-image",
            "public.heics", "public.avis"]
             .compactMap { UTType($0) }
-        // 別の拡張子は、macOS が決めた種類が上のどれにも当てはまらないことがあるので、拡張子からも作る
+        // For the other extensions, macOS's type may match none of the above, so also make types from the extensions
         + alternateExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
 
-    /// 一覧の画像（名前順）。書き換えるのは ViewerModel とその拡張だけ（フォルダの扱いは ViewerModel+Folder.swift）
+    /// The listed images (by name). Only ViewerModel and its extensions write them (folder handling is in ViewerModel+Folder.swift)
     @Published var files: [URL] = [] {
         didSet {
             prepareShareFile()
-            // 一覧から消えた画像は、比較の対象からも外す（1 枚しか残らなければ、比較をやめる）
+            // Images removed from the list are also removed from the comparison (it ends if only one is left)
             if compareSelection.contains(where: { !files.contains($0) }) {
                 compareSelection.removeAll { !files.contains($0) }
                 if compareSelection.count < 2 { compareSelection = [] }
             }
         }
     }
-    /// 各画像の更新日時。同じ名前で上書きされたことを見分けて、サムネイルを作り直すのに使う
+    /// Each image's modification date, used to notice overwrites with the same name and remake thumbnails
     @Published var modificationDates: [URL: Date] = [:]
     @Published var index: Int? {
-        // 表示する画像が変わったら、そのファイルがまだあるか確かめる（変更の処理が終わってから）
+        // When the image to show changes, check its file still exists (after the change has been handled)
         didSet {
             DispatchQueue.main.async { [weak self] in self?.checkCurrentFile() }
             prepareShareFile()
         }
     }
-    /// ウィンドウ下部のサムネイル一覧（横並び）を表示するか
+    /// Whether to show the thumbnail strip (a row at the bottom of the window)
     @Published var showThumbnails = false
-    /// 「設定」パネル（シート）を表示しているか
+    /// Whether the Settings panel (sheet) is shown
     @Published var showSettings = false
-    /// 「画像のサイズ変更」のパネル（シート）を表示しているか
+    /// Whether the Resize Image panel (sheet) is shown
     @Published var showResize = false
-    /// 「テキストの読み取り」のパネルに出す画像（出していなければ nil）
+    /// The image shown in the Recognize Text panel (nil if not shown)
     @Published var textRecognitionTarget: TextRecognitionTarget?
-    /// 編集中の画像と、その編集の内容（編集していなければ nil）
+    /// The image being edited and its edits (nil if not editing)
     @Published var editSession: EditSession?
-    /// 「プログラムから開く」に並べるアプリ（拡張子ごと。メニューを描くたびに探さないよう、少しの間だけ覚えておく）
+    /// The apps listed in Open With (per extension; remembered briefly so they aren't looked up every time the menu is drawn)
     var openWithApplicationsCache: [String: (apps: [URL], date: Date)] = [:]
-    /// 画像ごとの表示上の回転（90° 単位）。ファイルそのものは変更しない
+    /// Each image's on-screen rotation (in 90° steps). The files themselves aren't changed
     @Published var rotations: [URL: Int] = [:] {
         didSet { prepareShareFile() }
     }
-    /// スライドショーの実行中か
+    /// Whether a slideshow is running
     @Published private(set) var isSlideshowRunning = false
     private var slideshowTimer: Timer?
-    /// スライドショーで次の画像へ進むまでの秒数（「設定」で変更できる）
+    /// Seconds until the slideshow moves to the next image (changeable in Settings)
     nonisolated static let slideshowIntervalKey = "ArnuoSlideshowInterval"
-    /// 前の版の設定「画像を切り替えるときにスライドする」の保存名。
-    /// いまは TransitionStyle（なし・スライド・クロスフェード）で選ぶ。前の版でオンにしていたら、スライドとして引き継ぐ
+    /// The defaults key of the older setting "Slide when switching images".
+    /// Now chosen with TransitionStyle (None, Slide, Crossfade). If it was on in the older version, it carries over as Slide
     nonisolated static let slideTransitionKey = "ArnuoSlideTransition"
     nonisolated static let defaultSlideshowInterval: TimeInterval = 3
     nonisolated static let slideshowIntervalRange: ClosedRange<TimeInterval> = 1...30
@@ -102,42 +102,42 @@ final class ViewerModel: ObservableObject {
         return min(max(value, Self.slideshowIntervalRange.lowerBound), Self.slideshowIntervalRange.upperBound)
     }
 
-    /// 画像を表示するメインウィンドウ（キー操作をこのウィンドウだけに効かせるため）
+    /// The main window showing the image (so key handling applies only to this window)
     weak var viewerWindow: NSWindow?
 
-    /// 縮尺の状態。ズーム中は 1 秒に 60 回ほど変わるので、ViewerModel とは別のオブジェクトにして、
-    /// 縮尺を表示する部品（縮尺率の欄・スライダー・フルスクリーンのポップアップ）だけが更新されるようにする
+    /// The zoom state. It changes about 60 times a second while zooming, so it's an object separate from ViewerModel,
+    /// and only the views that show the scale (the zoom level field, the slider, the full screen pop-up) are updated
     let zoom = ZoomState()
 
-    /// 現在表示中のキャンバス（ズーム操作用）
+    /// The canvas currently shown (for zooming)
     weak var canvas: CanvasView?
-    /// 開いている画像のフォルダの変更を見張る（消えたファイルを一覧から外すため）
+    /// Watches the open image's folder for changes (to remove files that disappear from the list)
     var folderWatcher: DispatchSourceFileSystemObject?
     var watchedFolder: URL?
-    /// 見張っているフォルダのファイル記述子。フォルダの名前が変わったり移動されたりしても、
-    /// 同じフォルダを指し続けるので、ここから新しい場所を調べられる
+    /// The watched folder's file descriptor. It keeps pointing to the same folder after a rename or move,
+    /// so the new location can be found from it
     var watchedFolderFD: Int32?
     var refreshWork: DispatchWorkItem?
-    /// フォルダの読み直しの番号。新しく読み直したり、画像を開き直したりしたら、前の結果は使わない
+    /// The folder reread number. After a new reread or reopening an image, earlier results aren't used
     var refreshGeneration = 0
-    /// 中身を確かめて、読める画像だったファイルと、確かめたときの更新日時
+    /// Files whose content was checked and found readable, with their modification dates at the time
     var validatedFiles: [URL: Date] = [:]
-    /// 読めなかった・ゴミ箱に移せなかったなどで一覧から外したファイルと、外したときの更新日時。
-    /// フォルダを読み直しても一覧に戻さない（上書きされて更新日時が変わったら、また対象にする）
+    /// Files removed from the list (e.g. unreadable or couldn't be moved to the Trash), with their modification dates at the time.
+    /// They aren't added back when the folder is reread (they are again if overwritten with a new modification date)
     var rejectedFiles: [URL: Date] = [:]
-    /// 一覧の画像のファイル ID。フォルダを読み直したときに、名前を変えたファイルを見分けるのに使う
+    /// The listed images' file identifiers, used to recognize renamed files when the folder is reread
     var fileIdentifiers: [URL: UInt64] = [:]
-    /// フォルダを開き直すなどで古くなった裏の確認を打ち切るための番号
+    /// A number to stop background checks that became stale, e.g. after reopening the folder
     var validationGeneration = 0
     var keyMonitor: Any?
-    /// いま処理しているキーが、押し続けによる繰り返しか（そのときは切り替えのアニメーションをしない）
+    /// Whether the key being handled is a key repeat from holding it down (then switching isn't animated)
     var isNavigationKeyRepeat = false
 
-    /// 比較する画像として選んだもの（サムネイルのチェックボックス）。選んだ順に持つ（並べて表示する順は compareURLs）。
-    /// 表示中の画像は、ほかの画像を選んだときに自動で入るので、選んでいるときは必ず 2 枚以上ある
+    /// The images checked for comparison (thumbnail checkboxes), in the order checked (the display order is compareURLs).
+    /// The current image is added automatically when another image is checked, so there are always two or more while checked
     @Published var compareSelection: [URL] = []
 
-    /// 警告をシートで出すウィンドウ（「設定」パネルなどの上ではなく、画像のウィンドウに出す）
+    /// The window to show warnings on as sheets (the image window, not the Settings panel or the like)
     private var alertWindow: NSWindow? { viewerWindow ?? NSApp.keyWindow ?? NSApp.mainWindow }
 
     var currentURL: URL? {
@@ -145,7 +145,7 @@ final class ViewerModel: ObservableObject {
         return files[index]
     }
 
-    // MARK: - 開く
+    // MARK: - Opening
 
     func isSupported(_ url: URL) -> Bool {
         guard url.isFileURL,
@@ -154,19 +154,19 @@ final class ViewerModel: ObservableObject {
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
     }
 
-    /// 開いたファイルを「最近開いたファイル」に加えるか（テストでは false にして、
-    /// テスト用の一時ファイルが「最近開いたファイル」に並ばないようにする）
+    /// Whether to add opened files to Recent Items (false in tests,
+    /// so temporary test files don't appear in Recent Items)
     var addsToRecentDocuments = true
 
-    /// 直前に開いたファイルと時刻（同じファイルが続けて 2 回届いたときに、2 回目を無視するため）
+    /// The last opened file and when (to ignore the second of two identical requests in a row)
     private var lastOpened: (url: URL, time: TimeInterval)?
 
     @discardableResult
     func open(url: URL) -> Bool {
         let url = url.standardizedFileURL
-        // 編集中に別の画像を開いたら、編集はやめる
+        // Opening another image while editing ends the editing
         editSession = nil
-        // Finder から開いたとき、AppDelegate と SwiftUI（onOpenURL）の両方に届くことがある
+        // When opened from Finder, it may arrive at both the AppDelegate and SwiftUI (onOpenURL)
         let now = ProcessInfo.processInfo.systemUptime
         if let last = lastOpened, last.url == url, now - last.time < 1 { return true }
         lastOpened = (url, now)
@@ -174,17 +174,17 @@ final class ViewerModel: ObservableObject {
             showUnsupportedAlert(for: url)
             return false
         }
-        // 隠しファイル（名前が「.」で始まるもの、Finder で隠す設定のもの）は開かない（一覧にも入れていない）
+        // Don't open hidden files (names starting with "." or hidden in Finder); they aren't listed either
         guard !Self.isHidden(url) else {
             showHiddenFileAlert(for: url)
             return false
         }
-        // iCloud Drive などで Mac に実体がないファイルは開かない
+        // Don't open files that aren't on the Mac, such as in iCloud Drive
         guard Self.isDownloaded(url) else {
             showNotDownloadedAlert(for: url, removedFromList: false)
             return false
         }
-        // 拡張子が対応形式でも、中身が読めない画像は開かない
+        // Don't open images that can't be read, even with a supported extension
         guard Self.isReadableImage(url) else {
             showUnreadableAlert(for: url, removedFromList: false)
             return false
@@ -192,23 +192,23 @@ final class ViewerModel: ObservableObject {
         let name = url.lastPathComponent
         let folder = url.deletingLastPathComponent()
         let isSameFolder = watchedFolder?.standardizedFileURL.path == folder.standardizedFileURL.path
-        // 同じフォルダの画像を開き直したときは、「一覧から外した画像」と「確かめ済み」の記録を引き継ぐ
-        // （外した画像が一瞬だけ一覧に戻ったり、中身の確認が最初からやり直しになったりしないように）
+        // When reopening an image in the same folder, keep the records of removed images and checked images
+        // (so removed images don't briefly reappear and content checks don't start over)
         if !isSameFolder {
             rejectedFiles = [:]
             validatedFiles = [:]
         }
-        // 自分で開いた画像は、一覧から外していた画像でも対象に戻す
+        // An image the user opened is listed again, even if it had been removed from the list
         rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
 
-        // 見張りが頼んだ読み直しの途中なら、その結果は使わない（ここで新しく読むので）
+        // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1
         let listing = Self.listFolder(folder)
         var list = (listing?.files ?? []).filter { rejectedFiles[$0] == nil }
         var dates = listing?.dates ?? [:]
         var i = list.firstIndex { $0.lastPathComponent == name }
         if i == nil {
-            // サンドボックス等でフォルダを列挙できない場合は単独で表示
+            // If the folder can't be listed (e.g. because of the sandbox), show the image alone
             list.append(url)
             i = list.count - 1
             dates.merge(Self.modificationDates(of: [url])) { _, new in new }
@@ -219,17 +219,17 @@ final class ViewerModel: ObservableObject {
         modificationDates = dates.filter { listed.contains($0.key) }
         validatedFiles = validatedFiles.filter { listed.contains($0.key) }
         if let i {
-            validatedFiles[list[i]] = modificationDates[list[i]] ?? .distantPast   // 開いたファイルは確認済み
+            validatedFiles[list[i]] = modificationDates[list[i]] ?? .distantPast   // The opened file has been checked
         }
-        // 新しい一覧が 1 枚だけなら、スライドショーは続けられない
+        // If the new list has only one image, the slideshow can't continue
         if files.count < 2 { stopSlideshow() }
         index = i
-        // 同じフォルダなら、見張りはそのまま続ける
+        // For the same folder, keep watching as is
         if !isSameFolder || folderWatcher == nil {
             watchFolder(folder)
         }
         validateFilesInBackground()
-        // Dock アイコンの右クリックメニューに「最近開いたファイル」として並ぶ
+        // Listed under Recent Items in the Dock icon's context menu
         if addsToRecentDocuments {
             NSDocumentController.shared.noteNewRecentDocumentURL(url)
         }
@@ -257,7 +257,7 @@ final class ViewerModel: ObservableObject {
         return dates
     }
 
-    /// 隠しファイルか（名前が「.」で始まるもの、Finder で隠す設定のもの）
+    /// Whether the file is hidden (name starts with "." or hidden in Finder)
     nonisolated static func isHidden(_ url: URL) -> Bool {
         if url.lastPathComponent.hasPrefix(".") { return true }
         return (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true
@@ -267,9 +267,9 @@ final class ViewerModel: ObservableObject {
         showWarning(String(localized: "“\(url.lastPathComponent)” can’t be opened because it’s a hidden file."))
     }
 
-    /// 「OK」だけの警告を出す。
-    /// - Parameter asSheet: true なら、画像のウィンドウにシートで出す（ウィンドウがないときや、
-    ///   ほかのシートが出ているときはダイアログ）。false なら、いつもダイアログで出す
+    /// Shows a warning with only an OK button.
+    /// - Parameter asSheet: If true, shows it as a sheet on the image window (as a dialog when there's no window
+    ///   or another sheet is shown). If false, always as a dialog
     func showWarning(_ message: String, informativeText: String? = nil, asSheet: Bool = true) {
         let alert = NSAlert()
         alert.alertStyle = .warning
@@ -291,34 +291,34 @@ final class ViewerModel: ObservableObject {
         alert.runModal()
     }
 
-    // MARK: - 移動・選択
+    // MARK: - Navigation and selection
 
-    /// スライドショー中は、キー操作・ボタン・メニューのどれからも前後に移動できない
-    /// 比較表示中も、前後には移動しない（並べている画像が変わらないように）
+    /// During a slideshow, moving to the previous or next image isn't possible from keys, buttons or menus.
+    /// Not while comparing either (so the compared images don't change)
     func next() { guard !isSlideshowRunning, !isComparing, !isEditing else { return }; step(1) }
     func previous() { guard !isSlideshowRunning, !isComparing, !isEditing else { return }; step(-1) }
 
-    /// 次の画像があるか（最後の画像では false。フォルダ内はループしない）
+    /// Whether there's a next image (false at the last image; it doesn't loop within the folder)
     var canGoNext: Bool {
         guard !isComparing, !isEditing, let index else { return false }
         return index < files.count - 1
     }
 
-    /// 前の画像があるか（最初の画像では false）
+    /// Whether there's a previous image (false at the first image)
     var canGoPrevious: Bool {
         guard !isComparing, !isEditing, let index else { return false }
         return index > 0
     }
 
-    /// 前後へ移動する。端の画像では止まり、反対側の端へは戻らない
+    /// Moves to the previous or next image. Stops at the ends and doesn't wrap to the other end
     @discardableResult
     private func step(_ delta: Int, slides: Bool = true) -> Bool {
         guard let current = index else { return false }
         let target = current + delta
         guard files.indices.contains(target) else { return false }
         lastStepDirection = delta < 0 ? -1 : 1
-        // 横にスライドして切り替える（スワイプのときは、画像の側がスライドを用意済み）。
-        // キーを押し続けて次々に送っているときは、アニメーションせずにすぐ切り替える
+        // Switch with a sideways slide (for a swipe, the canvas has already prepared the slide).
+        // When holding a key to step through images, switch right away without animating
         if isNavigationKeyRepeat {
             canvas?.cancelTransition()
         } else if slides {
@@ -328,22 +328,22 @@ final class ViewerModel: ObservableObject {
         return true
     }
 
-    /// 右から左に書く言語（アラビア語など）で表示しているか。
-    /// そのときは画面の左右が入れ替わり、「次」が左側になる
+    /// Whether the UI is in a right-to-left language (such as Arabic).
+    /// Then left and right are swapped on screen, and Next is on the left
     var isRightToLeft: Bool {
         NSApp.userInterfaceLayoutDirection == .rightToLeft
     }
 
-    /// トラックパッドのスワイプで移れる前後の画像（1 = 次、-1 = 前）。スライドショー中や端の画像では nil
+    /// The image a trackpad swipe can move to (1 = next, -1 = previous). nil during a slideshow or at the ends
     func neighborForSwipe(_ direction: Int) -> (url: URL, modified: Date?, quarterTurns: Int)? {
         guard !isSlideshowRunning, !isComparing, let index, files.indices.contains(index + direction) else { return nil }
         let url = files[index + direction]
         return (url, modificationDates[url], rotations[url] ?? 0)
     }
 
-    /// 先読みしておく前後の画像（次・前）。スライドショー中は、最後の次は最初の画像
+    /// The neighboring images to prefetch (next and previous). During a slideshow, the one after the last is the first
     func prefetchCandidates() -> [(url: URL, modified: Date?)] {
-        // フォルダの中身が減った直後など、番号が一覧の範囲を外れていることがある
+        // The index may be out of the list's range, e.g. right after the folder's contents shrank
         guard let index, files.indices.contains(index), files.count > 1 else { return [] }
         var indices = [index + 1, index - 1]
         if isSlideshowRunning { indices[0] = (index + 1) % files.count }
@@ -354,27 +354,27 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// トラックパッドのスワイプで前後の画像へ移る。移れたら true
+    /// Moves to the previous or next image with a trackpad swipe. true if it moved
     func swipe(_ direction: Int) -> Bool {
         guard !isSlideshowRunning, !isComparing else { return false }
         return step(direction < 0 ? -1 : 1, slides: false)
     }
 
-    /// 直前に移動した向き（1 = 次へ、-1 = 前へ）。消えたファイルを飛ばすときに、同じ向きへ進むために使う
+    /// The direction of the last move (1 = next, -1 = previous). Used to keep going the same way when skipping missing files
     var lastStepDirection = 1
 
-    /// サムネイル一覧で選んだ画像を表示する（一覧は開いたまま）
+    /// Shows the image chosen in the thumbnail strip (the strip stays open)
     func select(_ i: Int) {
         guard !isSlideshowRunning, files.indices.contains(i) else { return }
-        // 一覧の後ろの画像なら「次へ」、前の画像なら「前へ」の向きにスライドする
+        // Slide in the Next direction for images later in the list, and the Previous direction for earlier ones
         if let current = index, current != i {
             canvas?.prepareSlide(direction: i > current ? 1 : -1)
         }
         index = i
     }
 
-    /// サムネイルをクリックしたとき。比較する画像を選んでいる間は、選ぶ・外すを切り替える。
-    /// それ以外のときは、その画像を表示する
+    /// When a thumbnail is clicked. While images are checked for comparison, toggles its check.
+    /// Otherwise, shows that image
     func thumbnailTapped(_ i: Int) {
         guard files.indices.contains(i) else { return }
         if compareSelection.isEmpty {
@@ -384,24 +384,24 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// サムネイル一覧の表示・非表示。スライドショー中は無効
-    /// （フルスクリーンでは一覧を表示しないので、見えないまま切り替わらないよう、フルスクリーン中も無効）
+    /// Shows or hides the thumbnail strip. Disabled during a slideshow
+    /// (the strip isn't shown in full screen, so it's also disabled there, so it doesn't toggle unseen)
     func toggleThumbnails() {
-        // フルスクリーン中も使える（サムネイルバーを画像の上に重ねて表示する）
+        // Also available in full screen (the thumbnail strip is overlaid on the image)
         guard !files.isEmpty, !isSlideshowRunning else { return }
         showThumbnails.toggle()
     }
 
-    // MARK: - ゴミ箱
+    // MARK: - Trash
 
-    /// 「今後、この警告を表示しない」がチェックされたら true を保存する
-    /// 「設定」の「ゴミ箱に移動する前に確認する」と共通（true なら確認しない）
+    /// Saves true when "Do not show this message again" is checked.
+    /// Shared with "Ask before moving files to the Trash" in Settings (true means don't ask)
     nonisolated static let skipTrashConfirmationKey = "ArnuoSkipTrashConfirmation"
 
-    /// 確認ダイアログを表示してからゴミ箱へ移動する
+    /// Shows a confirmation dialog, then moves the image to the Trash
     func moveToTrash() {
-        // スライドショー中は無効（ツールバーのボタン・メニューの ⌘Delete とも）
-        // 比較表示中も無効（どの画像を移すのかがはっきりしないため）
+        // Disabled during a slideshow (both the toolbar button and ⌘Delete in the menu)
+        // Disabled while comparing too (it's unclear which image to move)
         guard !isSlideshowRunning, !isComparing, !isEditing, let url = currentURL else { return }
         if UserDefaults.standard.bool(forKey: Self.skipTrashConfirmationKey) {
             trash(url)
@@ -413,7 +413,7 @@ final class ViewerModel: ObservableObject {
         alert.messageText = String(localized: "Move “\(url.lastPathComponent)” to the Trash?")
         alert.informativeText = String(localized: "You can restore it from the Trash in the Finder.")
         alert.addButton(withTitle: String(localized: "Move to Trash")).hasDestructiveAction = true
-        alert.addButton(withTitle: String(localized: "Cancel"))   // Esc でも閉じられる
+        alert.addButton(withTitle: String(localized: "Cancel"))   // Esc also closes it
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = String(localized: "Don’t show this warning again")
 
@@ -435,18 +435,18 @@ final class ViewerModel: ObservableObject {
         do {
             try FileManager.default.trashItem(at: url, resultingItemURL: nil)
         } catch {
-            // 失敗しても、その画像は一覧から外す（ファイル自体はそのまま残るので、一覧に戻らないよう覚えておく）
+            // Even if it fails, remove the image from the list (the file remains, so remember it so it isn't listed again)
             showTrashFailedAlert(for: url, error: error)
             reject(url)
             return
         }
-        playTrashSound()   // ゴミ箱に入れられたときだけ鳴らす（失敗したとき・取り消したときは鳴らさない）
+        playTrashSound()   // Play the sound only when it was moved to the Trash (not when it failed or was cancelled)
         removeFromList(url)
     }
 
-    /// ゴミ箱に入れたときの音（Dock のゴミ箱へドラッグしたときと同じ音）。
-    /// システムの音のファイルの場所は公開された決まりではない。
-    /// 見つからなければ（将来の macOS で場所が変わったときなど）nil で、音は鳴らさない
+    /// The sound for moving to the Trash (the same as dragging to the Trash in the Dock).
+    /// The location of system sound files isn't a published contract.
+    /// nil if it's not found (e.g. if a future macOS moves it), and then no sound is played
     private static let trashSound: NSSound? = {
         let folder = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds"
         for name in ["dock/drag to trash.aif"] {
@@ -459,32 +459,32 @@ final class ViewerModel: ObservableObject {
         return nil
     }()
 
-    /// 「システム設定」→「サウンド」の「ユーザーインターフェイスのサウンドエフェクトを再生」がオンか。
-    /// 読めないときはオン（macOS の標準）として扱う
+    /// Whether "Play user interface sound effects" is on in System Settings > Sound.
+    /// Treated as on (macOS's default) if it can't be read
     private static var userInterfaceSoundsEnabled: Bool {
         let value = CFPreferencesCopyAppValue("com.apple.sound.uiaudio.enabled" as CFString,
                                               kCFPreferencesAnyApplication)
         return (value as? NSNumber)?.boolValue ?? true
     }
 
-    /// ゴミ箱に入れたときの音を鳴らす（続けて入れたときは、前の音を止めて最初から鳴らす）
+    /// Plays the Trash sound (when moving several in a row, stops the previous sound and plays it from the start)
     private func playTrashSound() {
         guard Self.userInterfaceSoundsEnabled, let sound = Self.trashSound else { return }
         sound.stop()
         sound.play()
     }
 
-    /// ゴミ箱への移動に失敗したことを警告する
+    /// Warns that moving to the Trash failed
     private func showTrashFailedAlert(for url: URL, error: Error) {
         showWarning(String(localized: "“\(url.lastPathComponent)” couldn’t be moved to the Trash."),
                     informativeText: error.localizedDescription
                         + "\n\n" + String(localized: "The image has been removed from the list. The file itself was not changed."))
     }
 
-    // MARK: - 閉じる
+    // MARK: - Closing
 
-    /// 開いている画像をすべて閉じ、フォルダの見張りや裏の確認もやめる。
-    /// テストの後片付けで使う（テスト用のフォルダを消したあとに、消えた画像の警告が出ないように）
+    /// Closes all open images and stops watching the folder and the background checks.
+    /// Used to clean up after tests (so no warnings about missing images appear after the test folder is removed)
     func close() {
         stopSlideshow()
         folderWatcher?.cancel()
@@ -493,32 +493,32 @@ final class ViewerModel: ObservableObject {
         watchedFolderFD = nil
         refreshWork?.cancel()
         refreshWork = nil
-        validationGeneration += 1   // 実行中の裏の確認の結果を捨てる
+        validationGeneration += 1   // Discard the results of background checks in progress
         files = []
         compareSelection = []
         modificationDates = [:]
         index = nil
     }
 
-    // MARK: - 共有
+    // MARK: - Sharing
 
-    /// 共有用のファイルを見分けるもの（画像・回した回数・更新日時）
+    /// Identifies a file for sharing (the image, the number of turns and the modification date)
     private struct ShareKey: Hashable {
         let url: URL
         let quarterTurns: Int
         let modified: Date?
     }
 
-    /// 回した向きで作った、共有用のファイル
+    /// Files for sharing, made in the rotated orientation
     @Published private var shareFiles: [ShareKey: URL] = [:]
-    /// 作っている途中の共有用のファイル（同じものを二重に作らないように）
+    /// Files for sharing being made (so the same one isn't made twice)
     private var preparingShareFiles: Set<ShareKey> = []
-    /// 少し待ってから共有用のファイルを作る処理（続けて回したときは、前のものを取り消す）
+    /// The work that makes a file for sharing after a short wait (cancelled by the next rotation in a row)
     private var shareWork: DispatchWorkItem?
-    /// 回してから共有用のファイルを作り始めるまでの待ち時間（秒）
+    /// The wait after rotating before making the file for sharing (seconds)
     private static let shareDelay: TimeInterval = 0.4
 
-    /// 共有用のファイルを置くフォルダ。前回の起動で残ったものは、最初に使うときに消す
+    /// The folder for files for sharing. Leftovers from the previous launch are removed on first use
     nonisolated private static let shareRoot: URL = {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ArnuoShare", isDirectory: true)
         try? FileManager.default.removeItem(at: url)
@@ -530,26 +530,26 @@ final class ViewerModel: ObservableObject {
         return ShareKey(url: url, quarterTurns: rotations[url] ?? 0, modified: modificationDates[url])
     }
 
-    /// 共有するファイル（ツールバーの共有ボタン）。
-    /// 回していなければ元のファイル。回して見ているときは、回した向きにしたコピー
-    /// （まだ作っている途中なら nil。共有ボタンは選べない）
+    /// The file to share (the toolbar's Share button).
+    /// The original file if not rotated; a rotated copy when rotated on screen
+    /// (nil while it's being made; the Share button can't be used then)
     var shareURL: URL? {
-        // 比較表示中と編集中は共有しない（どの画像を共有するのかがはっきりしないため）
+        // Don't share while comparing or editing (it's unclear which image to share)
         guard !isComparing, !isEditing, let key = currentShareKey else { return nil }
         if key.quarterTurns == 0 { return key.url }
         return shareFiles[key]
     }
 
-    /// 表示中の画像を回して見ているなら、回した向きの共有用のファイルを裏で作っておく。
-    /// 続けて回したときや、すぐ別の画像に移ったときに作らないよう、少し待ってから作る。
-    /// 表示中の画像のもの以外は消す（一時フォルダにたまらないように）
+    /// If the current image is rotated on screen, makes a rotated file for sharing in the background.
+    /// Waits a little first, so nothing is made when rotating several times in a row or moving to another image right away.
+    /// Removes the ones for other images (so they don't pile up in the temporary folder)
     private func prepareShareFile() {
         removeStaleShareFiles()
         shareWork?.cancel()
         shareWork = nil
         guard let key = currentShareKey, key.quarterTurns != 0,
               shareFiles[key] == nil, !preparingShareFiles.contains(key) else { return }
-        // メインキューで動かす（asyncAfter に渡す）ので、メインアクターの上で動いていると示す
+        // Runs on the main queue (passed to asyncAfter), so state that this runs on the main actor
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.currentShareKey == key else { return }
@@ -560,30 +560,30 @@ final class ViewerModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.shareDelay, execute: work)
     }
 
-    /// 表示中の画像（いまの向き）のもの以外の、共有用のファイルを消す
+    /// Removes files for sharing other than the one for the current image (in its current orientation)
     private func removeStaleShareFiles() {
         let current = currentShareKey
         let stale = shareFiles.filter { $0.key != current }
         guard !stale.isEmpty else { return }
-        for (key, file) in stale where file != key.url {   // 作れずに元のファイルを使っているものは消さない
+        for (key, file) in stale where file != key.url {   // Don't remove entries that use the original file because a copy couldn't be made
             try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
         }
         shareFiles = shareFiles.filter { $0.key == current }
     }
 
-    /// 回した向きの共有用のファイルを、裏で作る
+    /// Makes the rotated file for sharing in the background
     private func makeShareFile(for key: ShareKey) {
         preparingShareFiles.insert(key)
         let folder = Self.shareRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        // ImageIO の内部の処理と優先度をそろえる（優先度の逆転を避ける。画像の読み込みと同じ）
+        // Match the priority of ImageIO's internal work (to avoid priority inversion, as for image loading)
         Task { [weak self] in
-            // 作れなかったときは、元のファイルを共有する
+            // If it couldn't be made, share the original file
             let made = await Task.detached(priority: .medium) {
                 ViewerModel.makeRotatedCopy(of: key.url, quarterTurns: key.quarterTurns, in: folder) ?? key.url
             }.value
             guard let self else { return }
             self.preparingShareFiles.remove(key)
-            // 作っている間に別の画像に移ったり、向きを変えたりしていたら、使わずに消す
+            // If it moved to another image or the rotation changed meanwhile, don't use it and remove it
             guard self.currentShareKey == key else {
                 if made != key.url { try? FileManager.default.removeItem(at: folder) }
                 return
@@ -592,10 +592,10 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// 回した向きのコピーを folder に作る。
-    /// JPEG・HEIC・HEIF・TIFF は、画像には手を加えず、向きの情報（EXIF）だけを書き換えてコピーする（画質が落ちない）。
-    /// それ以外（PNG・GIF・WebP など、向きの情報を見ないアプリが多い形式）は、回した画像を PNG で書き出す
-    /// - Parameter quarterTurns: Arnuo の中で右に回した回数（1〜3）
+    /// Makes a rotated copy in folder.
+    /// For JPEG, HEIC, HEIF and TIFF, only the orientation (EXIF) is rewritten and the image itself is untouched (no quality loss).
+    /// Other formats (PNG, GIF, WebP and so on, whose orientation many apps ignore) are written as a rotated PNG
+    /// - Parameter quarterTurns: How many times it was rotated right in Arnuo (1 to 3)
     nonisolated static func makeRotatedCopy(of url: URL, quarterTurns: Int, in folder: URL) -> URL? {
         let turns = ((quarterTurns % 4) + 4) % 4
         guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
@@ -617,17 +617,17 @@ final class ViewerModel: ObservableObject {
             }
         }
 
-        // 回した画像を PNG で書き出す（名前は「元の名前.png」）
-        guard let rotated = decodedImage(at: url, quarterTurns: turns, maxPixel: nil),   // EXIF の向きも反映する
+        // Write the rotated image as a PNG (named "original name.png")
+        guard let rotated = decodedImage(at: url, quarterTurns: turns, maxPixel: nil),   // The EXIF orientation is applied too
               let data = encode(rotated, type: .png) else { return nil }
         let destinationURL = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent)
             .appendingPathExtension("png")
         return (try? data.write(to: destinationURL)) != nil ? destinationURL : nil
     }
 
-    /// EXIF の向き（1〜8）を、右（時計回り）に quarterTurns 回まわしたときの向き
+    /// The EXIF orientation (1 to 8) after rotating right (clockwise) quarterTurns times
     nonisolated static func rotatedOrientation(_ orientation: Int, quarterTurns: Int) -> Int {
-        // 右に1回まわしたときの向き（左右反転を含む向きも、反転したまま回る）
+        // The orientation after one turn right (orientations that include a mirror stay mirrored as they rotate)
         let clockwise = [1: 6, 2: 7, 3: 8, 4: 5, 5: 2, 6: 3, 7: 4, 8: 1]
         var result = (1...8).contains(orientation) ? orientation : 1
         for _ in 0..<(((quarterTurns % 4) + 4) % 4) {
@@ -636,17 +636,17 @@ final class ViewerModel: ObservableObject {
         return result
     }
 
-    /// 画像を右（時計回り）に 90° ずつ回す
+    /// Rotates an image right (clockwise) in 90° steps
     nonisolated static func rotate(_ image: CGImage, quarterTurns: Int) -> CGImage? {
         let turns = ((quarterTurns % 4) + 4) % 4
         guard turns != 0 else { return image }
         let w = image.width, h = image.height
         let newWidth = turns % 2 == 0 ? w : h
         let newHeight = turns % 2 == 0 ? h : w
-        // 色空間は元の画像のもの（RGB 以外なら sRGB）
+        // Use the original image's color space (sRGB if it isn't RGB)
         guard let context = image.makeBitmapContext(width: newWidth, height: newHeight) else { return nil }
-        context.interpolationQuality = .none   // 90° ずつなので、ピクセルはそのまま移すだけ
-        // 中心を原点にして回す（CGContext は上が y の正の向きなので、時計回りは負の角度）
+        context.interpolationQuality = .none   // In 90° steps, so the pixels are just moved
+        // Rotate around the center (CGContext's y points up, so clockwise is a negative angle)
         context.translateBy(x: CGFloat(newWidth) / 2, y: CGFloat(newHeight) / 2)
         context.rotate(by: -CGFloat(turns) * .pi / 2)
         context.draw(image, in: CGRect(x: -CGFloat(w) / 2, y: -CGFloat(h) / 2,
@@ -654,28 +654,28 @@ final class ViewerModel: ObservableObject {
         return context.makeImage()
     }
 
-    // MARK: - スライドショー
+    // MARK: - Slideshow
 
-    /// フルスクリーンにする・解除する（下部ツールバーの右端のボタン）
+    /// Enters or exits full screen (the button at the trailing end of the bottom toolbar)
     func toggleFullScreen() {
         viewerWindow?.toggleFullScreen(nil)
     }
 
-    /// スライドショーボタン: 始めるときはフルスクリーンにし、止めるときはフルスクリーンも解除する
-    /// （フルスクリーンを終えるとスライドショーも終わる）
+    /// The Slideshow button: entering full screen when starting, and exiting full screen when stopping
+    /// (leaving full screen also ends the slideshow)
     func toggleSlideshow() {
-        // 比較表示中は始めない（止めるのは、いつでもできる）
+        // Don't start while comparing (stopping is always possible)
         if isComparing || isEditing, !isSlideshowRunning { return }
         if isSlideshowRunning {
             stopSlideshow()
-            // フルスクリーン中に下部ツールバーのボタンで止めたときは、元の画面に戻る
+            // When stopped with the bottom toolbar's button in full screen, return to the window
             if let window = viewerWindow, window.styleMask.contains(.fullScreen) {
                 window.toggleFullScreen(nil)
             }
             return
         }
         guard !isSlideshowStarting else { return }
-        // 拡大していたら、まずウィンドウに合わせた表示に戻し（アニメーション 0.25 秒）、戻し終えてからスライドショーに入る
+        // If zoomed in, first return to fit to window (a 0.25-second animation), then start the slideshow
         if let canvas, !canvas.isFittedToWindow {
             isSlideshowStarting = true
             canvas.resetZoom(byUser: false)
@@ -689,7 +689,7 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// 拡大を戻している間（スライドショーに入る直前）は true。続けてボタンを押しても二重に始めない
+    /// true while returning from zoom (just before the slideshow starts), so pressing the button again doesn't start it twice
     private var isSlideshowStarting = false
 
     private func beginSlideshowInFullScreen() {
@@ -699,7 +699,7 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// スライドショーのクロスフェードにかける時間（秒）
+    /// The duration of the slideshow's crossfade (seconds)
     private static let slideshowFadeDuration: TimeInterval = 0.5
 
     func startSlideshow() {
@@ -719,27 +719,27 @@ final class ViewerModel: ObservableObject {
         slideshowTimer?.invalidate()
         let timer = makeMainTimer(interval: slideshowInterval, repeats: true) { [weak self] _ in
             guard let self, let current = self.index, !self.files.isEmpty else { return }
-            // スライドショーだけは、最後の画像の次は最初の画像に戻って繰り返す
+            // Only the slideshow returns to the first image after the last and repeats
             self.lastStepDirection = 1
-            // スライドショーでは、設定にかかわらずクロスフェードで切り替える（写真を眺めるので、ゆっくりめに）
+            // The slideshow always switches with a crossfade, whatever the setting (slower, for viewing photos)
             self.canvas?.prepareSlide(direction: 1, style: .crossfade, duration: Self.slideshowFadeDuration)
             self.index = (current + 1) % self.files.count
         }
-        RunLoop.main.add(timer, forMode: .common)   // メニュー表示中なども止まらないようにする
+        RunLoop.main.add(timer, forMode: .common)   // Keep it running while menus are open and so on
         slideshowTimer = timer
     }
 
-    /// 「設定」で間隔が変わったら、実行中のスライドショーにもすぐ反映する
+    /// When the interval changes in Settings, apply it to the running slideshow right away
     func slideshowIntervalDidChange() {
         restartSlideshowTimer()
     }
 
-    // MARK: - 印刷
+    // MARK: - Printing
 
-    /// 表示中の画像を印刷する。表示上の回転も反映し、用紙に収まるよう縮小する
+    /// Prints the current image, with its on-screen rotation, scaled down to fit the paper
     func printCurrent() {
-        // 表示と同じ読み込み方（EXIF の向きを反映）で読む
-        // 比較表示中は印刷しない（どの画像を印刷するのかがはっきりしないため）
+        // Load it the same way as for display (with the EXIF orientation applied)
+        // Don't print while comparing (it's unclear which image to print)
         guard !isComparing, !isEditing, let url = currentURL,
               let source = CanvasView.decodeImage(at: url)?.image else { return }
         let image = Self.rotated(source, quarterTurns: currentRotation)
@@ -766,7 +766,7 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// 90° 単位で回転した画像を作る（1 = 右へ 90°）
+    /// Makes an image rotated in 90° steps (1 = 90° to the right)
     private static func rotated(_ image: NSImage, quarterTurns: Int) -> NSImage {
         let turns = ((quarterTurns % 4) + 4) % 4
         guard turns != 0 else { return image }
@@ -775,7 +775,7 @@ final class ViewerModel: ObservableObject {
         return NSImage(size: newSize, flipped: false) { _ in
             let transform = NSAffineTransform()
             transform.translateX(by: newSize.width / 2, yBy: newSize.height / 2)
-            transform.rotate(byDegrees: -CGFloat(turns) * 90)   // AppKit では負の角度が時計回り
+            transform.rotate(byDegrees: -CGFloat(turns) * 90)   // In AppKit, negative angles are clockwise
             transform.concat()
             image.draw(in: NSRect(x: -size.width / 2, y: -size.height / 2,
                                   width: size.width, height: size.height))
@@ -783,7 +783,7 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    // MARK: - 回転（表示のみ）
+    // MARK: - Rotation (display only)
 
     var currentRotation: Int {
         guard let url = currentURL else { return 0 }
@@ -798,17 +798,17 @@ final class ViewerModel: ObservableObject {
         rotations[url] = (((rotations[url] ?? 0) + delta) % 4 + 4) % 4
     }
 
-    // MARK: - ズーム（キャンバスへ委譲）
+    // MARK: - Zoom (delegated to the canvas)
 
-    /// キーボード／ボタンでの 1 回あたりの倍率
+    /// The zoom factor per step with the keyboard or buttons
     private static let zoomStep: CGFloat = 1.15
     func zoomIn() { canvas?.zoom(by: Self.zoomStep) }
     func zoomOut() { canvas?.zoom(by: 1 / Self.zoomStep) }
     func resetZoom() { canvas?.resetZoom() }
     func actualSize() { canvas?.actualSize() }
 
-    /// 「実際のサイズ」ボタン: ウィンドウに合わせた表示なら実際のサイズ（1:1）に、
-    /// それ以外（拡大・縮小している）ならウィンドウに合わせた表示に切り替える
+    /// The Actual Size button: when fitted to the window, switches to actual size (1:1);
+    /// otherwise (zoomed in or out), switches to fit to window
     func toggleActualSize() {
         guard let canvas else { return }
         if canvas.isFittedToWindow {
@@ -818,20 +818,20 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// スライダーから縮尺を指定する
+    /// Sets the scale from the slider
     func setZoomScale(_ scale: CGFloat) {
         zoom.scale = scale
         canvas?.setScale(scale)
     }
 
-    /// キャンバスからの縮尺の通知（描画中に呼ばれることがあるので、次のループで反映する）
+    /// Scale notifications from the canvas (may be called while drawing, so applied in the next run loop pass)
     func updateZoomState(scale: CGFloat, minScale: CGFloat, maxScale: CGFloat) {
         DispatchQueue.main.async { [weak self] in
             self?.zoom.update(scale: scale, minScale: minScale, maxScale: maxScale)
         }
     }
 
-    /// 矢印キーによるパン
+    /// Panning with the arrow keys
     @discardableResult
     func pan(dx: CGFloat, dy: CGFloat) -> Bool {
         guard let canvas else { return false }
@@ -839,14 +839,14 @@ final class ViewerModel: ObservableObject {
         return true
     }
 
-    // MARK: - Exif のポップオーバー
+    // MARK: - Exif popover
 
-    /// Exif のポップオーバーを開いているか（開いている間は、キー操作を変える）
+    /// Whether the Exif popover is open (key handling changes while it's open)
     var isExifShown = false
-    /// Exif のポップオーバーを閉じるよう、下部ツールバーに頼む（値が変わったら閉じる）
+    /// Asks the bottom toolbar to close the Exif popover (it closes when the value changes)
     @Published var exifCloseRequest = 0
 
-    /// 下部ツールバーから、Exif のポップオーバーを開いた・閉じたことを知らせてもらう
+    /// Lets the bottom toolbar report that the Exif popover opened or closed
     func exifShownChanged(_ shown: Bool) {
         isExifShown = shown
     }

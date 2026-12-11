@@ -1,27 +1,27 @@
 import CoreGraphics
 
-/// 編集画面の見本（フィルターや背景の扱いごとの小さな画像）を作る段取り。
-/// - 作っている途中に頼まれたら、終わってから最新の内容でもう一度作る（スライダーを動かしている間も重くならない）
-/// - 前に作ったときと内容（もとにする設定と、範囲を使ったか）が同じなら、作り直さない
+/// Makes the thumbnails in the editor (small images for each filter or background option).
+/// - Requests while a set is being made are handled once it's done, with the latest content (so dragging a slider stays smooth)
+/// - Nothing is made again if the content (the base settings and whether a mask is used) is the same as last time
 @MainActor
 final class ThumbnailMaker<Option: Hashable & Sendable> {
-    /// 見本を作るのに使う、いまの編集の内容
+    /// The current edits used to make the thumbnails
     struct Content: Sendable {
-        /// もとにする画像（表示用に縮めた元の画像）
+        /// The source image (the original, scaled down for display)
         let source: SendableImage
-        /// 見本ごとに変える項目を除いた、いまの設定
+        /// The current settings, without the item that differs per thumbnail
         let base: EditSettings
-        /// 写っている人や物の範囲（使わないときは nil）
+        /// The mask of the people and objects in the photo (nil when not used)
         let mask: SendableImage?
-        /// 自動補正の分析結果（分かっていれば。なければ見本ごとに分析する）
+        /// The Auto Enhance analysis result (if known; otherwise each thumbnail is analyzed)
         var enhancement: AutoEnhancement?
     }
 
-    /// いまの編集の内容を返す。まだ作れない（画像を読み込む前など）ときは nil
+    /// Returns the current edits. nil if thumbnails can't be made yet (e.g. before the image is loaded)
     private let content: @MainActor () -> Content?
-    /// 縮めた画像から、見本を選べるものごとに作る（裏のスレッドで動かす）
+    /// Makes a thumbnail for each option from the scaled-down image (runs on a background thread)
     private let render: @Sendable (CGImage, Content) -> [Option: SendableImage]
-    /// できた見本を知らせる
+    /// Reports the finished thumbnails
     private let publish: @MainActor ([Option: CGImage]) -> Void
 
     private var isNeeded = false
@@ -36,7 +36,7 @@ final class ThumbnailMaker<Option: Hashable & Sendable> {
         self.publish = publish
     }
 
-    /// 見本を、いまの編集の内容で作り直す。作っている途中なら、終わってから最新の内容でもう一度作る
+    /// Makes the thumbnails again with the current edits. If a set is being made, makes it once more with the latest content when done
     func request() {
         isNeeded = true
         guard !isMaking else { return }
@@ -64,8 +64,8 @@ final class ThumbnailMaker<Option: Hashable & Sendable> {
         }
     }
 
-    /// 見本のもとにする画像の長い辺のピクセル数。
-    /// 切り抜いたあとの見本が粗くならないよう、切り抜く範囲が小さいほど大きく縮める前の画像を使う
+    /// The long side, in pixels, of the image the thumbnails are made from.
+    /// The smaller the crop, the larger the source image, so cropped thumbnails aren't coarse
     private nonisolated static func sourcePixels(crop: CGRect) -> Int {
         let longestCrop = max(crop.width, crop.height, 0.1)
         return Int(min(240 / longestCrop, CGFloat(EditSession.previewPixelLength)))

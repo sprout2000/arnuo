@@ -3,40 +3,40 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-// 比較表示: サムネイルのチェックボックスで選んだ画像を並べて比べる
+// Comparing: shows the images checked in the thumbnail strip side by side
 extension ViewerModel {
-    // MARK: - 比較表示
+    // MARK: - Compare view
 
-    /// 一度に並べて比べられる画像の数
+    /// How many images can be compared at once
     nonisolated static let maxCompareCount = 4
 
 
-    /// 画像を並べて比べているか（2 枚以上選んでいるとき）
+    /// Whether images are being compared (two or more are checked)
     var isComparing: Bool { compareSelection.count >= 2 }
 
-    /// 並べて表示する画像。選んだ順ではなく、サムネイルと同じ順に左から並べる
+    /// The images to show side by side, from left to right in the same order as the thumbnails, not the order they were checked
     var compareURLs: [URL] {
         compareSelection.sorted { (files.firstIndex(of: $0) ?? .max) < (files.firstIndex(of: $1) ?? .max) }
     }
 
-    /// これ以上、比較する画像を選べないか（上限まで選んでいる）
+    /// Whether no more images can be checked for comparison (the limit is reached)
     var isCompareSelectionFull: Bool { compareSelection.count >= Self.maxCompareCount }
 
-    /// 比較する画像として選ぶ・外す。上限まで選んでいるときは、新しく選べない。
-    /// - まだ何も選んでいないときにほかの画像を選ぶと、表示中の画像も一緒に選び、2 枚を並べる
-    ///   （表示中の画像のサムネイルには、チェックボックスを出さない）
-    /// - 外して 1 枚だけ残ったら、比較をやめて、残った画像を表示する
+    /// Checks or unchecks an image for comparison. At the limit, no new image can be checked.
+    /// - Checking another image when nothing is checked also checks the current image, and shows the two side by side
+    ///   (the current image's thumbnail has no checkbox)
+    /// - When unchecking leaves only one, the comparison ends and that image is shown
     func toggleCompare(_ url: URL) {
         guard !isSlideshowRunning, files.contains(url) else { return }
         if let i = compareSelection.firstIndex(of: url) {
             compareSelection.remove(at: i)
             if compareSelection.count == 1, let remaining = compareSelection.first {
                 compareSelection = []
-                // スライドせずに切り替える（並べていた画像の 1 枚が、そのまま 1 枚の表示になる）
+                // Switch without sliding (one of the compared images becomes the single image)
                 index = files.firstIndex(of: remaining)
             }
         } else if compareSelection.isEmpty {
-            // 表示中の画像そのものは選ばない（1 枚では比べられない）
+            // Don't check the current image itself (one image can't be compared)
             guard let current = currentURL else { return }
             guard url != current else { return }
             compareSelection = [current, url]
@@ -47,22 +47,22 @@ extension ViewerModel {
             }
             compareSelection.append(url)
         }
-        // 並べて表示し始めたら、表示中の画像の Exif 情報は閉じる
+        // Close the current image's Exif information when comparing starts
         if isComparing, isExifShown { exifCloseRequest += 1 }
     }
 
-    /// 比較をやめて、選んだ画像をすべて外す（Esc）。
-    /// 表示していた画像が並べた画像に残っていればその画像に戻り、外していれば並べていたいちばん左の画像を表示する
+    /// Ends the comparison and unchecks all images (Esc).
+    /// Returns to the image that was shown if it's still compared; otherwise shows the leftmost compared image
     func endComparison() {
         if let current = currentURL, !compareSelection.contains(current),
            let first = compareURLs.first, let i = files.firstIndex(of: first) {
-            // スライドせずに切り替える（並べていたいちばん左の画像が、そのまま 1 枚の表示になる）
+            // Switch without sliding (the leftmost compared image becomes the single image)
             index = i
         }
         compareSelection = []
     }
 
-    /// 画像ごとの表示上の回転（比較表示で、回して見ていた画像を同じ向きで並べる）
+    /// Each image's on-screen rotation (so rotated images are shown the same way in the compare view)
     func rotation(of url: URL) -> Int {
         rotations[url] ?? 0
     }

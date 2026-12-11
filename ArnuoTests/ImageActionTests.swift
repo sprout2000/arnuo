@@ -4,7 +4,7 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// 画像をコピー・テキストの読み取り・壁紙に設定・自動補正
+/// Copy Image, Recognize Text, Set as Desktop Picture and Auto Enhance
 @Suite("Image actions")
 struct ImageActionTests {
     private func size(of data: Data) throws -> (width: Int, height: Int) {
@@ -18,9 +18,9 @@ struct ImageActionTests {
         try size(of: try Data(contentsOf: url))
     }
 
-    // MARK: - 画像をコピー
+    // MARK: - Copy Image
 
-    @Test("コピーするデータは PNG と TIFF の両方で、回して見ている向きになっている")
+    @Test("The copied data is both PNG and TIFF, in the on-screen orientation")
     func pasteboardData() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png", width: 40, height: 20)
@@ -31,16 +31,16 @@ struct ImageActionTests {
         #expect(tiff.width == 20 && tiff.height == 40)
     }
 
-    @Test("読めないファイルはコピーしない")
+    @Test("An unreadable file isn't copied")
     func pasteboardDataForUnreadableFile() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText("broken.png", "dummy")
         #expect(ViewerModel.pasteboardData(for: url, quarterTurns: 0) == nil)
     }
 
-    // MARK: - 壁紙に設定
+    // MARK: - Set as Desktop Picture
 
-    @Test("回していない JPEG・PNG も、元のファイルではなくコピーを壁紙にする（写真を動かしても壁紙が消えない）")
+    @Test("Unrotated JPEG and PNG also use a copy, not the original (so moving the photo doesn't remove the desktop picture)")
     func desktopPictureCopiesOriginal() throws {
         let folder = try TemporaryFolder()
         let jpeg = try folder.writeImage("a.jpg", type: .jpeg)
@@ -49,14 +49,14 @@ struct ImageActionTests {
         #expect(file != jpeg)
         #expect(file.deletingLastPathComponent().standardizedFileURL == output.standardizedFileURL)
         #expect(file.pathExtension == "jpg")
-        // 中身は元のファイルと同じ
+        // The content is the same as the original file
         #expect(try Data(contentsOf: file) == Data(contentsOf: jpeg))
-        // 元の写真を消しても、壁紙のファイルは残る
+        // The desktop picture file remains even if the original photo is deleted
         try FileManager.default.removeItem(at: jpeg)
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
-    @Test("回しているときや、macOS がそのまま使えない形式は、向きを反映した HEIC を作る")
+    @Test("When rotated, or in a format macOS can't use as is, a HEIC with the orientation applied is made")
     func desktopPictureMakesHEIC() throws {
         let folder = try TemporaryFolder()
         let png = try folder.writeImage("a.png", width: 40, height: 20)
@@ -72,7 +72,7 @@ struct ImageActionTests {
         #expect(converted.pathExtension == "heic")
     }
 
-    @Test("前に作った壁紙のコピーは、新しい順に決まった数だけ残す（別のデスクトップで使っているかもしれない）")
+    @Test("Earlier desktop picture copies are kept up to a fixed number, newest first (another desktop may be using them)")
     func desktopPictureKeepsRecentCopies() throws {
         let folder = try TemporaryFolder()
         let png = try folder.writeImage("a.png")
@@ -81,16 +81,16 @@ struct ImageActionTests {
         for _ in 0..<5 {
             made.append(try #require(ViewerModel.desktopPictureFile(for: png, quarterTurns: 0, folder: output,
                                                                     keepCount: 3)))
-            // 作った時刻で古さを見分けるので、少し間を空ける
+            // Age is told by creation time, so wait a little in between
             Thread.sleep(forTimeInterval: 0.05)
         }
         let remaining = Set(try FileManager.default.contentsOfDirectory(atPath: output.path))
         #expect(remaining == Set(made.suffix(3).map(\.lastPathComponent)))
     }
 
-    // MARK: - テキストの読み取り
+    // MARK: - Recognize Text
 
-    @Test("画像の中の文字を読み取る")
+    @Test("Recognizes the text in an image")
     func recognizesText() throws {
         let width = 800, height = 200
         let context = try #require(CGContext(
@@ -115,15 +115,15 @@ struct ImageActionTests {
         #expect(joined.contains("WORLD"))
     }
 
-    @Test("文字のない画像では、何も読み取らない")
+    @Test("Recognizes nothing in an image without text")
     func noTextInPlainImage() throws {
         let image = try TestImage.make(width: 200, height: 100)
         #expect(TextRecognizer.recognize(in: image).isEmpty)
     }
 
-    // MARK: - 自動補正
+    // MARK: - Auto Enhance
 
-    @Test("自動補正をしても、大きさは変わらない")
+    @Test("Auto Enhance doesn't change the size")
     func autoEnhanceKeepsSize() throws {
         var settings = EditSettings()
         settings.autoEnhance = true

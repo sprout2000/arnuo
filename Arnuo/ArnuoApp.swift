@@ -6,14 +6,14 @@ struct ArnuoApp: App {
     private let model = ViewerModel.shared
 
     var body: some Scene {
-        // 単一ウィンドウ。Finder から開いても新しいウィンドウは増えない
+        // A single window. Opening files from Finder doesn't add more windows
         Window("Arnuo", id: "main") {
             ContentView(model: model)
         }
         .defaultSize(ContentView.minimumWindowSize)
         .windowResizability(.contentMinSize)
         .commands {
-            // アプリケーションメニューの「設定…」（⌘,）。別ウィンドウではなく、シートで表示する
+            // Settings… (⌘,) in the application menu, shown as a sheet rather than a separate window
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { model.showSettings = true }
                     .keyboardShortcut(",", modifiers: .command)
@@ -25,7 +25,7 @@ struct ArnuoApp: App {
             CommandGroup(after: .newItem) {
                 TrashMenuItem(model: model)
             }
-            // 名前を付けて保存（⇧⌘S）・画像のサイズ変更・プログラムから開く
+            // Save As (⇧⌘S), Resize Image and Open With
             CommandGroup(replacing: .saveItem) {
                 ExportMenuItems(model: model, showsShortcuts: true)
             }
@@ -33,7 +33,7 @@ struct ArnuoApp: App {
                 Button("Print…") { model.printCurrent() }
                     .keyboardShortcut("p", modifiers: .command)
             }
-            // 表示メニュー: ダークモード・ライトモードの切り替え
+            // View menu: switch between dark and light mode
             CommandGroup(after: .toolbar) {
                 AppearanceMenu()
             }
@@ -52,15 +52,15 @@ struct ArnuoApp: App {
     }
 }
 
-/// アプリの見た目（ダークモード・ライトモード）。「自動」ならシステムの設定に従い、それ以外は選んだほうで表示する
+/// The app's appearance (dark or light). Auto follows the system setting; otherwise the chosen one is used
 enum AppearanceMode: String, CaseIterable, Identifiable {
-    /// システムの設定（「システム設定」→「外観」）に従う
+    /// Follows the system setting (System Settings > Appearance)
     case system
     case dark
     case light
 
     static let key = "ArnuoAppearance"
-    /// 初めて起動したとき（まだ選んでいないとき）は、システムの設定に従う
+    /// On first launch (nothing chosen yet), follow the system setting
     static let defaultMode: AppearanceMode = .system
 
     var id: String { rawValue }
@@ -75,12 +75,12 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
 
     static var current: AppearanceMode { resolve(in: .standard) }
 
-    /// 保存してある見た目。まだ選んでいないときや、知らない値のときは既定（自動）
+    /// The saved appearance. The default (Auto) if nothing was chosen yet or the value is unknown
     static func resolve(in defaults: UserDefaults) -> AppearanceMode {
         defaults.string(forKey: key).flatMap(AppearanceMode.init(rawValue:)) ?? defaultMode
     }
 
-    /// アプリで使う見た目。nil はシステムの設定に従う
+    /// The appearance to use in the app. nil follows the system setting
     var appearanceName: NSAppearance.Name? {
         switch self {
         case .system: nil
@@ -89,14 +89,14 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
         }
     }
 
-    /// アプリ全体（ウィンドウ・メニュー・ダイアログ）の見た目を切り替える
+    /// Switches the appearance of the whole app (windows, menus and dialogs)
     @MainActor
     func apply() {
         NSApp.appearance = appearanceName.flatMap { NSAppearance(named: $0) }
     }
 }
 
-/// 表示メニューの「Appearance」。選んでいるほうにチェックが付く
+/// Appearance in the View menu. The chosen one is checked
 private struct AppearanceMenu: View {
     @AppStorage(AppearanceMode.key) private var mode: AppearanceMode = AppearanceMode.defaultMode
 
@@ -108,13 +108,13 @@ private struct AppearanceMenu: View {
     }
 }
 
-/// 前後の画像へ移るときのアニメーション（設定で選ぶ）
+/// The animation when moving to the previous or next image (chosen in Settings)
 enum TransitionStyle: String, CaseIterable, Identifiable {
-    /// アニメーションしない
+    /// No animation
     case none
-    /// 横にスライドする（2本指スワイプも使える）
+    /// Slides sideways (a two-finger swipe also works)
     case slide
-    /// 前の画像が薄れながら、次の画像が浮かんでくる（最初の状態）
+    /// The previous image fades out while the next one fades in (the default)
     case crossfade
 
     static let key = "ArnuoTransitionStyle"
@@ -129,17 +129,17 @@ enum TransitionStyle: String, CaseIterable, Identifiable {
         }
     }
 
-    /// まだ選んでいないときのアニメーション
+    /// The animation when nothing has been chosen yet
     static let defaultStyle: TransitionStyle = .crossfade
 
-    /// いまの設定（ふだんの設定から読む）
+    /// The current setting (read from the standard defaults)
     static var current: TransitionStyle {
         resolve(in: .standard)
     }
 
-    /// 保存場所 defaults から、アニメーションの設定を読む。まだ選んでいなければクロスフェード。
-    /// 前の版の「画像を切り替えるときにスライドする」がオンなら、スライドとして引き継ぐ。
-    /// （テストでは、使い捨ての保存場所を渡して、ふだんの設定を書き換えずに確かめる）
+    /// Reads the animation setting from defaults. Crossfade if nothing has been chosen yet.
+    /// If the older "Slide when switching images" setting is on, it carries over as Slide.
+    /// (Tests pass throwaway defaults so they don't change the real settings)
     static func resolve(in defaults: UserDefaults) -> TransitionStyle {
         if let style = defaults.string(forKey: key).flatMap(TransitionStyle.init(rawValue:)) {
             return style
@@ -148,8 +148,8 @@ enum TransitionStyle: String, CaseIterable, Identifiable {
     }
 }
 
-/// メニューの「Move to Trash」（⌘Delete）。
-/// 画像がないときとスライドショー中はグレーにするため、モデルの変化を見張るビューにしている
+/// Move to Trash (⌘Delete) in the menu.
+/// A view that observes the model, so the item is disabled when there's no image and during a slideshow
 private struct TrashMenuItem: View {
     @ObservedObject var model: ViewerModel
 
@@ -160,7 +160,7 @@ private struct TrashMenuItem: View {
     }
 }
 
-/// メニューの「Edit Image」（⌘E）。画像がないときや比較表示中などはグレーにする
+/// Edit Image (⌘E) in the menu. Disabled when there's no image, while comparing, and so on
 private struct EditMenuItem: View {
     @ObservedObject var model: ViewerModel
 
@@ -171,9 +171,9 @@ private struct EditMenuItem: View {
     }
 }
 
-/// 「設定」パネル。画像のウィンドウにシートとして表示する（閉じるまでウィンドウを操作できないモーダル）
+/// The Settings panel, shown as a sheet on the image window (modal: the window can't be used until it's closed)
 ///
-/// スクロールが出ないよう Form は使わず、中身の大きさに合わせて縦に並べる
+/// Laid out vertically to fit its content, without a Form, so no scroll bar appears
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(ViewerModel.slideshowIntervalKey)
@@ -208,7 +208,7 @@ struct SettingsView: View {
 
             GroupBox {
                 VStack(alignment: .leading, spacing: 6) {
-                    // 見出しは切り替えボタンの上に置き、長い言語でも折り返さないようにする
+                    // Put the heading above the picker so long languages don't wrap
                     Text("When switching images")
                     Picker("When switching images", selection: $transition) {
                         ForEach(TransitionStyle.allCases) { Text($0.title).tag($0) }
@@ -216,7 +216,7 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .frame(maxWidth: .infinity)
-                    // 2本指スワイプは、スライドを選んだときだけ使えることを添える
+                    // Note that the two-finger swipe works only when Slide is chosen
                     Text("With Slide, you can also swipe left or right with two fingers on a trackpad to move between images.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -234,7 +234,7 @@ struct SettingsView: View {
                     Spacer(minLength: 12)
                     Slider(value: $interval, in: ViewerModel.slideshowIntervalRange, step: 1)
                         .frame(width: 180)
-                    // 秒数はシステムの言語に合わせた単位で表示する（例: 3 秒）
+                    // Show the seconds in the unit of the system language (e.g. 3 sec)
                     Text(verbatim: Duration.seconds(Int(interval))
                         .formatted(.units(allowed: [.seconds], width: .abbreviated)))
                         .monospacedDigit()
@@ -246,7 +246,7 @@ struct SettingsView: View {
             }
 
             GroupBox {
-                // 保存している値は「確認しない」なので、反転して表示する
+                // The saved value is "don't ask", so show it inverted
                 Toggle("Ask before moving files to the Trash", isOn: Binding(
                     get: { !skipTrashConfirmation },
                     set: { skipTrashConfirmation = !$0 }
@@ -260,27 +260,27 @@ struct SettingsView: View {
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)   // Return でも閉じる
+                    .keyboardShortcut(.defaultAction)   // Return also closes it
             }
         }
         .padding(20)
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
-        .onExitCommand { dismiss() }   // Esc でも閉じる
+        .onExitCommand { dismiss() }   // Esc also closes it
         .onChange(of: interval) { ViewerModel.shared.slideshowIntervalDidChange() }
         .onChange(of: appearance) { appearance.apply() }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    // Finder（ファイル関連付け）や Dock へのドロップで開かれたとき
+    // When opened from Finder (file association) or by dropping on the Dock icon
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let url = urls.first else { return }
         ViewerModel.shared.open(url: url)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 選んでいるモードで起動する（初めては、システムの設定に従う）
+        // Launch with the chosen mode (the first time, follow the system setting)
         AppearanceMode.current.apply()
     }
 

@@ -2,9 +2,9 @@ import AppKit
 import Foundation
 import SwiftUI
 
-// MARK: - 編集の設定
+// MARK: - Edit settings
 
-/// 編集画面のタブ
+/// The tabs of the editor
 enum EditTab: String, CaseIterable, Identifiable {
     case crop, adjust, filter, markup, background
 
@@ -21,7 +21,7 @@ enum EditTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// マークアップの道具
+/// Markup tools
 enum MarkupTool: String, CaseIterable, Identifiable, Sendable {
     case pen, highlighter, eraser
 
@@ -44,13 +44,13 @@ enum MarkupTool: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// マークアップと背景の色
+/// Colors for markup and the background
 enum MarkupColor: String, CaseIterable, Identifiable, Sendable {
     case black, white, gray, red, orange, yellow, green, blue, purple
 
     var id: String { rawValue }
 
-    /// 赤・緑・青（0〜1）
+    /// Red, green and blue (0 to 1)
     var components: (red: CGFloat, green: CGFloat, blue: CGFloat) {
         switch self {
         case .black: (red: 0, green: 0, blue: 0)
@@ -71,7 +71,7 @@ enum MarkupColor: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// 好きな色（sRGB の赤・緑・青、それぞれ 0〜1）。マークアップの色と、背景を置き換える色に使う
+/// Any color (sRGB red, green and blue, each 0 to 1). Used for markup and for the background replacement color
 struct RGBColor: Equatable, Hashable, Sendable {
     var red: Double
     var green: Double
@@ -80,20 +80,20 @@ struct RGBColor: Equatable, Hashable, Sendable {
     static let white = RGBColor(red: 1, green: 1, blue: 1)
     static let red = RGBColor(preset: .red)
 
-    /// 0〜1 の外の値は、0〜1 に収める
+    /// Values outside 0 to 1 are clamped to 0 to 1
     init(red: Double, green: Double, blue: Double) {
         self.red = min(max(red, 0), 1)
         self.green = min(max(green, 0), 1)
         self.blue = min(max(blue, 0), 1)
     }
 
-    /// あらかじめ用意した色（マークアップと同じ 9 色）から作る
+    /// Made from a preset color (the same 9 colors as markup)
     init(preset: MarkupColor) {
         let c = preset.components
         self.init(red: Double(c.red), green: Double(c.green), blue: Double(c.blue))
     }
 
-    /// SwiftUI の色（macOS の「カラー」パネルで選んだ色など）から作る。sRGB に直せない色は nil
+    /// Made from a SwiftUI color (e.g. one chosen in macOS's Colors panel). nil if it can't be converted to sRGB
     init?(color: Color) {
         guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
         self.init(red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent))
@@ -102,21 +102,21 @@ struct RGBColor: Equatable, Hashable, Sendable {
     var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
 }
 
-/// マークアップの 1 本の線
+/// One markup stroke
 struct MarkupStroke: Equatable, Sendable, Identifiable {
     var id = UUID()
     var tool: MarkupTool
     var color: RGBColor
-    /// 線の太さ。回転・反転・傾きの補正をした画像の、長い辺に対する割合
+    /// The line width, relative to the long side of the rotated, flipped and straightened image
     var width: Double
-    /// 通った点。回転・反転・傾きの補正をした画像の大きさに対する割合（左上が原点、切り抜く前）
+    /// The points it passed through, relative to the size of the rotated, flipped and straightened image (origin at the top left, before cropping)
     var points: [CGPoint]
 
-    /// 蛍光ペンは半透明にする
+    /// The highlighter is semi-transparent
     var opacity: Double { tool == .highlighter ? 0.4 : 1 }
 }
 
-/// 背景の扱い
+/// What to do with the background
 enum BackgroundMode: String, CaseIterable, Identifiable, Sendable {
     case none, blur, remove, color
 
@@ -132,7 +132,7 @@ enum BackgroundMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// 切り抜くときの縦横の比
+/// The aspect ratio for cropping
 enum CropAspect: String, CaseIterable, Identifiable, Sendable {
     case free, original, square, fourThree, threeTwo, sixteenNine
 
@@ -149,8 +149,8 @@ enum CropAspect: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// 横長にしたときの「幅 ÷ 高さ」。自由なら nil
-    /// - Parameter original: 元の画像（回転・反転・傾きの補正をしたもの）の幅 ÷ 高さ
+    /// Width ÷ height in landscape. nil if free
+    /// - Parameter original: Width ÷ height of the original image (rotated, flipped and straightened)
     func ratio(original: CGFloat) -> CGFloat? {
         switch self {
         case .free: nil
@@ -163,7 +163,7 @@ enum CropAspect: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// フィルター（Core Image の写真効果）
+/// Filters (Core Image photo effects)
 enum EditFilter: String, CaseIterable, Identifiable, Sendable {
     case original, mono, tonal, noir, fade, chrome, process, transfer, instant, sepia
 
@@ -184,7 +184,7 @@ enum EditFilter: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Core Image のフィルターの名前（「オリジナル」は nil）
+    /// The name of the Core Image filter (nil for Original)
     var filterName: String? {
         switch self {
         case .original: nil
@@ -201,23 +201,23 @@ enum EditFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// 編集の内容。元の画像は変えず、保存するときにこの内容で書き出す
+/// The edits. The original image isn't changed; the copy is written with these edits when saving
 struct EditSettings: Equatable, Sendable {
-    /// 右（時計回り）に 90° 回した回数
+    /// The number of 90° turns to the right (clockwise)
     var quarterTurns = 0
     var flipHorizontal = false
     var flipVertical = false
-    /// 傾きの補正（度。正は時計回り。-45〜45）
+    /// Straightening (degrees, positive is clockwise, -45 to 45)
     var straighten: Double = 0
-    /// 切り抜く範囲。回転・反転・傾きの補正をした画像の大きさに対する割合（左上が原点、0〜1）
+    /// The crop rectangle, relative to the size of the rotated, flipped and straightened image (origin at the top left, 0 to 1)
     var crop = CGRect(x: 0, y: 0, width: 1, height: 1)
     var aspect: CropAspect = .free
-    /// 縦横の比を決めたときに、縦長にするか
+    /// Whether to use portrait orientation when an aspect ratio is chosen
     var portrait = false
 
-    /// 自動補正（明るさや色を、画像に合わせて自動で整える）
+    /// Auto Enhance (adjusts light and color to the image automatically)
     var autoEnhance = false
-    // 調整（-100〜100。周辺減光は 0〜100）
+    // Adjustments (-100 to 100; vignette is 0 to 100)
     var exposure: Double = 0
     var brightness: Double = 0
     var contrast: Double = 0
@@ -227,27 +227,27 @@ struct EditSettings: Equatable, Sendable {
     var saturation: Double = 0
     var warmth: Double = 0
     var tint: Double = 0
-    /// シャープネス（-100〜100。正は輪郭をくっきり、負はやわらかく）
+    /// Sharpness (-100 to 100; positive sharpens edges, negative softens)
     var sharpness: Double = 0
 
     var filter: EditFilter = .original
-    /// フィルターの強さ（0〜1）
+    /// The filter intensity (0 to 1)
     var filterIntensity: Double = 1
 
-    /// マークアップの線（描いた順）
+    /// Markup strokes (in the order drawn)
     var strokes: [MarkupStroke] = []
 
-    /// 背景（写っている人や物の後ろ）の扱い
+    /// What to do with the background (behind the people and objects in the photo)
     var background: BackgroundMode = .none
-    /// 背景のぼかしの強さ（0〜100）
+    /// The background blur strength (0 to 100)
     var backgroundBlur: Double = 50
-    /// 背景を置き換える色
+    /// The background replacement color
     var backgroundColor: RGBColor = .white
 }
 
 extension EditSettings {
-    /// 自動補正の分析にかかわる設定（背景の処理と、回転・反転・傾き）だけを残したもの。
-    /// これが同じなら、分析の結果も同じなので使い回せる（明るさや色のスライダーは含まない）
+    /// Only the settings that affect the Auto Enhance analysis (background handling, rotation, flipping and straightening).
+    /// If these are the same, the analysis result is the same and can be reused (the light and color sliders aren't included)
     var autoEnhanceAnalysisKey: EditSettings {
         var key = EditSettings()
         key.quarterTurns = quarterTurns

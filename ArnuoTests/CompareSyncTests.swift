@@ -2,17 +2,17 @@ import AppKit
 import Testing
 @testable import Arnuo
 
-/// 比較表示で、1 枚を拡大・移動したときに、ほかの画像を同じように動かす計算
+/// The calculation that moves the other images when one is zoomed or panned in the compare view
 @Suite("Compare zoom sync")
 struct CompareSyncTests {
-    /// 画像を表示する領域
+    /// The area showing the image
     let area = CGSize(width: 1000, height: 800)
-    /// 拡大できる最大の縮尺（CanvasView と同じ 400%）
+    /// The maximum scale (400%, the same as CanvasView)
     let maxScale: CGFloat = 4
 
     private func isClose(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.0001 }
 
-    @Test("同じ大きさの画像なら、拡大率も表示位置もそのまま同じになる")
+    @Test("Images of the same size get exactly the same zoom factor and position")
     func sameSizeImages() {
         let size = CGSize(width: 4000, height: 3000)
         let synced = CanvasView.syncedView(zoomFactor: 2, relativeOffset: CGPoint(x: 0.1, y: -0.05),
@@ -23,7 +23,7 @@ struct CompareSyncTests {
         #expect(isClose(relative.x, 0.1) && isClose(relative.y, -0.05))
     }
 
-    @Test("大きさの違う画像でも、画像の中の同じあたり（割合）を表示する")
+    @Test("Images of different sizes show the same relative area of the image")
     func differentSizeImages() {
         let small = CGSize(width: 2000, height: 1500)
         let large = CGSize(width: 6000, height: 4500)
@@ -39,28 +39,28 @@ struct CompareSyncTests {
         #expect(isClose(ra.x, rb.x) && isClose(ra.y, rb.y))
     }
 
-    @Test("拡大できる限度を超えない（小さな画像は、大きな画像ほど拡大できない）")
+    @Test("Doesn't exceed the zoom limit (small images can't be zoomed as far as large ones)")
     func zoomIsLimitedPerImage() {
-        // 領域より小さな画像は、実寸（縮尺 1）がウィンドウに合わせた大きさになるので、最大 4 倍まで
+        // For an image smaller than the area, actual size (scale 1) is the fitted size, so up to 4×
         let small = CGSize(width: 800, height: 600)
         let synced = CanvasView.syncedView(zoomFactor: 8, relativeOffset: .zero, imageSize: small,
                                            area: area, maxScale: maxScale)
         #expect(synced.zoomFactor == 4)
-        // 大きな画像は、もっと拡大できる（4000 × 3000 は 0.25 倍で収まるので、16 倍まで）
+        // A large image can be zoomed further (4000 × 3000 fits at 0.25×, so up to 16×)
         let large = CGSize(width: 4000, height: 3000)
         let largeSynced = CanvasView.syncedView(zoomFactor: 8, relativeOffset: .zero, imageSize: large,
                                                 area: area, maxScale: maxScale)
         #expect(largeSynced.zoomFactor == 8)
     }
 
-    @Test("ウィンドウに合わせた表示より小さくはしない")
+    @Test("Doesn't go below fit to window")
     func zoomIsAtLeastFit() {
         let synced = CanvasView.syncedView(zoomFactor: 0.5, relativeOffset: .zero,
                                            imageSize: CGSize(width: 4000, height: 3000), area: area, maxScale: maxScale)
         #expect(synced.zoomFactor == 1)
     }
 
-    @Test("画像の端より外は見せない（端を越える位置は、端で止める）")
+    @Test("Doesn't show beyond the image's edges (positions past an edge stop at the edge)")
     func offsetIsClampedToImageEdges() {
         let size = CGSize(width: 4000, height: 3000)
         let synced = CanvasView.syncedView(zoomFactor: 2, relativeOffset: CGPoint(x: 0.9, y: -0.9),
@@ -72,14 +72,14 @@ struct CompareSyncTests {
         #expect(isClose(synced.offset.y, -maxY))
     }
 
-    @Test("ウィンドウに合わせた表示では、位置は真ん中のまま")
+    @Test("When fitted to the window, the position stays centered")
     func fittedImageStaysCentered() {
         let synced = CanvasView.syncedView(zoomFactor: 1, relativeOffset: CGPoint(x: 0.3, y: 0.3),
                                            imageSize: CGSize(width: 4000, height: 3000), area: area, maxScale: maxScale)
         #expect(synced.offset == .zero)
     }
 
-    @Test("どれか 1 枚の拡大率と位置を覚えて、あとから読み込んだ画像を合わせられるようにする")
+    @Test("Remembers one image's zoom factor and position so images loaded later can match")
     @MainActor
     func syncRemembersState() {
         let sync = CompareZoomSync()
