@@ -11,9 +11,9 @@ struct CompareView: View {
 
     var body: some View {
         let urls = model.compareURLs
-        VStack(spacing: 12) {
+        VStack(spacing: Self.spacing) {
             ForEach(Self.rows(of: urls), id: \.self) { row in
-                HStack(spacing: 12) {
+                HStack(spacing: Self.spacing) {
                     ForEach(row, id: \.self) { url in
                         ComparePane(url: url,
                                     modified: model.modificationDates[url],
@@ -26,10 +26,14 @@ struct CompareView: View {
                 }
             }
         }
-        .padding(12)
+        .padding(Self.spacing)
         // 並べる画像が変わったら、すべてウィンドウに合わせた表示に戻す（見え方をそろえ直す）
         .onChange(of: urls) { sync.resetAll() }
     }
+
+    /// 画像と画像の間と、まわりの余白。画像をできるだけ大きく見せつつ、
+    /// 似た画像を並べても境目が分かるだけの幅を残す
+    static let spacing: CGFloat = 4
 
     /// 並べ方。4 枚のときは 2 × 2、それ以外は横 1 列
     static func rows(of urls: [URL]) -> [[URL]] {
