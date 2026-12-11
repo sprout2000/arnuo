@@ -277,7 +277,7 @@ struct ContentView: View {
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
             isFullScreen = true
             hideFullScreenToolbar()
-            autoHideToolbarOnMacOS14()
+            applyFullScreenPresentationOptions()
             showEscHintBriefly()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
@@ -287,6 +287,10 @@ struct ContentView: View {
             showEscHint = false
             // フルスクリーンを終えたら、スライドショーも終える
             model.stopSlideshow()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
+            guard (note.object as? NSWindow) === model.viewerWindow else { return }
+            restorePresentationOptions()
         }
     }
 
@@ -299,16 +303,45 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
     }
 
-    /// macOS 14 では SwiftUI の標準機能がないので、AppKit の表示オプションでツールバーを自動的に隠す
-    /// （macOS 15 以降は hidesToolbarInFullScreen() が担当する）
-    private func autoHideToolbarOnMacOS14() {
-        if #available(macOS 15, *) { return }
-        var options = NSApp.presentationOptions
-        // .autoHideToolbar は .fullScreen と一緒のときだけ有効
-        guard options.contains(.fullScreen), !options.contains(.autoHideToolbar) else { return }
-        options.insert(.autoHideToolbar)
-        options.insert(.autoHideMenuBar)
+    /// フルスクリーンにしたあと、Dock を出さないようにする（下部ツールバーやサムネイルバーに Dock が重ならないように）。
+    /// macOS 14 では、上部のツールバーも自動的に隠す（macOS 15 以降は hidesToolbarInFullScreen() が担当する）
+    private func applyFullScreenPresentationOptions() {
+        var autoHidesToolbar = true
+        if #available(macOS 15, *) { autoHidesToolbar = false }
+        guard let options = Self.fullScreenPresentationOptions(from: NSApp.presentationOptions,
+                                                               autoHidesToolbar: autoHidesToolbar) else { return }
         NSApp.presentationOptions = options
+    }
+
+    /// フルスクリーンを終えたあと、Dock をふだんどおりに戻す（システムが戻していなければ）
+    private func restorePresentationOptions() {
+        let options = NSApp.presentationOptions
+        guard !options.contains(.fullScreen), options.contains(.hideDock) else { return }
+        NSApp.presentationOptions = Self.windowedPresentationOptions(from: options)
+    }
+
+    /// フルスクリーンのときの表示オプション。変える必要がなければ nil。
+    /// 組み合わせを誤るとアプリが例外で止まるので、次の決まりを守る:
+    /// - autoHideDock と hideDock は一緒に使えない
+    /// - autoHideMenuBar・hideMenuBar は、hideDock か autoHideDock と一緒に使う
+    /// - autoHideToolbar は、fullScreen と autoHideMenuBar と一緒に使う
+    static func fullScreenPresentationOptions(from options: NSApplication.PresentationOptions,
+                                              autoHidesToolbar: Bool) -> NSApplication.PresentationOptions? {
+        guard options.contains(.fullScreen) else { return nil }
+        var result = options
+        result.remove(.autoHideDock)
+        result.insert(.hideDock)
+        // メニューバーを常に隠す設定のときは autoHideMenuBar を足せないので、ツールバーも自動では隠さない
+        if autoHidesToolbar, !result.contains(.hideMenuBar) {
+            result.insert(.autoHideMenuBar)
+            result.insert(.autoHideToolbar)
+        }
+        return result == options ? nil : result
+    }
+
+    /// フルスクリーンを終えたあとの表示オプション。Dock・メニューバー・ツールバーを隠す指定をすべて外す
+    static func windowedPresentationOptions(from options: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions {
+        options.subtracting([.hideDock, .autoHideDock, .hideMenuBar, .autoHideMenuBar, .autoHideToolbar, .fullScreen])
     }
 
     /// ボタンを表示し、マウスが動かなくなって一定時間たったらフェードアウトさせる
