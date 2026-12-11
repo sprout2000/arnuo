@@ -166,6 +166,21 @@ struct CompareTests {
         #expect(model.currentURL?.lastPathComponent == "b.png")
     }
 
+    @Test("何枚かをまとめて一覧から外すと、表示中の画像が外れたときは、1 枚ずつ外したときと同じ位置の画像を表示する")
+    func removeSeveralFromList() {
+        model.removeFromList([url("b.png"), url("c.png"), url("e.png")])   // 表示中の b.png も外れる
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "d.png"])
+        #expect(model.currentURL?.lastPathComponent == "d.png")
+    }
+
+    @Test("まとめて外して、比べていた画像が 1 枚だけ残ったら、比較をやめて、その画像を表示する")
+    func removeSeveralWhileComparing() {
+        model.toggleCompare(url("e.png"))     // b.png と e.png
+        model.removeFromList([url("a.png"), url("b.png")])
+        #expect(!model.isComparing)
+        #expect(model.currentURL?.lastPathComponent == "e.png")
+    }
+
     @Test("表示していた画像が一覧から外れて 1 枚しか残らなければ、次の画像ではなく、残った比較の画像を表示する")
     func remainingComparedImageIsShownAfterRemovingCurrent() {
         model.toggleCompare(url("e.png"))     // b.png と e.png

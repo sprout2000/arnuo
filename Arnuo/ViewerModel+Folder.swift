@@ -70,7 +70,8 @@ extension ViewerModel {
         guard fd >= 0 else { return }
         watchedFolderFD = fd
         let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: fd, eventMask: [.write, .delete, .rename], queue: .main)
+            // revoke は、フォルダのあるディスクが取り出されたとき
+            fileDescriptor: fd, eventMask: [.write, .delete, .rename, .revoke], queue: .main)
         // 見張りの知らせはメインキュー（queue: .main）で届くので、メインアクターの上で動いていると示す
         source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.scheduleRefresh() } }
         source.setCancelHandler { Darwin.close(fd) }
@@ -152,8 +153,9 @@ extension ViewerModel {
     /// 読み直したフォルダの一覧を反映する
     func applyFolderListing(_ listing: FolderListing?) {
         guard let listing else {
-            // フォルダ自体が消えたなどで読めないときは、なくなった画像だけを外す
-            files.filter { !FileManager.default.fileExists(atPath: $0.path) }.forEach(removeFromList)
+            // フォルダ自体が消えた（ディスクを取り出したなど）で読めないときは、なくなった画像だけを外す。
+            // 1 枚ずつ外すと、そのたびに表示中の画像が隣へ移って、なくなった画像を読みにいくので、まとめて外す
+            removeFromList(files.filter { !FileManager.default.fileExists(atPath: $0.path) })
             return
         }
         let listed = listing.files
@@ -413,6 +415,41 @@ extension ViewerModel {
 
     /// 画像を一覧（サムネイル一覧と前後の移動先）から外し、表示中の画像を選び直す
     /// （テストから使えるよう internal にしている）
+    /// 何枚かをまとめて一覧から外す。表示中の画像が外れたら、1 枚ずつ外したときと同じ位置の画像を表示する
+    func removeFromList(_ urls: [URL]) {
+        let gone = Set(urls)
+        guard !gone.isEmpty else { return }
+        if gone.count == 1, let url = gone.first {
+            removeFromList(url)
+            return
+        }
+        for url in gone {
+            rotations[url] = nil
+            modificationDates[url] = nil
+            validatedFiles[url] = nil
+        }
+        let remaining = files.filter { !gone.contains($0) }
+        guard remaining.count != files.count else { return }
+        let current = currentURL
+        // 表示中の画像より前で外れた枚数（表示中の画像が外れたときに、同じ位置を求めるため）
+        let goneBefore = index.map { files.prefix($0).filter(gone.contains).count } ?? 0
+        let oldIndex = index
+        // 比べていた画像が外れて 1 枚だけ残るなら、比較をやめて、残った画像を表示する
+        let lastCompared = lastComparedImage(remainingIn: remaining)
+        files = remaining
+        if files.count < 2 { stopSlideshow() }
+        if files.isEmpty {
+            index = nil
+            showThumbnails = false
+        } else if let lastCompared {
+            index = files.firstIndex(of: lastCompared)
+        } else if let current, let i = files.firstIndex(of: current) {
+            index = i
+        } else if let oldIndex {
+            index = min(oldIndex - goneBefore, files.count - 1)
+        }
+    }
+
     func removeFromList(_ url: URL) {
         rotations[url] = nil
         modificationDates[url] = nil
