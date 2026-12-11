@@ -3,11 +3,11 @@ import CoreGraphics
 import Testing
 @testable import Arnuo
 
-/// 画像の実寸を、情報の表示・保存とサイズ変更・表示で同じように求めること
+/// Finding the actual size the same way for the information display, saving, resizing and display
 @Suite("Image size")
 @MainActor
 struct ImageSizeTests {
-    @Test("ふつうの画像は、幅と高さをそのまま返す")
+    @Test("A normal image returns its width and height as they are")
     func plainImage() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png", width: 40, height: 20)
@@ -16,7 +16,7 @@ struct ImageSizeTests {
         #expect(size.height == 20)
     }
 
-    @Test("EXIF の向きが 90° 回転（5〜8）のときだけ、幅と高さを入れ替える")
+    @Test("Width and height are swapped only when the EXIF orientation is a 90° rotation (5 to 8)")
     func orientedSize() {
         for orientation in 1...8 {
             let size = ImageSize.oriented(width: 40, height: 30, orientation: orientation)
@@ -26,7 +26,7 @@ struct ImageSizeTests {
         }
     }
 
-    @Test("ICO は、先頭ではなく、いちばん大きい画像の大きさ")
+    @Test("For ICO, the size of the largest image, not the first")
     func iconUsesLargestImage() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeIcon("app.ico", sizes: [16, 64, 32])
@@ -35,7 +35,7 @@ struct ImageSizeTests {
         #expect(size.height == 64)
     }
 
-    @Test("ICO の情報欄・サイズ変更・表示の大きさがそろう")
+    @Test("For ICO, the information field, resizing and display sizes agree")
     func iconSizesAgree() async throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeIcon("app.ico", sizes: [16, 64, 32])
@@ -46,7 +46,7 @@ struct ImageSizeTests {
         #expect(Int(decoded.size.width) == export.width && Int(decoded.size.height) == export.height)
     }
 
-    @Test("SVG は、ImageIO の代わりに NSImage で大きさを求める")
+    @Test("For SVG, the size is found with NSImage instead of ImageIO")
     func svgUsesNSImage() throws {
         let folder = try TemporaryFolder()
         let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="10" height="10"/></svg>"#
@@ -57,7 +57,7 @@ struct ImageSizeTests {
         #expect(size.height == 80)
     }
 
-    @Test("情報欄は、1 回開いたファイルから形式と大きさを読む（PNG）")
+    @Test("The information field reads the format and size from a file opened once (PNG)")
     func infoReadsFormatAndSizeTogether() async throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png", width: 30, height: 10)
@@ -67,7 +67,7 @@ struct ImageSizeTests {
         #expect(size.width == 30 && size.height == 10)
     }
 
-    @Test("ImageIO で読めない SVG も、情報欄に形式と大きさが出る")
+    @Test("Even SVG, which ImageIO can't read, shows a format and size in the information field")
     func infoForSVG() async throws {
         let folder = try TemporaryFolder()
         let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="10" height="10"/></svg>"#
@@ -78,7 +78,7 @@ struct ImageSizeTests {
         #expect(size.width == 120 && size.height == 80)
     }
 
-    @Test("読めないファイルは nil")
+    @Test("An unreadable file gives nil")
     func unreadableFile() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText("fake.png", "not an image")
@@ -86,10 +86,10 @@ struct ImageSizeTests {
     }
 }
 
-/// 描き込み用のビットマップの作り方（回す・白に重ねる・縮める・編集で共通）
+/// How bitmaps to draw into are made (shared by rotating, compositing over white, scaling down and editing)
 @Suite("Bitmap context")
 struct BitmapContextTests {
-    @Test("RGB の画像は、その色空間のまま描く")
+    @Test("An RGB image is drawn in its own color space")
     func keepsRGBColorSpace() throws {
         let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
         let context = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
@@ -98,7 +98,7 @@ struct BitmapContextTests {
         #expect(image.drawingColorSpace.name == CGColorSpace.displayP3)
     }
 
-    @Test("グレーの画像は、sRGB で描く")
+    @Test("A gray image is drawn in sRGB")
     func grayUsesSRGB() throws {
         let gray = CGColorSpaceCreateDeviceGray()
         let context = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
@@ -107,7 +107,7 @@ struct BitmapContextTests {
         #expect(image.drawingColorSpace.name == CGColorSpace.sRGB)
     }
 
-    @Test("指定した大きさと透明の扱いで作る")
+    @Test("Made with the given size and transparency handling")
     func makesContextWithSizeAndAlpha() throws {
         let image = try TestImage.make(width: 10, height: 5)
         let context = try #require(image.makeBitmapContext(width: 30, height: 20, alpha: .noneSkipLast))

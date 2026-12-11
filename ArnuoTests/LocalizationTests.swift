@@ -1,18 +1,18 @@
 import Foundation
 import Testing
 
-/// 翻訳の抜け（どれかの言語で訳がない文字列）を見つける。
-/// String Catalog（Localizable.xcstrings）とソースコードを、リポジトリから直接読む
+/// Finds missing translations (strings without a translation in some language).
+/// Reads the String Catalog (Localizable.xcstrings) and the source code directly from the repository
 @Suite("Localization")
 struct LocalizationTests {
-    /// アプリが対応している言語（Info.plist の CFBundleLocalizations と同じ）
+    /// The languages the app supports (the same as CFBundleLocalizations in Info.plist)
     static let languages: Set<String> = ["ar", "cs", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "hu", "id", "it", "ja", "ko", "ms", "nb", "nl", "pl", "pt", "ro", "ru", "sv", "th", "tr", "uk", "vi", "zh-Hans", "zh-Hant"]
 
-    /// リポジトリのいちばん上のフォルダ（このファイルの 2 つ上）
+    /// The repository's top folder (two levels above this file)
     private static let repository = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent()
 
-    /// String Catalog の中身（キー → 言語 → 訳）
+    /// The String Catalog's contents (key → language → translation)
     private func catalog() throws -> [String: [String: String]] {
         let url = Self.repository.appendingPathComponent("Arnuo/Localizable.xcstrings")
         let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -20,7 +20,7 @@ struct LocalizationTests {
         var result: [String: [String: String]] = [:]
         for (key, value) in strings {
             let entry = value as? [String: Any] ?? [:]
-            // 訳さない印が付いた文字列は対象にしない
+            // Skip strings marked as not to be translated
             if entry["shouldTranslate"] as? Bool == false { continue }
             let localizations = entry["localizations"] as? [String: Any] ?? [:]
             var translations: [String: String] = [:]
@@ -33,7 +33,7 @@ struct LocalizationTests {
         return result
     }
 
-    @Test("すべての文字列に、30 言語すべての訳がある")
+    @Test("Every string has translations in all 30 languages")
     func everyStringIsTranslated() throws {
         let catalog = try catalog()
         #expect(!catalog.isEmpty)
@@ -44,10 +44,10 @@ struct LocalizationTests {
                 problems.append("\(key): \(missing.sorted().joined(separator: ", "))")
             }
         }
-        #expect(problems.isEmpty, "訳がない文字列: \(problems.joined(separator: " / "))")
+        #expect(problems.isEmpty, "Strings without a translation: \(problems.joined(separator: " / "))")
     }
 
-    @Test("%lld や %@ などの差し込む場所が、すべての訳に同じ数だけある")
+    @Test("Every translation has the same number of placeholders such as %lld and %@")
     func placeholdersMatch() throws {
         let pattern = try NSRegularExpression(pattern: "%(?:\\d+\\$)?(?:lld|ld|d|@|f|\\.\\d+f)")
         func placeholders(_ text: String) -> [String] {
@@ -64,14 +64,14 @@ struct LocalizationTests {
                 problems.append("\(key) [\(language)]")
             }
         }
-        #expect(problems.isEmpty, "差し込む場所が合わない訳: \(problems.sorted().joined(separator: " / "))")
+        #expect(problems.isEmpty, "Translations with mismatched placeholders: \(problems.sorted().joined(separator: " / "))")
     }
 
-    @Test("画面に出す文字列は、すべて String Catalog に入っている")
+    @Test("Every string shown on screen is in the String Catalog")
     func sourceStringsAreInCatalog() throws {
         let keys = Set(try catalog().keys)
-        // Text("…")・Button("…")・.help("…")・String(localized: "…")・help: "…" など、訳して表示する文字列
-        // （\\( で差し込む文字列は、キーの形が変わるので対象にしない）
+        // Strings translated for display, such as Text("…"), Button("…"), .help("…"), String(localized: "…") and help: "…"
+        // (strings with \\( interpolation are skipped, since their keys take a different form)
         let pattern = try NSRegularExpression(pattern:
             #"(?:\b(?:Text|Button|Label|Toggle|Picker|Menu|CommandMenu|TextField|help|accessibilityLabel|confirmationDialog|navigationTitle)\(|\bString\(localized: |\b(?:help|title): )"([^"\\]+)""#)
         let folder = Self.repository.appendingPathComponent("Arnuo")
@@ -88,10 +88,10 @@ struct LocalizationTests {
                 if !keys.contains(key) { missing.append("\(file.lastPathComponent): \(key)") }
             }
         }
-        #expect(missing.isEmpty, "String Catalog にない文字列: \(missing.sorted().joined(separator: " / "))")
+        #expect(missing.isEmpty, "Strings missing from the String Catalog: \(missing.sorted().joined(separator: " / "))")
     }
 
-    @Test("Info.plist の対応言語が、String Catalog の言語と同じ")
+    @Test("The languages in Info.plist match the String Catalog's languages")
     func infoPlistLanguagesMatch() throws {
         let url = Self.repository.appendingPathComponent("Support/Info.plist")
         let plist = try #require(try PropertyListSerialization.propertyList(

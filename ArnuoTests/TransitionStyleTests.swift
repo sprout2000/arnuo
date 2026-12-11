@@ -2,10 +2,10 @@ import Foundation
 import Testing
 @testable import Arnuo
 
-/// 画像を切り替えるときのアニメーションの設定の読み方
+/// Reading the setting for the animation when switching images
 ///
-/// テストはアプリの中で動くので、ふだんの設定（UserDefaults.standard）は使わない。
-/// テストごとに使い捨ての保存場所を作り、終わったら消す
+/// Tests run inside the app, so the real settings (UserDefaults.standard) aren't used.
+/// Each test makes throwaway defaults and removes them afterward
 @Suite("Transition style")
 struct TransitionStyleTests {
     let suiteName = "ArnuoTests-\(UUID().uuidString)"
@@ -15,40 +15,40 @@ struct TransitionStyleTests {
         defaults = try #require(UserDefaults(suiteName: suiteName))
     }
 
-    /// 使い捨ての保存場所を消す
+    /// Removes the throwaway defaults
     private func cleanUp() {
         defaults.removePersistentDomain(forName: suiteName)
     }
 
-    @Test("まだ選んでいなければ、クロスフェードになる")
+    @Test("Crossfade when nothing has been chosen")
     func defaultsToCrossfade() {
         defer { cleanUp() }
         #expect(TransitionStyle.resolve(in: defaults) == .crossfade)
         #expect(TransitionStyle.defaultStyle == .crossfade)
     }
 
-    @Test("選んで保存したアニメーションを、そのまま読む", arguments: TransitionStyle.allCases)
+    @Test("Reads the chosen and saved animation as is", arguments: TransitionStyle.allCases)
     func readsSavedStyle(style: TransitionStyle) {
         defer { cleanUp() }
         defaults.set(style.rawValue, forKey: TransitionStyle.key)
         #expect(TransitionStyle.resolve(in: defaults) == style)
     }
 
-    @Test("前の版で「スライドする」をオンにしていたら、スライドとして引き継ぐ")
+    @Test("If Slide was on in the older version, it carries over as Slide")
     func migratesLegacySlideSetting() {
         defer { cleanUp() }
         defaults.set(true, forKey: ViewerModel.slideTransitionKey)
         #expect(TransitionStyle.resolve(in: defaults) == .slide)
     }
 
-    @Test("前の版で「スライドする」がオフなら、クロスフェードになる")
+    @Test("If Slide was off in the older version, it's Crossfade")
     func legacyOffBecomesCrossfade() {
         defer { cleanUp() }
         defaults.set(false, forKey: ViewerModel.slideTransitionKey)
         #expect(TransitionStyle.resolve(in: defaults) == .crossfade)
     }
 
-    @Test("新しい設定を選んでいれば、前の版の設定より優先する")
+    @Test("A newly chosen setting takes precedence over the older version's")
     func newSettingWinsOverLegacy() {
         defer { cleanUp() }
         defaults.set(true, forKey: ViewerModel.slideTransitionKey)
@@ -56,14 +56,14 @@ struct TransitionStyleTests {
         #expect(TransitionStyle.resolve(in: defaults) == TransitionStyle.none)
     }
 
-    @Test("保存された値が知らないものなら、クロスフェードになる")
+    @Test("Crossfade if the saved value is unknown")
     func unknownValueFallsBack() {
         defer { cleanUp() }
         defaults.set("zoom", forKey: TransitionStyle.key)
         #expect(TransitionStyle.resolve(in: defaults) == .crossfade)
     }
 
-    @Test("設定の保存名は変えない（変えると、選んだ設定が消えてしまう）")
+    @Test("The settings key doesn't change (changing it would lose the chosen setting)")
     func keysAreStable() {
         #expect(TransitionStyle.key == "ArnuoTransitionStyle")
         #expect(ViewerModel.slideTransitionKey == "ArnuoSlideTransition")

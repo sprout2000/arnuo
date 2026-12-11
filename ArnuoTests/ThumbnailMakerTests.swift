@@ -3,11 +3,11 @@ import Foundation
 import Testing
 @testable import Arnuo
 
-/// 編集画面の見本を作る段取り（作っている途中の頼みをまとめる・内容が同じなら作り直さない）
+/// Making the editor's thumbnails (coalescing requests while making, not making again for the same content)
 @MainActor
 @Suite("Thumbnail maker")
 struct ThumbnailMakerTests {
-    /// 裏のスレッドで、見本を描いた回数を数える
+    /// Counts, on a background thread, how many times thumbnails were rendered
     final class RenderCounter: @unchecked Sendable {
         private let lock = NSLock()
         private var value = 0
@@ -15,7 +15,7 @@ struct ThumbnailMakerTests {
         func increment() { lock.withLock { value += 1 } }
     }
 
-    /// 見本のもとにする設定（テストの途中で変える）と、できた見本を受け取った回数
+    /// The settings the thumbnails are based on (changed during the test), and the thumbnails received
     final class State {
         var settings = EditSettings()
         var published: [[Int: CGImage]] = []
@@ -34,13 +34,13 @@ struct ThumbnailMakerTests {
             content: { .init(source: source, base: state.settings, mask: nil) },
             render: { small, _ in
                 counter.increment()
-                Thread.sleep(forTimeInterval: 0.05)   // 作っている途中に、次の頼みが届くようにする
+                Thread.sleep(forTimeInterval: 0.05)   // So the next request arrives while a set is being made
                 return [0: SendableImage(cgImage: small)]
             },
             publish: { state.published.append($0) })
     }
 
-    /// できた見本を受け取るまで待つ（最大 3 秒）。そのあと少し待って、余分に作っていないかも見られるようにする
+    /// Waits until the thumbnails are received (up to 3 seconds), then a little more so extra passes would show
     private func waitForPublished(_ count: Int) async throws {
         for _ in 0..<60 where state.published.count < count {
             try await Task.sleep(for: .milliseconds(50))
@@ -48,7 +48,7 @@ struct ThumbnailMakerTests {
         try await Task.sleep(for: .milliseconds(200))
     }
 
-    @Test("作っている途中に何度頼まれても、内容が同じなら、作るのは 1 回だけ")
+    @Test("However often it's requested while making, it's made only once if the content is the same")
     func coalescesSameRequests() async throws {
         for _ in 0..<5 { maker.request() }
         try await waitForPublished(1)
@@ -57,28 +57,28 @@ struct ThumbnailMakerTests {
         #expect(state.published.first?[0] != nil)
     }
 
-    @Test("作っている途中に内容が変わったら、終わってから最新の内容でもう 1 回だけ作る")
+    @Test("If the content changes while making, it's made once more with the latest content when done")
     func remakesOnceWithLatestContent() async throws {
         maker.request()
-        // 作っている途中に、設定を何度も変えて頼む
+        // While making, change the settings and request several times
         for value in [10.0, 20.0, 30.0] {
             state.settings.exposure = value
             maker.request()
         }
         try await waitForPublished(2)
-        #expect(counter.count == 2)          // 最初の 1 回と、最新の内容での 1 回
+        #expect(counter.count == 2)          // The first pass and one with the latest content
         #expect(state.published.count == 2)
     }
 
-    @Test("作り終えたあとに頼まれても、内容が同じなら作り直さない。変わっていれば作り直す")
+    @Test("A request after finishing isn't made again if the content is the same, and is if it changed")
     func skipsUnchangedContent() async throws {
         maker.request()
         try await waitForPublished(1)
-        maker.request()                       // 同じ内容
+        maker.request()                       // The same content
         try await Task.sleep(for: .milliseconds(200))
         #expect(counter.count == 1)
 
-        state.settings.exposure = 50          // 内容が変わった
+        state.settings.exposure = 50          // The content changed
         maker.request()
         try await waitForPublished(2)
         #expect(counter.count == 2)

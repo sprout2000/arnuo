@@ -2,11 +2,11 @@ import AppKit
 import Testing
 @testable import Arnuo
 
-/// 「プログラムから開く」に並べるアプリ
+/// The apps listed in Open With
 @MainActor
 @Suite("Open with")
 struct OpenWithTests {
-    @Test("表示中の画像を開けるアプリを並べ、いつも使うアプリを先頭にし、Arnuo 自身は入れない")
+    @Test("Lists the apps that can open the current image, with the default app first and without Arnuo itself")
     func applicationsForCurrentImage() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png")
@@ -16,18 +16,18 @@ struct OpenWithTests {
         model.open(url: url)
 
         let apps = model.applicationsForCurrentImage()
-        #expect(!apps.isEmpty)   // プレビューなど、PNG を開けるアプリは必ずある
+        #expect(!apps.isEmpty)   // There's always an app that can open PNG, such as Preview
         let defaultApp = NSWorkspace.shared.urlForApplication(toOpen: url)
         if let defaultApp, Bundle(url: defaultApp)?.bundleIdentifier != Bundle.main.bundleIdentifier {
             #expect(apps.first == defaultApp)
         }
         let identifiers = apps.compactMap { Bundle(url: $0)?.bundleIdentifier }
         #expect(!identifiers.contains("jp.sprout2000.Arnuo"))
-        // 同じアプリは 1 つだけ
+        // Each app appears only once
         #expect(Set(identifiers).count == identifiers.count)
     }
 
-    @Test("並べるアプリは少しの間だけ覚えておき、時間がたったら調べ直す（新しく入れたアプリを反映するため）")
+    @Test("The listed apps are remembered briefly and looked up again after a while (to include newly installed apps)")
     func applicationsCacheExpires() throws {
         let folder = try TemporaryFolder()
         let model = ViewerModel()
@@ -37,7 +37,7 @@ struct OpenWithTests {
 
         let start = Date()
         let apps = model.applicationsForCurrentImage(now: start)
-        // 覚えている一覧を差し替えて、調べ直したかどうかを見分ける
+        // Replace the remembered list to tell whether it was looked up again
         let fake = [URL(fileURLWithPath: "/Applications/Fake.app")]
         model.openWithApplicationsCache["png"] = (fake, start)
         #expect(model.applicationsForCurrentImage(now: start.addingTimeInterval(1)) == fake)
@@ -45,19 +45,19 @@ struct OpenWithTests {
         #expect(model.applicationsForCurrentImage(now: later) == apps)
     }
 
-    @Test("画像を開いていなければ、アプリは並べない")
+    @Test("Without an open image, no apps are listed")
     func noApplicationsWithoutImage() {
         #expect(ViewerModel().applicationsForCurrentImage().isEmpty)
     }
 
-    @Test("Finder の場所が分かる（「プログラムから開く」に Finder を出すため）")
+    @Test("Finder's location is known (to show Finder in Open With)")
     func finderIsAvailable() throws {
         let finder = try #require(ViewerModel.finderURL)
         #expect(Bundle(url: finder)?.bundleIdentifier == "com.apple.finder")
         #expect(ViewerModel.applicationName(finder) == "Finder")
     }
 
-    @Test("アプリの名前には「.app」を付けない")
+    @Test("App names don't include .app")
     func applicationName() throws {
         let preview = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview"))
         let name = ViewerModel.applicationName(preview)
@@ -65,7 +65,7 @@ struct OpenWithTests {
         #expect(!name.hasSuffix(".app"))
     }
 
-    @Test("メニューに出すアイコンは 16 ポイント")
+    @Test("Menu icons are 16 points")
     func applicationIconSize() throws {
         let preview = try #require(NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview"))
         #expect(ViewerModel.applicationIcon(preview).size == NSSize(width: 16, height: 16))

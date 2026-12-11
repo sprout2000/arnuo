@@ -2,10 +2,10 @@ import Foundation
 import Testing
 @testable import Arnuo
 
-/// 編集中の元のファイル（名前を変えられたり、削除されたりしても保存できるように）
+/// The original file being edited (so the copy can be saved even if it's renamed or deleted)
 @Suite("Original file")
 struct OriginalFileTests {
-    @Test("名前を変えても、移動しても、今の場所が分かる")
+    @Test("The current location is known after a rename or a move")
     func followsRenameAndMove() throws {
         let folder = try TemporaryFolder()
         let original = OriginalFile(url: try folder.writeImage("a.png"))
@@ -18,7 +18,7 @@ struct OriginalFileTests {
         #expect(original.readableURL()?.isTemporary == false)
     }
 
-    @Test("削除されても、開いたままの中身から画像を保存できる")
+    @Test("Even after deletion, the image can be saved from the open contents")
     func exportsAfterDeletion() throws {
         let folder = try TemporaryFolder()
         let original = OriginalFile(url: try folder.writeImage("a.png", width: 40, height: 20))
@@ -33,7 +33,7 @@ struct OriginalFileTests {
         #expect(FileManager.default.fileExists(atPath: destination.path))
     }
 
-    @Test("同じ名前の別のファイルに置き換わったら、編集を始めたときの中身を使う")
+    @Test("If replaced by another file with the same name, the contents from when editing started are used")
     func ignoresReplacedFile() throws {
         let folder = try TemporaryFolder()
         let original = OriginalFile(url: try folder.writeImage("a.png", width: 40, height: 20))
@@ -45,19 +45,19 @@ struct OriginalFileTests {
         #expect(source.isTemporary)
     }
 
-    @Test("ディスクを取り出すときは、中身を写してから閉じ、そのあとも保存できる")
+    @Test("When its disk is ejected, the contents are copied before closing, and saving still works afterward")
     func releasesBeforeUnmount() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png", width: 40, height: 20)
         let original = OriginalFile(url: url)
         let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
 
-        #expect(!original.release(ifOn: URL(fileURLWithPath: "/Volumes/NotThisOne")))   // ほかのディスクなら閉じない
+        #expect(!original.release(ifOn: URL(fileURLWithPath: "/Volumes/NotThisOne")))   // Not closed for another disk
         #expect(original.release(ifOn: volume))
-        #expect(!original.release(ifOn: volume))   // 2 回目は何もしない
+        #expect(!original.release(ifOn: volume))   // The second time does nothing
 
         let source = try #require(original.readableURL())
-        #expect(!source.isTemporary)   // 写しは OriginalFile が持ち、なくなるときに消す
+        #expect(!source.isTemporary)   // OriginalFile owns the copy and removes it when it goes away
         #expect(source.url != url)
         let destination = folder.file("edited.png")
         #expect(EditRenderer.export(from: source.url, settings: EditSettings(), to: destination, format: .png))

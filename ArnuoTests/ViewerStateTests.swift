@@ -3,29 +3,29 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// 表示の回転・前後に移れるか・サムネイル一覧・スライドショー・閉じる、などの状態
+/// States such as on-screen rotation, whether navigation is possible, the thumbnail strip, the slideshow and closing
 @MainActor
 @Suite("Viewer state")
 struct ViewerStateTests {
     let folder: TemporaryFolder
     let model: ViewerModel
 
-    /// a.png・b.png・c.png の 3 枚が入ったフォルダを用意する
+    /// Prepares a folder with three images, a.png, b.png and c.png
     init() throws {
         folder = try TemporaryFolder()
         for name in ["a.png", "b.png", "c.png"] {
             try folder.writeImage(name)
         }
         model = ViewerModel()
-        model.addsToRecentDocuments = false   // テストのファイルを「最近開いたファイル」に並べない
-        folder.closesBeforeRemoval(model)     // 後片付けで、フォルダを消す前に画像を閉じる
+        model.addsToRecentDocuments = false   // Don't add the test files to Recent Items
+        folder.closesBeforeRemoval(model)     // When cleaning up, close the image before removing the folder
     }
 
     private var currentName: String? { model.currentURL?.lastPathComponent }
 
-    // MARK: - 回転
+    // MARK: - Rotation
 
-    @Test("右に回すと 1 ずつ増え、4 回で元に戻る")
+    @Test("Rotating right adds 1 each time and returns to the start after 4")
     func rotateRightCycles() {
         model.open(url: folder.file("a.png"))
         #expect(model.currentRotation == 0)
@@ -35,7 +35,7 @@ struct ViewerStateTests {
         }
     }
 
-    @Test("左に回すと、0 から 3 になる")
+    @Test("Rotating left goes from 0 to 3")
     func rotateLeftWraps() {
         model.open(url: folder.file("a.png"))
         model.rotateLeft()
@@ -44,29 +44,29 @@ struct ViewerStateTests {
         #expect(model.currentRotation == 0)
     }
 
-    @Test("回した向きは画像ごとに覚えていて、戻ってきたら同じ向きになる")
+    @Test("Each image's rotation is remembered and restored when coming back")
     func rotationIsPerImage() {
         model.open(url: folder.file("a.png"))
         model.rotateRight()
         model.next()
-        #expect(model.currentRotation == 0)   // b.png は回していない
+        #expect(model.currentRotation == 0)   // b.png isn't rotated
         model.rotateLeft()
         model.previous()
-        #expect(model.currentRotation == 1)   // a.png は右に 1 回
+        #expect(model.currentRotation == 1)   // a.png is rotated right once
         model.next()
-        #expect(model.currentRotation == 3)   // b.png は左に 1 回
+        #expect(model.currentRotation == 3)   // b.png is rotated left once
     }
 
-    @Test("画像を開いていなければ、回しても何も起きない")
+    @Test("Without an open image, rotating does nothing")
     func rotateWithoutImage() {
         let empty = ViewerModel()
         empty.rotateRight()
         #expect(empty.currentRotation == 0)
     }
 
-    // MARK: - 前後に移れるか
+    // MARK: - Whether navigation is possible
 
-    @Test("最初の画像では前へ、最後の画像では次へ移れない")
+    @Test("Can't move to the previous image at the first image, or to the next at the last")
     func canGoAtEnds() {
         model.open(url: folder.file("a.png"))
         #expect(!model.canGoPrevious)
@@ -79,16 +79,16 @@ struct ViewerStateTests {
         #expect(!model.canGoNext)
     }
 
-    @Test("画像を開いていなければ、前へも次へも移れない")
+    @Test("Without an open image, can't move either way")
     func cannotGoWithoutImage() {
         let empty = ViewerModel()
         #expect(!empty.canGoNext)
         #expect(!empty.canGoPrevious)
     }
 
-    // MARK: - サムネイル一覧
+    // MARK: - Thumbnail strip
 
-    @Test("サムネイル一覧を出したり消したりできる")
+    @Test("The thumbnail strip can be shown and hidden")
     func toggleThumbnails() {
         model.open(url: folder.file("a.png"))
         let initial = model.showThumbnails
@@ -98,14 +98,14 @@ struct ViewerStateTests {
         #expect(model.showThumbnails == initial)
     }
 
-    @Test("画像を開いていなければ、サムネイル一覧は出せない")
+    @Test("Without an open image, the thumbnail strip can't be shown")
     func noThumbnailsWithoutImage() {
         let empty = ViewerModel()
         empty.toggleThumbnails()
         #expect(!empty.showThumbnails)
     }
 
-    @Test("スライドショー中は、サムネイル一覧を出し入れできない")
+    @Test("During a slideshow, the thumbnail strip can't be shown or hidden")
     func noThumbnailToggleDuringSlideshow() {
         model.open(url: folder.file("a.png"))
         let initial = model.showThumbnails
@@ -116,7 +116,7 @@ struct ViewerStateTests {
         #expect(model.showThumbnails == initial)
     }
 
-    @Test("一覧の画像をすべて外すと、サムネイル一覧も消える")
+    @Test("Removing all listed images hides the thumbnail strip too")
     func thumbnailsHideWhenListIsEmpty() {
         model.open(url: folder.file("a.png"))
         if !model.showThumbnails { model.toggleThumbnails() }
@@ -124,9 +124,9 @@ struct ViewerStateTests {
         #expect(!model.showThumbnails)
     }
 
-    // MARK: - スライドショー
+    // MARK: - Slideshow
 
-    @Test("スライドショーを始めて、止められる")
+    @Test("A slideshow can be started and stopped")
     func startAndStopSlideshow() {
         model.open(url: folder.file("a.png"))
         model.startSlideshow()
@@ -135,19 +135,19 @@ struct ViewerStateTests {
         #expect(!model.isSlideshowRunning)
     }
 
-    @Test("スライドショー中に画像が 1 枚になったら、スライドショーは止まる")
+    @Test("If only one image is left during a slideshow, it stops")
     func slideshowStopsWithSingleImage() {
         model.open(url: folder.file("a.png"))
         model.startSlideshow()
         model.removeFromList(folder.fileInList("b.png", of: model))
-        #expect(model.isSlideshowRunning)    // まだ 2 枚ある
+        #expect(model.isSlideshowRunning)    // Still two images
         model.removeFromList(folder.fileInList("c.png", of: model))
-        #expect(!model.isSlideshowRunning)   // 1 枚になったので止まる
+        #expect(!model.isSlideshowRunning)   // Down to one, so it stops
     }
 
-    // MARK: - 開く・閉じる
+    // MARK: - Opening and closing
 
-    @Test("画像を開くと、一覧の画像の更新日時を覚える")
+    @Test("Opening an image remembers the listed images' modification dates")
     func openRecordsModificationDates() {
         model.open(url: folder.file("b.png"))
         #expect(model.modificationDates.count == 3)
@@ -156,7 +156,7 @@ struct ViewerStateTests {
         }
     }
 
-    @Test("別のフォルダの画像を開くと、一覧がそのフォルダのものに変わる")
+    @Test("Opening an image in another folder switches the list to that folder")
     func openAnotherFolderReplacesList() throws {
         let other = try TemporaryFolder()
         other.closesBeforeRemoval(model)
@@ -164,14 +164,14 @@ struct ViewerStateTests {
         try other.writeImage("y.png")
         model.open(url: folder.file("a.png"))
 
-        withExtendedLifetime(other) {   // 確かめ終わるまで、フォルダを消さない
+        withExtendedLifetime(other) {   // Don't remove the folder until the checks are done
             model.open(url: x)
             #expect(model.files.map(\.lastPathComponent) == ["x.png", "y.png"])
             #expect(currentName == "x.png")
         }
     }
 
-    @Test("閉じると、一覧も表示中の画像もなくなり、スライドショーも止まる")
+    @Test("Closing clears the list and the shown image, and stops the slideshow")
     func closeResetsEverything() {
         model.open(url: folder.file("b.png"))
         model.startSlideshow()
@@ -182,9 +182,9 @@ struct ViewerStateTests {
         #expect(!model.isSlideshowRunning)
     }
 
-    // MARK: - ズームの状態
+    // MARK: - Zoom state
 
-    @Test("ズームの状態は、変わったものだけを更新する")
+    @Test("Only what changed is updated in the zoom state")
     func zoomStateUpdates() {
         let zoom = ZoomState()
         zoom.update(scale: 0.5, minScale: 0.25, maxScale: 4)
@@ -193,19 +193,19 @@ struct ViewerStateTests {
         #expect(zoom.maxScale == 4)
     }
 
-    @Test("ズームを操作するたびに、操作した回数が増える（縮尺が変わらなくても）")
+    @Test("Each zoom action increases the count, even if the scale doesn't change")
     func userZoomCountIncrements() {
         let zoom = ZoomState()
         #expect(zoom.userZoomCount == 0)
         zoom.noteUserZoom()
         zoom.noteUserZoom()
         #expect(zoom.userZoomCount == 2)
-        #expect(zoom.scale == 1)   // 縮尺は変わらない
+        #expect(zoom.scale == 1)   // The scale doesn't change
     }
 }
 
 private extension TemporaryFolder {
-    /// 一覧に入っている URL（/private/var/… のように、書き方が file(_:) と違うことがあるため）
+    /// The URLs in the list (they may be written differently from file(_:), such as /private/var/…)
     @MainActor
     func fileInList(_ name: String, of model: ViewerModel) -> URL {
         model.files.first { $0.lastPathComponent == name } ?? file(name)

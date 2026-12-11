@@ -3,17 +3,17 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// ウィンドウ下部に横並びで表示するサムネイル一覧
+/// The thumbnail strip shown in a row at the bottom of the window
 struct ThumbnailStrip: View {
     @ObservedObject var model: ViewerModel
 
-    /// サムネイルバーの高さ（サムネイル 84 ＋ 余白 16 ＋ スクロールバー）
+    /// The height of the thumbnail strip (84 for the thumbnail + 16 of margins + the scroll bar)
     static let height: CGFloat = 100 + ThinScroller.thickness
 
-    /// 中央に合わせるスクロールを頼んだ回数。新しく頼んだら、前の頼みの仕上げはしない
+    /// How many times centering was requested. A new request cancels the finishing step of the previous one
     @State private var scrollGeneration = 0
-    /// 帯の中央にあるサムネイルの画像（ScrollView のスクロール位置）。
-    /// 帯が出る前に表示中の画像を入れておくと、最初から中央に合わせた位置で表示される
+    /// The image of the thumbnail in the middle of the strip (the ScrollView's scroll position).
+    /// Setting it to the current image before the strip appears shows it centered from the start
     @State private var centeredURL: URL?
 
     var body: some View {
@@ -25,56 +25,56 @@ struct ThumbnailStrip: View {
                     ForEach(Array(model.files.enumerated()), id: \.element) { item in
                         let isChecked = checked.contains(item.element)
                         ThumbnailCell(url: item.element, modified: model.modificationDates[item.element],
-                                      // 比較表示中は、表示中の画像の印（オレンジの枠）は付けない
+                                      // While comparing, don't mark the current image (orange border)
                                       isSelected: !model.isComparing && item.offset == model.index,
                                       isChecked: isChecked,
-                                      // 比較する画像を選び始めたら、すべてのサムネイルにチェックボックスを出す
+                                      // Once images are being checked for comparison, show checkboxes on all thumbnails
                                       showsCheckbox: !checked.isEmpty,
-                                      // 1 枚だけ表示しているときは、表示中の画像のサムネイルにはチェックボックスを出さない
-                                      // （ほかの画像を選ぶと、表示中の画像も自動で選ばれる）
+                                      // When showing a single image, the current image's thumbnail has no checkbox
+                                      // (checking another image checks the current image automatically)
                                       hidesCheckbox: checked.isEmpty && item.offset == model.index,
                                       checkboxDisabled: !isChecked && selectionFull,
                                       onToggleCheck: { model.toggleCompare(item.element) }) {
                             let selectsImage = model.compareSelection.isEmpty
                             model.thumbnailTapped(item.offset)
-                            // 表示中の画像のサムネイルを押したとき（表示する画像は変わらない）も、中央に合わせる
+                            // Also center when the current image's thumbnail is clicked (the shown image doesn't change)
                             if selectsImage { scrollToSelection(proxy, animated: true) }
                         }
                     }
                 }
-                .scrollTargetLayout()   // サムネイルごとに、スクロール位置（centeredURL）の目印にする
+                .scrollTargetLayout()   // Each thumbnail is a marker for the scroll position (centeredURL)
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 6)
-                // マウスホイールの縦回転を横スクロールに変換し、スクロールバーを細い常時表示の形にする
+                // Turn vertical mouse wheel scrolling into horizontal scrolling, and use a thin, always-visible scroll bar
                 .background(HorizontalWheelScroller())
             }
             .scrollPosition(id: $centeredURL, anchor: .center)
-            // サムネイル（84）＋余白（16）＋スクロールバー（ThinScroller.thickness）
+            // Thumbnail (84) + margins (16) + scroll bar (ThinScroller.thickness)
             .frame(height: Self.height)
-            // 帯の幅が決まったとき（ウィンドウを開いた直後）と変わったときも、表示中の画像を中央に合わせ直す。
-            // 開いた直後は、まだ幅が 0 のうちに頼んだスクロールが、正しい位置にならないため
+            // Also center the current image again when the strip's width is set (right after the window opens) or changes.
+            // Right after opening, a scroll requested while the width is still 0 doesn't land in the right place
             .background(GeometryReader { geometry in
                 Color.clear
                     .onChange(of: geometry.size.width) { scrollToSelection(proxy, animated: false) }
             })
             .onAppear {
-                // 帯が画面に出る前にスクロール位置を決めておき、左の端から中央へ飛んで見えないようにする
+                // Set the scroll position before the strip appears, so it doesn't jump from the left end to the center
                 centeredURL = model.currentURL
                 scrollToSelection(proxy, animated: false)
             }
-            // 番号ではなく画像で見る（別のフォルダの画像を開いて、番号がたまたま同じだったときも動かす）
+            // Watch the image, not the index (so it also moves when an image from another folder happens to have the same index)
             .onChange(of: model.currentURL) {
                 scrollToSelection(proxy, animated: true)
             }
         }
     }
 
-    /// 選択中の画像をなるべく中央に表示
+    /// Shows the selected image as close to the center as possible
     private func scrollToSelection(_ proxy: ScrollViewProxy, animated: Bool) {
         scrollGeneration += 1
         let generation = scrollGeneration
-        // ScrollView のスクロール位置の値も、表示中の画像にそろえておく
+        // Also align the ScrollView's scroll position value with the current image
         if centeredURL != model.currentURL {
             if animated {
                 withAnimation(.easeInOut(duration: 0.25)) { centeredURL = model.currentURL }
@@ -83,8 +83,8 @@ struct ThumbnailStrip: View {
             }
         }
         Task { @MainActor in
-            // 表示中の画像が変わったのと同じ画面の更新の中で頼むと、SwiftUI が無視することがあるので、
-            // 更新が終わってから頼む
+            // SwiftUI may ignore a request made in the same update in which the current image changed,
+            // so request it after the update
             await Task.yield()
             guard generation == scrollGeneration, let url = model.currentURL else { return }
             if animated {
@@ -92,8 +92,8 @@ struct ThumbnailStrip: View {
             } else {
                 proxy.scrollTo(url, anchor: .center)
             }
-            // トラックパッドの慣性スクロールなどにアニメーションが負けたときや、開いた直後でサムネイルの
-            // 並びがまだ整っていなかったときのために、少し待ってから中央へ合わせ直す（すでに中央なら何も動かない）
+            // In case the animation lost to trackpad momentum scrolling, or the thumbnails weren't laid out yet right after
+            // opening, wait a little and center again (nothing moves if it's already centered)
             try? await Task.sleep(for: .milliseconds(350))
             guard generation == scrollGeneration, let url = model.currentURL else { return }
             proxy.scrollTo(url, anchor: .center)
@@ -103,16 +103,16 @@ struct ThumbnailStrip: View {
 
 private struct ThumbnailCell: View {
     let url: URL
-    /// ファイルの更新日時。変わったら（上書きされたら）サムネイルを作り直す
+    /// The file's modification date. When it changes (overwritten), the thumbnail is made again
     let modified: Date?
     let isSelected: Bool
-    /// 比較する画像として選んでいるか（チェックボックス）
+    /// Whether the image is checked for comparison (checkbox)
     let isChecked: Bool
-    /// マウスを重ねていなくても、チェックボックスを出すか（比較する画像を選んでいる間）
+    /// Whether to show the checkbox even without the pointer over it (while images are checked for comparison)
     let showsCheckbox: Bool
-    /// チェックボックスを出さないか（1 枚だけ表示しているときの、表示中の画像）
+    /// Whether to hide the checkbox (the current image while showing a single image)
     let hidesCheckbox: Bool
-    /// チェックボックスを選べないか（比較する画像を上限まで選んでいて、この画像は選んでいないとき）
+    /// Whether the checkbox is disabled (the limit is reached and this image isn't checked)
     let checkboxDisabled: Bool
     let onToggleCheck: () -> Void
     let action: () -> Void
@@ -121,9 +121,9 @@ private struct ThumbnailCell: View {
     @State private var isHovering = false
 
     private var borderColor: Color {
-        if isChecked { return .accentColor }            // 比較する画像として選んでいる
-        if isSelected { return .orange }                // 選択中は別色
-        if isHovering { return .accentColor }           // hover で色変化
+        if isChecked { return .accentColor }            // Checked for comparison
+        if isSelected { return .orange }                // A different color when selected
+        if isHovering { return .accentColor }           // Changes color on hover
         return Color.secondary.opacity(0.35)
     }
 
@@ -141,9 +141,9 @@ private struct ThumbnailCell: View {
             }
             .background(Color.secondary.opacity(0.08))
             .clipShape(shape)
-            // 選択中と hover 中は同じ太さ（3pt）。それ以外は細い枠（2pt）
+            // Selected and hovered thumbnails have the same width (3pt). Others have a thin border (2pt)
             .overlay(shape.strokeBorder(borderColor, lineWidth: isSelected || isChecked || isHovering ? 3 : 2))
-            // 右上のチェックボックス（比較する画像を選ぶ）。マウスを重ねたときと、選んでいる間に出す
+            // The checkbox at the top right (to check the image for comparison). Shown on hover and while checked
             .overlay(alignment: .topTrailing) {
                 if !hidesCheckbox, isHovering || isChecked || showsCheckbox {
                     CompareCheckbox(isChecked: isChecked, disabled: checkboxDisabled, action: onToggleCheck)
@@ -156,15 +156,15 @@ private struct ThumbnailCell: View {
             .help(url.lastPathComponent)
             .task(id: ThumbnailKey(url: url, modified: modified)) {
                 let image = await Thumbnailer.thumbnail(for: url, modified: modified)
-                // 取り消された（見えなくなった、上書きされて作り直しが始まった）ときは書き換えない。
-                // 取り消された側が遅れて nil を書き、新しいサムネイルを消してしまわないように
+                // Don't write if cancelled (scrolled out of view, or overwritten and being made again),
+                // so a late nil from the cancelled side doesn't clear the new thumbnail
                 guard !Task.isCancelled else { return }
                 thumbnail = image
             }
     }
 }
 
-/// サムネイルの右上に出す、比較する画像を選ぶためのチェックボックス
+/// The checkbox at the top right of a thumbnail, to check the image for comparison
 private struct CompareCheckbox: View {
     let isChecked: Bool
     let disabled: Bool
@@ -195,20 +195,20 @@ private struct CompareCheckbox: View {
     }
 }
 
-/// ポインターがサムネイル一覧の上にあるとき、マウスホイールの縦回転で横にスクロールさせる
+/// Scrolls sideways with vertical mouse wheel movement while the pointer is over the thumbnail strip.
 ///
-/// SwiftUI の横向き ScrollView は縦ホイールに反応しないので、
-/// 内側に置いたこのビューから外側の NSScrollView を見つけて直接スクロールする
+/// SwiftUI's horizontal ScrollView doesn't react to the vertical wheel, so this view placed inside it
+/// finds the enclosing NSScrollView and scrolls it directly
 private struct HorizontalWheelScroller: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { WheelView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class WheelView: NSView {
-        // deinit（メインアクターの外）から外せるよう nonisolated(unsafe) にしている
+        // nonisolated(unsafe) so it can be removed in deinit (outside the main actor)
         nonisolated(unsafe) private var monitor: Any?
         nonisolated(unsafe) private var styleObserver: NSObjectProtocol?
 
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }   // クリックはサムネイルへ通す
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }   // Let clicks through to the thumbnails
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -220,14 +220,14 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
                 }
             }
             if window != nil {
-                // 外側の NSScrollView ができあがってから設定する
+                // Set it up once the enclosing NSScrollView exists
                 DispatchQueue.main.async { [weak self] in self?.configureScroller() }
                 if styleObserver == nil {
-                    // システム設定の「スクロールバーを表示」が変わると元に戻されるので、かけ直す
+                    // Changing Show scroll bars in System Settings resets it, so apply it again
                     styleObserver = NotificationCenter.default.addObserver(
                         forName: NSScroller.preferredScrollerStyleDidChangeNotification,
                         object: nil, queue: .main) { [weak self] _ in
-                            // 通知はメインキューで届く
+                            // Notifications arrive on the main queue
                             MainActor.assumeIsolated { self?.configureScroller() }
                         }
                 }
@@ -239,17 +239,17 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
             configureScroller()
         }
 
-        /// スクロールバーを、オーバーレイ形式で hover したときと同じ太さの細いバーにする。
-        /// 一覧がはみ出すときだけ表示し、表示するときはスクロールしていなくても常に出しておく
+        /// Makes the scroll bar a thin bar as wide as an overlay scroll bar on hover.
+        /// Shown only when the thumbnails overflow, and then always, even when not scrolling
         private func configureScroller() {
             guard let scrollView = enclosingScrollView else { return }
             if !(scrollView.horizontalScroller is ThinScroller) {
                 scrollView.horizontalScroller = ThinScroller()
             }
-            // オーバーレイ形式は使わない（スクロール中しか出ないため）
+            // Don't use the overlay style (it only appears while scrolling)
             if scrollView.scrollerStyle != .legacy { scrollView.scrollerStyle = .legacy }
             if !scrollView.hasHorizontalScroller { scrollView.hasHorizontalScroller = true }
-            if !scrollView.autohidesScrollers { scrollView.autohidesScrollers = true }   // はみ出さないときは出さない
+            if !scrollView.autohidesScrollers { scrollView.autohidesScrollers = true }   // Hide it when nothing overflows
         }
 
         deinit {
@@ -270,15 +270,15 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
                   let documentView = scrollView.documentView else { return event }
             let point = scrollView.convert(event.locationInWindow, from: nil)
             guard scrollView.bounds.contains(point) else { return event }
-            // トラックパッドの横スワイプや Shift+ホイールなど、横方向の入力はそのまま任せる
+            // Leave horizontal input, such as trackpad swipes and Shift+wheel, as it is
             guard abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) else { return event }
 
-            // 通常のマウスホイールは 1 目盛りの量が小さいので拡大する
+            // A regular mouse wheel moves little per notch, so amplify it
             let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 20
             let clip = scrollView.contentView
             let maxX = max(0, documentView.frame.width - clip.bounds.width)
             var origin = clip.bounds.origin
-            origin.x = min(max(origin.x - delta, 0), maxX)   // 下に回すと右へ進む
+            origin.x = min(max(origin.x - delta, 0), maxX)   // Scrolling down moves to the right
             clip.scroll(to: origin)
             scrollView.reflectScrolledClipView(clip)
             return nil
@@ -286,7 +286,7 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
     }
 }
 
-/// サムネイルの読み込みとキャッシュのキー（ファイルと更新日時の組み合わせ）
+/// The key for loading and caching thumbnails (the file and its modification date)
 struct ThumbnailKey: Hashable {
     let url: URL
     let modified: Date?
@@ -296,17 +296,17 @@ struct ThumbnailKey: Hashable {
     }
 }
 
-/// サムネイル一覧用の細いスクロールバー
+/// A thin scroll bar for the thumbnail strip.
 ///
-/// macOS のオーバーレイ形式のスクロールバーに hover したときと同じくらいの太さで、
-/// 常に表示する。溝はごく薄く、つまみは角の丸い棒で描く
+/// About as wide as macOS's overlay scroll bar on hover, and always visible.
+/// The track is very faint, and the knob is drawn as a rounded bar
 final class ThinScroller: NSScroller {
-    /// スクロールバー全体の太さ
+    /// The width of the whole scroll bar
     static let thickness: CGFloat = 11
-    /// つまみと溝の、スクロールバーの縁からの余白
+    /// The inset of the knob and the track from the scroll bar's edges
     private static let inset: CGFloat = 2
 
-    // オーバーレイ形式にならないようにする（常に表示するため）
+    // Don't use the overlay style (so it's always visible)
     override class var isCompatibleWithOverlayScrollers: Bool { false }
 
     override class func scrollerWidth(for controlSize: NSControl.ControlSize,
@@ -314,14 +314,14 @@ final class ThinScroller: NSScroller {
         thickness
     }
 
-    /// ダークモード・ライトモードが切り替わったら、つまみと溝の色を描き直す
+    /// Redraws the knob and the track when switching between dark and light mode
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // 標準の背景や枠線は描かない
+        // Don't draw the standard background or border
         drawKnobSlot(in: bounds, highlight: false)
         drawKnob()
     }
@@ -343,8 +343,8 @@ final class ThinScroller: NSScroller {
 }
 
 enum Thumbnailer {
-    /// ICO・ICNS は 1 つのファイルに複数の大きさの画像が入っていて、先頭が小さい画像のことがある。
-    /// いちばん大きい画像の番号を返す（それ以外の形式は先頭の 0）
+    /// ICO and ICNS files contain images of several sizes, and the first may be a small one.
+    /// Returns the index of the largest image (0 for other formats)
     static func largestImageIndex(of source: CGImageSource, url: URL) -> Int {
         guard ImageFormat.multiSizeIcon.contains(url.pathExtension.lowercased()) else { return 0 }
         var best = 0
@@ -361,23 +361,23 @@ enum Thumbnailer {
         return best
     }
 
-    /// サムネイルの長い辺のピクセル数。
-    /// 一覧のサムネイルは 84pt 角（画像の部分は余白を除いて 74pt）なので、Retina でも 200 ピクセルあれば足りる
+    /// The long side of a thumbnail, in pixels.
+    /// Thumbnails in the strip are 84pt squares (74pt for the image without margins), so 200 pixels is enough even on Retina
     static let defaultMaxPixel: CGFloat = 200
 
-    /// サムネイルの保存先。使うメモリの合計に上限を設け、超えたら古いものから捨てる
-    /// （200 ピクセルのサムネイルなら 1 枚およそ 0.1〜0.16 MB なので、1,000 枚以上を保存できる）
-    /// NSCache は複数のスレッドから使っても安全なので、nonisolated(unsafe) にしている
+    /// Where thumbnails are kept. Total memory is capped, and the oldest are discarded beyond it
+    /// (a 200-pixel thumbnail is about 0.1 to 0.16 MB, so more than 1,000 can be kept).
+    /// NSCache is safe to use from several threads, so it's nonisolated(unsafe)
     nonisolated(unsafe) private static let cache: NSCache<NSString, NSImage> = {
         let cache = NSCache<NSString, NSImage>()
         cache.totalCostLimit = 200 * 1024 * 1024   // 200 MB
         return cache
     }()
 
-    /// 埋め込みの小さな画像を使わず、初めから元の画像からサムネイルを作る形式か。
-    /// HEIF（HEIC を含む）・AVIF・JPEG XL は、埋め込みの画像から作ろうとすると失敗してエラーのログが出ることが多い。
-    /// 失敗すると、画像をまるごと読み込む最後の手段に回ってしまい、メモリを多く使い、描くときにも時間がかかる。
-    /// Photoshop（PSD）に埋め込まれた画像はとても小さく、サムネイルがぼやけるので、これも元の画像から作る
+    /// Formats whose thumbnails are made from the full image from the start, without the embedded small image.
+    /// For HEIF (including HEIC), AVIF and JPEG XL, making one from the embedded image often fails and logs errors.
+    /// On failure it falls back to loading the whole image, which uses more memory and takes longer to draw.
+    /// Images embedded in Photoshop (PSD) files are very small and make blurry thumbnails, so these are made from the full image too
     static func makesThumbnailFromImage(_ source: CGImageSource) -> Bool {
         guard let type = CGImageSourceGetType(source) as String?,
               let utType = UTType(type) else { return false }
@@ -386,47 +386,47 @@ enum Thumbnailer {
         return fromImage.contains { utType.conforms(to: $0) }
     }
 
-    /// 更新日時もキャッシュのキーに含め、上書きされたファイルは新しく作り直す
+    /// The modification date is part of the cache key, so an overwritten file gets a new thumbnail
     static func thumbnail(for url: URL, modified: Date? = nil,
                           maxPixel: CGFloat = Thumbnailer.defaultMaxPixel) async -> NSImage? {
         let key = ThumbnailKey(url: url, modified: modified).cacheKey
         if let cached = cache.object(forKey: key) { return cached }
-        // サムネイルの帯を素早くスクロールして見えなくなったものは、読み込みを始めない
-        // （通り過ぎたサムネイルの読み込みが、いま見えているものより先に進まないように）
+        // Don't start loading thumbnails that scrolled out of view quickly
+        // (so loading thumbnails scrolled past doesn't get ahead of the ones now visible)
         guard !Task.isCancelled else { return nil }
         let work = Task.detached(priority: .utility) { () -> (image: NSImage, cost: Int)? in
-            // 順番を待っている間に取り消されたら、読まずに終える
+            // If cancelled while waiting its turn, finish without loading
             guard !Task.isCancelled else { return nil }
             let options: [CFString: Any] = [
-                // 写真に埋め込まれた小さな画像があればそれを使い、画像全体のデコードを避ける
+                // Use the small image embedded in the photo if there is one, to avoid decoding the whole image
                 kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxPixel
             ]
-            // 元の画像から作るときの設定
+            // Options for making it from the full image
             var alwaysOptions = options
             alwaysOptions[kCGImageSourceCreateThumbnailFromImageIfAbsent] = nil
             alwaysOptions[kCGImageSourceCreateThumbnailFromImageAlways] = true
             if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                case let index = Thumbnailer.largestImageIndex(of: source, url: url),
                let cg = Thumbnailer.makesThumbnailFromImage(source)
-                   // HEIF・AVIF・JPEG XL・PSD は、埋め込みの画像が使えない・小さすぎることが多いので、初めから元の画像から作る
+                   // HEIF, AVIF, JPEG XL and PSD often have no usable or too small an embedded image, so make it from the full image from the start
                    ? CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary)
-                   // それ以外は埋め込みの小さな画像を使い、失敗したら元の画像から作る
+                   // Otherwise use the embedded small image, and make it from the full image if that fails
                    : CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
                        ?? CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary) {
-                // メモリ上の大きさ（1 ピクセル 4 バイト）を、保存先の上限の計算に使う
+                // The size in memory (4 bytes per pixel), used for the cache limit
                 let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
                 return (image, cg.bytesPerRow * cg.height)
             }
-            // SVG など ImageIO で扱えない形式。サムネイルの大きさで描いたときの量を目安にする
+            // Formats ImageIO can't handle, such as SVG. Estimate from the size when drawn at the thumbnail size
             guard let image = NSImage(contentsOf: url) else { return nil }
             let size = image.size
             let scale = min(1, maxPixel / max(size.width, size.height, 1))
             let cost = Int(size.width * scale) * Int(size.height * scale) * 4
             return (image, max(cost, 1))
         }
-        // 呼んだ側（サムネイルの表示）が取り消されたら、裏の読み込みも取り消す
+        // If the caller (the thumbnail view) is cancelled, cancel the background loading too
         let result = await withTaskCancellationHandler {
             await work.value
         } onCancel: {

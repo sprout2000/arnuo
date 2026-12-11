@@ -1,39 +1,39 @@
 import AppKit
 import Vision
 
-// テキストの読み取り: 画像の中の文字を、macOS の Vision で読み取る
+// Text recognition: reads the text in an image with macOS's Vision framework
 extension ViewerModel {
-    // MARK: テキストの読み取り
+    // MARK: Text recognition
 
-    /// 表示中の画像の文字を読み取り、パネルに出す
+    /// Recognizes the text in the current image and shows it in a panel
     func recognizeTextInCurrentImage() {
         guard canExport, let url = currentURL else { return }
         textRecognitionTarget = TextRecognitionTarget(url: url, quarterTurns: currentRotation)
     }
 
-    /// 画像の中の文字を読み取る（macOS の Vision を使う。処理は Mac の中で行う）。1 行ずつの文字の並び
+    /// Recognizes the text in an image (with macOS's Vision, on the Mac). The text, one line per element
     nonisolated static func recognizeText(in url: URL, quarterTurns: Int) -> [String] {
         guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: 4096) else { return [] }
         return TextRecognizer.recognize(in: image)
     }
 }
 
-/// 「テキストの読み取り」のパネルに出す画像
+/// The image to show in the Recognize Text panel
 struct TextRecognitionTarget: Identifiable {
     let id = UUID()
     let url: URL
     let quarterTurns: Int
 }
 
-/// 画像の中の文字を読み取る（Live Text と同じ、macOS の Vision の文字認識）
+/// Recognizes the text in an image (Vision's text recognition, the same technology as Live Text)
 enum TextRecognizer {
-    /// 読み取った文字。1 行ずつ、上から順に並べる
+    /// The recognized text, one line per element, from top to bottom
     static func recognize(in image: CGImage) -> [String] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         request.automaticallyDetectsLanguage = true
-        // 使っている言語を優先し、日本語と英語も読めるようにする（Vision が対応している言語だけ）
+        // Prefer the user's languages, and also read Japanese and English (only languages Vision supports)
         let supported = (try? request.supportedRecognitionLanguages()) ?? []
         var languages: [String] = []
         for language in Locale.preferredLanguages + ["ja-JP", "en-US", "zh-Hans", "zh-Hant", "ko-KR"] {
@@ -48,7 +48,7 @@ enum TextRecognizer {
         } catch {
             return []
         }
-        // Vision の位置は左下が原点。上の行から順に、同じ高さなら左から並べる
+        // Vision's origin is at the bottom left. Order from the top line, and left to right on the same line
         let observations = (request.results ?? []).sorted { a, b in
             if abs(a.boundingBox.midY - b.boundingBox.midY) > min(a.boundingBox.height, b.boundingBox.height) / 2 {
                 return a.boundingBox.midY > b.boundingBox.midY

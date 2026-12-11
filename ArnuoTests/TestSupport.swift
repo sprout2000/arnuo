@@ -4,10 +4,10 @@ import ImageIO
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// テスト用の一時フォルダ。テストごとに新しく作り、終わったら消す
+/// A temporary folder for tests, made fresh for each test and removed afterward
 final class TemporaryFolder {
     let url: URL
-    /// フォルダを消す直前に呼ぶ後片付け（画像を開いていた ViewerModel を閉じるなど）
+    /// Cleanup run just before removing the folder (such as closing a ViewerModel that had images open)
     var beforeRemoval: (@MainActor @Sendable () -> Void)?
 
     init() throws {
@@ -17,15 +17,15 @@ final class TemporaryFolder {
     }
 
     deinit {
-        // 先に画像を閉じてフォルダの見張りをやめてから、フォルダを消す
-        // （逆の順だと、見張りが「画像が見つかりません」の警告を出してしまう）
+        // Close the images and stop watching the folder first, then remove the folder
+        // (in the reverse order, the watcher would show the "image can't be found" warning)
         guard let beforeRemoval else {
             try? FileManager.default.removeItem(at: url)
             return
         }
-        // 画像を閉じる処理はメインアクターで行う。
-        // deinit はメインスレッドで呼ばれるとは限らない（テストの後片付けは裏のスレッドで行われることがある）ので、
-        // メインスレッドならその場で、そうでなければメインアクターに頼んでから、フォルダを消す
+        // Closing images happens on the main actor.
+        // deinit isn't always called on the main thread (test cleanup may run on a background thread), so
+        // on the main thread do it right away, otherwise ask the main actor, and then remove the folder
         let url = url
         if Thread.isMainThread {
             MainActor.assumeIsolated { beforeRemoval() }
@@ -38,21 +38,21 @@ final class TemporaryFolder {
         }
     }
 
-    /// このフォルダの画像を開く model を、フォルダを消す前に閉じるようにする
+    /// Makes the model that opens images in this folder close them before the folder is removed
     @MainActor
     func closesBeforeRemoval(_ model: ViewerModel) {
         beforeRemoval = { [model] in model.close() }
     }
 
-    /// フォルダの中のファイルの URL
+    /// The URL of a file in the folder
     func file(_ name: String) -> URL {
         url.appendingPathComponent(name)
     }
 
-    /// 単色の画像ファイルを作る
+    /// Makes a single-color image file
     /// - Parameters:
-    ///   - type: 保存する形式（.png、.jpeg など）
-    ///   - orientation: EXIF の向き（1〜8）。JPEG のときだけ記録される
+    ///   - type: The format to save in (.png, .jpeg and so on)
+    ///   - orientation: The EXIF orientation (1 to 8). Recorded only for JPEG
     @discardableResult
     func writeImage(_ name: String, width: Int = 40, height: Int = 20,
                     type: UTType = .png, orientation: Int? = nil) throws -> URL {
@@ -69,7 +69,7 @@ final class TemporaryFolder {
         return url
     }
 
-    /// 複数の大きさの画像が入った ICO ファイルを作る
+    /// Makes an ICO file with images of several sizes
     @discardableResult
     func writeIcon(_ name: String, sizes: [Int]) throws -> URL {
         let url = file(name)
@@ -84,7 +84,7 @@ final class TemporaryFolder {
         return url
     }
 
-    /// 2 コマの APNG（くり返し再生する、1 コマ 0.1 秒）を作る
+    /// Makes a two-frame APNG (looping, 0.1 seconds per frame)
     @discardableResult
     func writeAPNG(_ name: String, width: Int = 40, height: Int = 20) throws -> URL {
         let url = file(name)
@@ -104,7 +104,7 @@ final class TemporaryFolder {
         return url
     }
 
-    /// 文字だけのファイルを作る
+    /// Makes a text-only file
     @discardableResult
     func writeText(_ name: String, _ text: String, encoding: String.Encoding = .utf8) throws -> URL {
         let url = file(name)
@@ -113,7 +113,7 @@ final class TemporaryFolder {
         return url
     }
 
-    /// サブフォルダを作る
+    /// Makes a subfolder
     @discardableResult
     func makeFolder(_ name: String) throws -> URL {
         let url = file(name)
@@ -123,7 +123,7 @@ final class TemporaryFolder {
 }
 
 enum TestImage {
-    /// 単色の CGImage を作る
+    /// Makes a single-color CGImage
     static func make(width: Int, height: Int) throws -> CGImage {
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -143,7 +143,7 @@ enum TestError: Error {
     case cannotCreateFile
 }
 
-/// 最小限の SVG
+/// A minimal SVG
 let minimalSVG = """
 <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>
 """

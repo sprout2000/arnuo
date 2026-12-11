@@ -4,7 +4,7 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// 共有するファイル（回して見ているときは、回した向きのコピー）
+/// The file to share (a rotated copy when rotated on screen)
 @MainActor
 @Suite("Share")
 struct ShareTests {
@@ -14,60 +14,60 @@ struct ShareTests {
         model.addsToRecentDocuments = false
     }
 
-    /// 画像ファイルの EXIF の向き
+    /// An image file's EXIF orientation
     private func orientation(of url: URL) throws -> Int {
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
         let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         return props?[kCGImagePropertyOrientation] as? Int ?? 1
     }
 
-    /// 向きを反映した見た目の大きさ
+    /// The displayed size with the orientation applied
     private func displayedSize(of url: URL) throws -> CGSize {
         try #require(CanvasView.decodeImage(at: url)).size
     }
 
-    // MARK: - 向きの計算
+    // MARK: - Orientation calculations
 
-    @Test("右に1回まわしたときの EXIF の向き", arguments: [
-        (1, 6), (6, 3), (3, 8), (8, 1),   // 反転なし: 0° → 90° → 180° → 270° → 0°
-        (2, 7), (7, 4), (4, 5), (5, 2),   // 左右反転を含む向き
+    @Test("The EXIF orientation after one turn to the right", arguments: [
+        (1, 6), (6, 3), (3, 8), (8, 1),   // Without mirroring: 0° → 90° → 180° → 270° → 0°
+        (2, 7), (7, 4), (4, 5), (5, 2),   // Orientations that include a horizontal mirror
     ])
     func rotatedOrientationOnce(from: Int, to: Int) {
         #expect(ViewerModel.rotatedOrientation(from, quarterTurns: 1) == to)
     }
 
-    @Test("4回まわすと元の向きに戻る", arguments: 1...8)
+    @Test("Four turns return to the original orientation", arguments: 1...8)
     func rotatedOrientationFullTurn(orientation: Int) {
         #expect(ViewerModel.rotatedOrientation(orientation, quarterTurns: 4) == orientation)
         #expect(ViewerModel.rotatedOrientation(orientation, quarterTurns: 0) == orientation)
     }
 
-    // MARK: - 回した向きのコピー
+    // MARK: - Rotated copies
 
-    @Test("JPEG は、向きの情報だけを書き換えてコピーする")
+    @Test("JPEG is copied with only the orientation rewritten")
     func rotatedCopyOfJPEG() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("photo.jpg", width: 40, height: 20, type: .jpeg)
         let out = try TemporaryFolder()
 
         let copy = try #require(ViewerModel.makeRotatedCopy(of: url, quarterTurns: 1, in: out.url))
-        #expect(copy.lastPathComponent == "photo.jpg")   // 名前と形式はそのまま
-        #expect(try orientation(of: copy) == 6)          // 右に 90°
+        #expect(copy.lastPathComponent == "photo.jpg")   // The name and format stay the same
+        #expect(try orientation(of: copy) == 6)          // 90° to the right
         #expect(try displayedSize(of: copy) == CGSize(width: 20, height: 40))
     }
 
-    @Test("もともと向きの情報がある JPEG は、その向きにさらに回した向きになる")
+    @Test("A JPEG that already has an orientation is rotated further from it")
     func rotatedCopyOfOrientedJPEG() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("photo.jpg", width: 40, height: 20, type: .jpeg, orientation: 6)
         let out = try TemporaryFolder()
 
         let copy = try #require(ViewerModel.makeRotatedCopy(of: url, quarterTurns: 1, in: out.url))
-        #expect(try orientation(of: copy) == 3)   // 90° ＋ 90° ＝ 180°
+        #expect(try orientation(of: copy) == 3)   // 90° + 90° = 180°
         #expect(try displayedSize(of: copy) == CGSize(width: 40, height: 20))
     }
 
-    @Test("PNG は、回した画像を PNG で書き出す")
+    @Test("PNG is written as a rotated PNG")
     func rotatedCopyOfPNG() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("image.png", width: 40, height: 20)
@@ -75,11 +75,11 @@ struct ShareTests {
 
         let copy = try #require(ViewerModel.makeRotatedCopy(of: url, quarterTurns: 3, in: out.url))
         #expect(copy.lastPathComponent == "image.png")
-        #expect(try orientation(of: copy) == 1)   // 画像そのものを回してある
+        #expect(try orientation(of: copy) == 1)   // The image itself is rotated
         #expect(try displayedSize(of: copy) == CGSize(width: 20, height: 40))
     }
 
-    @Test("PNG 以外の形式（GIF など）も、回した画像を PNG で書き出す")
+    @Test("Formats other than PNG (such as GIF) are also written as a rotated PNG")
     func rotatedCopyOfGIF() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("anime.gif", width: 40, height: 20, type: .gif)
@@ -90,7 +90,7 @@ struct ShareTests {
         #expect(try displayedSize(of: copy) == CGSize(width: 20, height: 40))
     }
 
-    @Test("読めないファイルのコピーは作らない")
+    @Test("No copy is made of an unreadable file")
     func noRotatedCopyOfUnreadableFile() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeText("fake.png", "not an image")
@@ -99,14 +99,14 @@ struct ShareTests {
         #expect(ViewerModel.makeRotatedCopy(of: url, quarterTurns: 1, in: out.url) == nil)
     }
 
-    // MARK: - 共有するファイル
+    // MARK: - The file to share
 
-    @Test("画像を開いていないときは、共有するものがない")
+    @Test("Without an open image, there's nothing to share")
     func noShareURLWithoutImage() {
         #expect(model.shareURL == nil)
     }
 
-    @Test("回していないときは、元のファイルを共有する")
+    @Test("When not rotated, the original file is shared")
     func shareOriginalWhenNotRotated() throws {
         let folder = try TemporaryFolder()
         folder.closesBeforeRemoval(model)
@@ -115,14 +115,14 @@ struct ShareTests {
         #expect(model.shareURL == model.currentURL)
     }
 
-    @Test("回して見ているときは、回した向きのコピーを共有する")
+    @Test("When rotated on screen, a rotated copy is shared")
     func shareRotatedCopy() async throws {
         let folder = try TemporaryFolder()
         folder.closesBeforeRemoval(model)
         model.open(url: try folder.writeImage("a.jpg", width: 40, height: 20, type: .jpeg))
         model.rotateRight()
 
-        // コピーは裏で作られるので、できるまで待つ（最大 5 秒）
+        // The copy is made in the background, so wait until it's ready (up to 5 seconds)
         for _ in 0..<100 where model.shareURL == nil {
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -131,7 +131,7 @@ struct ShareTests {
         #expect(shared.lastPathComponent == "a.jpg")
         #expect(try displayedSize(of: shared) == CGSize(width: 20, height: 40))
 
-        // 4回まわして元の向きに戻すと、元のファイルを共有する
+        // After four turns back to the original orientation, the original file is shared
         model.rotateRight()
         model.rotateRight()
         model.rotateRight()

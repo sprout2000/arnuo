@@ -3,9 +3,9 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - 名前を付けて保存・画像のサイズ変更・ほかのアプリで開く
+// MARK: - Save As, Resize Image and Open With
 
-/// 「名前を付けて保存」と「画像のサイズ変更」で書き出せる形式
+/// Formats that Save As and Resize Image can write
 enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     case jpeg, png, heic, tiff
 
@@ -20,7 +20,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// 保存の画面の「形式」に出す名前
+    /// The name shown for Format in the save dialog
     var title: String {
         switch self {
         case .jpeg: "JPEG"
@@ -39,7 +39,7 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// 元の画像に合う形式。そのままでは書き出せない形式なら、写真（RAW）は JPEG、それ以外は PNG にする
+    /// The format matching the original image. If it can't be written as is, JPEG for photos (RAW) and PNG otherwise
     nonisolated static func matching(_ url: URL) -> ExportFormat {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let identifier = CGImageSourceGetType(source) as String?,
@@ -51,15 +51,15 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-// 名前を付けて保存・画像のサイズ変更・画像をコピー・壁紙に設定・ほかのアプリで開く
+// Save As, Resize Image, Copy Image, Set as Desktop Picture and Open With
 extension ViewerModel {
-    /// 名前を付けて保存・サイズ変更・ほかのアプリで開くを使えるか
-    /// （比較表示中やスライドショー中は、どの画像が対象かがはっきりしないので使えない）
+    /// Whether Save As, Resize Image and Open With can be used
+    /// (not while comparing or during a slideshow, since it's unclear which image they apply to)
     var canExport: Bool {
         currentURL != nil && !isComparing && !isSlideshowRunning && !isEditing
     }
 
-    /// 表示中の画像を、名前と形式を選んで保存する。回して見ていれば、その向きで保存する
+    /// Saves the current image, choosing the name and format. If it's rotated on screen, it's saved in that orientation
     func saveAs() {
         guard canExport, let url = currentURL else { return }
         let quarterTurns = currentRotation
@@ -69,7 +69,7 @@ extension ViewerModel {
         })
     }
 
-    /// 表示中の画像を、指定した大きさに縮小して保存する（元のファイルは変えない）
+    /// Saves the current image scaled down to the given size (the original file isn't changed)
     func saveResized(width: Int, height: Int) {
         guard canExport, let url = currentURL else { return }
         let quarterTurns = currentRotation
@@ -80,19 +80,19 @@ extension ViewerModel {
         })
     }
 
-    /// サイズ変更の元にする、表示中の画像の大きさ（EXIF の向きと、表示上の回転を反映したピクセル数）
+    /// The size of the current image to resize from (pixels, with the EXIF orientation and the on-screen rotation applied)
     var currentExportSize: (width: Int, height: Int)? {
         guard let url = currentURL else { return nil }
         return Self.exportSize(of: url, quarterTurns: currentRotation)
     }
 
-    /// 保存の画面を出し、選んだ場所と形式で書き出す
+    /// Shows the save dialog and writes to the chosen location and format
     /// - Parameters:
-    ///   - url: 元の画像（最初に出す名前と形式、保存先のフォルダに使う）
-    ///   - directory: 最初に開くフォルダ（省略すると url のフォルダ）。なくなっていたら「ピクチャ」を開く
-    ///   - export: 書き出す処理（裏のスレッドで動かす）
-    ///   - started: 保存先が決まり、書き出しを始めるときに呼ぶ
-    ///   - completion: 書き出しが終わったときに呼ぶ（保存できたか）
+    ///   - url: The original image (for the suggested name and format, and the folder to save in)
+    ///   - directory: The folder to open first (url's folder if omitted). Opens Pictures if it no longer exists
+    ///   - export: The writing work (runs on a background thread)
+    ///   - started: Called when the destination is chosen and writing starts
+    ///   - completion: Called when writing finishes (whether it was saved)
     func presentSavePanel(for url: URL, directory: URL? = nil, size: (width: Int, height: Int)?, suffix: String? = nil,
                                   preferredFormat: ExportFormat? = nil,
                                   started: (() -> Void)? = nil,
@@ -122,7 +122,7 @@ extension ViewerModel {
                     informativeText: url.lastPathComponent, asSheet: false)
     }
 
-    /// 保存の画面に最初に出す名前。サイズ変更では、名前の後ろに大きさを付ける（例: photo-1280x853.jpg）
+    /// The name suggested in the save dialog. For Resize Image, the size is appended (e.g. photo-1280x853.jpg)
     nonisolated static func exportFileName(for url: URL, format: ExportFormat,
                                            size: (width: Int, height: Int)?, suffix: String? = nil) -> String {
         var name = url.deletingPathExtension().lastPathComponent
@@ -131,41 +131,41 @@ extension ViewerModel {
         return name + "." + format.fileExtension
     }
 
-    /// 画像の大きさ（EXIF の向きと、表示上の回転を反映したピクセル数）
+    /// The image's size (pixels, with the EXIF orientation and the on-screen rotation applied)
     nonisolated static func exportSize(of url: URL, quarterTurns: Int) -> (width: Int, height: Int)? {
         guard let size = ImageSize.pixelSize(of: url) else { return nil }
         return quarterTurns % 2 == 0 ? size : (size.height, size.width)
     }
 
-    /// 幅を決めたときの高さ（縦横の比を保つ。1 ピクセル未満にはしない）
+    /// The height for a given width (keeping the aspect ratio, at least 1 pixel)
     nonisolated static func resizedHeight(forWidth width: Int, original: (width: Int, height: Int)) -> Int {
         guard original.width > 0 else { return 1 }
         return max(1, Int((Double(width) * Double(original.height) / Double(original.width)).rounded()))
     }
 
-    /// 高さを決めたときの幅（縦横の比を保つ。1 ピクセル未満にはしない）
+    /// The width for a given height (keeping the aspect ratio, at least 1 pixel)
     nonisolated static func resizedWidth(forHeight height: Int, original: (width: Int, height: Int)) -> Int {
         guard original.height > 0 else { return 1 }
         return max(1, Int((Double(height) * Double(original.width) / Double(original.height)).rounded()))
     }
 
-    /// 画像を書き出す。EXIF の向きと表示上の回転を画像そのものに反映し、maxPixel があれば長い辺をその大きさに縮める。
-    /// Exif・GPS などの情報は引き継ぐ。元のファイルに上書きするときも、書き終えてから入れ替えるので安全
+    /// Writes an image. Applies the EXIF orientation and the on-screen rotation to the image itself, and scales the long side down to maxPixel if given.
+    /// Exif, GPS and other information is kept. Overwriting the original is safe too, since the file is replaced only after it's fully written
     nonisolated static func exportImage(from url: URL, quarterTurns: Int, maxPixel: Int?,
                                         to destinationURL: URL, format: ExportFormat) -> Bool {
         guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel) else { return false }
         return writeImage(image, metadataFrom: url, to: destinationURL, format: format)
     }
 
-    /// 画像をファイルに書き出す。元の画像の Exif などの情報を引き継ぐ。
-    /// 同じフォルダの隠しファイルに書き終えてから入れ替えるので、上書きでも途中で失敗して壊れることはない
+    /// Writes an image to a file, keeping the original image's Exif and other information.
+    /// It's written to a hidden file in the same folder first and then swapped in, so even an overwrite can't be left half-written
     nonisolated static func writeImage(_ image: CGImage, metadataFrom url: URL,
                                        to destinationURL: URL, format: ExportFormat) -> Bool {
-        // JPEG は透明を扱えないので、透明な部分は白にする（そのままだと黒になる）
+        // JPEG can't store transparency, so make transparent areas white (they'd be black otherwise)
         var image = image
         if format == .jpeg, let flattened = flattenedOnWhite(image) { image = flattened }
         let folder = destinationURL.deletingLastPathComponent()
-        // 同じフォルダの隠しファイルに書いてから入れ替える（一覧には出ない）
+        // Write to a hidden file in the same folder, then swap it in (it doesn't appear in the list)
         let temporaryURL = folder.appendingPathComponent(".arnuo-\(UUID().uuidString).\(format.fileExtension)")
         guard let destination = CGImageDestinationCreateWithURL(
             temporaryURL as CFURL, format.type.identifier as CFString, 1, nil) else { return false }
@@ -187,14 +187,14 @@ extension ViewerModel {
         }
     }
 
-    /// 書き出す画像に付ける情報。元の画像の Exif・GPS・IPTC を引き継ぎ、向きは「そのまま」にする
-    /// （向きは画像そのものに反映済み）
+    /// The information for the written image: the original's Exif, GPS and IPTC, with the orientation set to normal
+    /// (the orientation is already applied to the image itself)
     nonisolated private static func exportProperties(of url: URL, format: ExportFormat) -> [CFString: Any] {
         var properties: [CFString: Any] = [:]
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
             if var exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
-                // 大きさは変わることがあるので、古い値は残さない
+                // The size may change, so don't keep the old values
                 exif[kCGImagePropertyExifPixelXDimension] = nil
                 exif[kCGImagePropertyExifPixelYDimension] = nil
                 properties[kCGImagePropertyExifDictionary] = exif
@@ -214,7 +214,7 @@ extension ViewerModel {
         return properties
     }
 
-    /// 透明な部分のある画像を、白の上に重ねた画像にする（透明な部分がなければ nil）
+    /// An image with transparency, composited over white (nil if it has no transparent areas)
     nonisolated static func flattenedOnWhite(_ image: CGImage) -> CGImage? {
         let alphaInfos: [CGImageAlphaInfo] = [.first, .last, .premultipliedFirst, .premultipliedLast]
         guard alphaInfos.contains(image.alphaInfo) else { return nil }
@@ -227,7 +227,7 @@ extension ViewerModel {
         return context.makeImage()
     }
 
-    /// 長い辺が maxPixel になるよう縮める
+    /// Scales down so the long side is maxPixel
     nonisolated static func scaled(_ image: CGImage, maxPixel: Int) -> CGImage? {
         let longest = max(image.width, image.height)
         guard maxPixel > 0, longest > maxPixel else { return image }
@@ -240,10 +240,10 @@ extension ViewerModel {
         return context.makeImage()
     }
 
-    // MARK: 画像をコピー
+    // MARK: Copy Image
 
-    /// 表示中の画像をクリップボードにコピーする（⌘C）。回して見ていれば、その向きの画像にする。
-    /// 画像として貼り付けるアプリ（PNG・TIFF）と、ファイルとして貼り付けるアプリ（Finder など）の両方に対応する
+    /// Copies the current image to the clipboard (⌘C). If it's rotated on screen, the image is in that orientation.
+    /// Works with apps that paste images (PNG, TIFF) and apps that paste files (such as Finder)
     func copyCurrentImage() {
         guard canExport, let url = currentURL else { return }
         let quarterTurns = currentRotation
@@ -258,7 +258,7 @@ extension ViewerModel {
             let item = NSPasteboardItem()
             item.setData(data.png, forType: .png)
             item.setData(data.tiff, forType: .tiff)
-            // 回していなければ、元のファイルとしても貼り付けられるようにする
+            // If it isn't rotated, it can also be pasted as the original file
             if quarterTurns == 0 { item.setString(url.absoluteString, forType: .fileURL) }
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
@@ -266,7 +266,7 @@ extension ViewerModel {
         }
     }
 
-    /// クリップボードに載せる画像のデータ（PNG と TIFF）
+    /// The image data to put on the clipboard (PNG and TIFF)
     nonisolated static func pasteboardData(for url: URL, quarterTurns: Int) -> (png: Data, tiff: Data)? {
         guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: 8192),
               let png = encode(image, type: .png),
@@ -274,12 +274,12 @@ extension ViewerModel {
         return (png, tiff)
     }
 
-    /// 画像を読み込み、表示上の回転を反映した CGImage にする（EXIF の向きも反映する）。
-    /// maxPixel があれば、長い辺をその大きさに縮める。保存・コピー・文字の認識・共有用のコピーで使う
+    /// Loads an image as a CGImage with the on-screen rotation applied (and the EXIF orientation).
+    /// If maxPixel is given, scales the long side down to it. Used for saving, copying, text recognition and sharing copies
     nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
         guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
               let cgImage = decoded.processingImage else { return nil }
-        // ImageIO で読めない形式（SVG・GIF など）は、読み込みでは縮めていないので、ここで縮める
+        // Formats ImageIO can't read (SVG, GIF and so on) aren't scaled down when loaded, so scale them here
         var image = cgImage
         if let maxPixel, max(image.width, image.height) > maxPixel {
             guard let scaled = scaled(image, maxPixel: maxPixel) else { return nil }
@@ -288,7 +288,7 @@ extension ViewerModel {
         return rotate(image, quarterTurns: quarterTurns)
     }
 
-    /// 画像をファイルの形式のデータにする
+    /// Encodes an image as file data
     nonisolated static func encode(_ image: CGImage, type: UTType) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, type.identifier as CFString, 1, nil)
@@ -298,9 +298,9 @@ extension ViewerModel {
         return data as Data
     }
 
-    // MARK: 壁紙に設定
+    // MARK: Set as Desktop Picture
 
-    /// 表示中の画像を、すべての画面のデスクトップピクチャにする。回して見ていれば、その向きの画像にする
+    /// Sets the current image as the desktop picture on all displays. If it's rotated on screen, the image is in that orientation
     func setCurrentImageAsDesktopPicture() {
         guard canExport, let url = currentURL else { return }
         let quarterTurns = currentRotation
@@ -324,18 +324,18 @@ extension ViewerModel {
         }
     }
 
-    /// 回したり形式を変えたりした壁紙を置く場所（~/Library/Application Support/Arnuo/Desktop Pictures）
+    /// Where rotated or converted desktop pictures are kept (~/Library/Application Support/Arnuo/Desktop Pictures)
     nonisolated static var desktopPictureFolder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Arnuo", isDirectory: true)
             .appendingPathComponent("Desktop Pictures", isDirectory: true)
     }
 
-    /// 壁紙にするファイル。いつも folder にコピーを作り、それを使う
-    /// （元のファイルを使うと、あとで写真を動かしたり消したりしたときに、壁紙が消えてしまうため）。
-    /// macOS がそのまま使える形式で、回していなければファイルをそのままコピーし、
-    /// それ以外は向きを反映した HEIC にする。前に作ったものは、新しい順に keepCount 個まで残す
-    /// （別のデスクトップ〈操作スペース〉で、まだ使っているかもしれないため）
+    /// The file to use as the desktop picture. Always makes a copy in folder and uses it
+    /// (using the original would make the desktop picture disappear if the photo were later moved or deleted).
+    /// If macOS can use the format as is and it isn't rotated, the file is copied as is;
+    /// otherwise it's made into a HEIC with the orientation applied. Older ones are kept, up to keepCount, newest first
+    /// (another desktop (Space) may still be using them)
     nonisolated static func desktopPictureFile(for url: URL, quarterTurns: Int, folder: URL,
                                                keepCount: Int = desktopPictureKeepCount) -> URL? {
         let fileManager = FileManager.default
@@ -347,7 +347,7 @@ extension ViewerModel {
         let usable: [UTType] = [.jpeg, .png, .heic, .heif, .tiff]
         let copiesAsIs = quarterTurns == 0
             && UTType(filenameExtension: url.pathExtension).map { type in usable.contains { type.conforms(to: $0) } } == true
-        // 名前を毎回変える（同じ名前だと、macOS が前の壁紙を使い続けることがある）
+        // Use a new name each time (with the same name, macOS may keep using the previous picture)
         let fileExtension = copiesAsIs ? url.pathExtension.lowercased() : "heic"
         let name = url.deletingPathExtension().lastPathComponent + "-" + UUID().uuidString.prefix(8) + "." + fileExtension
         let destination = folder.appendingPathComponent(name)
@@ -361,16 +361,16 @@ extension ViewerModel {
             guard exportImage(from: url, quarterTurns: quarterTurns, maxPixel: nil, to: destination, format: .heic)
             else { return nil }
         }
-        // コピーは元のファイルの日時を引き継ぐので、作った時刻にそろえる（古いものを見分けるため）
+        // The copy keeps the original file's dates, so set them to now (to tell old ones apart)
         try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: destination.path)
         removeOldDesktopPictures(in: folder, keeping: destination, keepCount: keepCount)
         return destination
     }
 
-    /// 壁紙のコピーを、新しいものから何枚まで残すか
+    /// How many desktop picture copies to keep, newest first
     nonisolated static let desktopPictureKeepCount = 5
 
-    /// 壁紙のコピーを、新しい順に keepCount 個だけ残して消す（いま作ったものは必ず残す）
+    /// Keeps only keepCount desktop picture copies, newest first, and removes the rest (the one just made is always kept)
     nonisolated static func removeOldDesktopPictures(in folder: URL, keeping current: URL, keepCount: Int) {
         let fileManager = FileManager.default
         let files = (try? fileManager.contentsOfDirectory(
@@ -390,11 +390,11 @@ extension ViewerModel {
         showWarning(String(localized: "The desktop picture couldn’t be set."), asSheet: false)
     }
 
-    // MARK: ほかのアプリで開く
+    // MARK: Open With
 
-    /// 表示中の画像を開けるアプリ。いつも使うアプリ（既定のアプリ）を先頭にし、Arnuo 自身は除く
-    /// アプリを入れたり、いつも使うアプリを変えたりしたら反映されるよう、覚えておくのは少しの間だけにする
-    /// - Parameter now: いまの時刻（テストで時間を進めるため）
+    /// The apps that can open the current image, with the default app first and Arnuo itself excluded.
+    /// Kept only briefly, so installing apps or changing the default app is reflected
+    /// - Parameter now: The current time (so tests can advance it)
     func applicationsForCurrentImage(now: Date = Date()) -> [URL] {
         guard let url = currentURL else { return [] }
         let key = url.pathExtension.lowercased()
@@ -409,7 +409,7 @@ extension ViewerModel {
         let candidates = [workspace.urlForApplication(toOpen: url)].compactMap { $0 }
             + workspace.urlsForApplications(toOpen: url)
         for app in candidates {
-            // 同じアプリが別の場所にもあるときは、1 つだけにする
+            // If the same app is also in another location, keep only one
             let id = Bundle(url: app)?.bundleIdentifier ?? app.path
             guard id != ownID, seen.insert(id).inserted else { continue }
             apps.append(app)
@@ -418,28 +418,28 @@ extension ViewerModel {
         return apps
     }
 
-    /// 「プログラムから開く」のアプリを覚えておく時間（秒）
+    /// How long to remember the Open With apps (seconds)
     nonisolated static let openWithCacheLifetime: TimeInterval = 5
 
-    /// 表示中の画像を、指定したアプリで開く（元のファイルを開く。表示上の回転は反映しない）
+    /// Opens the current image in the given app (opens the original file; the on-screen rotation isn't applied)
     func openCurrentImage(withApplication appURL: URL) {
         guard canExport, let url = currentURL else { return }
         NSWorkspace.shared.open([url], withApplicationAt: appURL,
                                 configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
 
-    /// Finder の場所（「プログラムから開く」に出す）
+    /// Finder's location (shown in Open With)
     nonisolated static var finderURL: URL? {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder")
     }
 
-    /// 表示中の画像のファイルを、Finder で選んだ状態で表示する
+    /// Shows the current image's file selected in Finder
     func revealCurrentImageInFinder() {
         guard canExport, let url = currentURL else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
-    /// 一覧にないアプリを選んで、表示中の画像を開く
+    /// Opens the current image in an app chosen from outside the list
     func openCurrentImageWithOtherApplication() {
         guard canExport else { return }
         let panel = NSOpenPanel()
@@ -452,13 +452,13 @@ extension ViewerModel {
         }
     }
 
-    /// メニューに出すアプリの名前（「.app」は付けない）
+    /// The app name shown in the menu (without ".app")
     nonisolated static func applicationName(_ appURL: URL) -> String {
         let name = FileManager.default.displayName(atPath: appURL.path)
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 
-    /// メニューに出すアプリのアイコン（16 ポイント）
+    /// The app icon shown in the menu (16 points)
     static func applicationIcon(_ appURL: URL) -> NSImage {
         let icon = NSWorkspace.shared.icon(forFile: appURL.path)
         icon.size = NSSize(width: 16, height: 16)
@@ -466,7 +466,7 @@ extension ViewerModel {
     }
 }
 
-/// 保存の画面の下に出す「形式」の選択。選び直したら、保存する種類と名前の拡張子を合わせる
+/// The Format chooser shown at the bottom of the save dialog. Choosing another format updates the type and the name's extension
 @MainActor
 private final class SaveFormatAccessory: NSObject {
     private weak var panel: NSSavePanel?

@@ -3,40 +3,40 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// 前後の画像（先読みする画像・2本指スワイプで移れる画像）
+/// Neighboring images (prefetched images and images a two-finger swipe can move to)
 @MainActor
 @Suite("Neighbors")
 struct NeighborTests {
     let folder: TemporaryFolder
     let model: ViewerModel
 
-    /// a.png・b.png・c.png の 3 枚が入ったフォルダを用意する
+    /// Prepares a folder with three images, a.png, b.png and c.png
     init() throws {
         folder = try TemporaryFolder()
         for name in ["a.png", "b.png", "c.png"] {
             try folder.writeImage(name)
         }
         model = ViewerModel()
-        model.addsToRecentDocuments = false   // テストのファイルを「最近開いたファイル」に並べない
-        folder.closesBeforeRemoval(model)     // 後片付けで、フォルダを消す前に画像を閉じる
+        model.addsToRecentDocuments = false   // Don't add the test files to Recent Items
+        folder.closesBeforeRemoval(model)     // When cleaning up, close the image before removing the folder
     }
 
     private var currentName: String? { model.currentURL?.lastPathComponent }
 
-    /// 先読みする画像の名前（並びは「次・前」）
+    /// The names of the prefetched images (in the order next, previous)
     private var prefetchNames: [String] {
         model.prefetchCandidates().map(\.url.lastPathComponent)
     }
 
-    // MARK: - 先読みする画像
+    // MARK: - Prefetched images
 
-    @Test("真ん中の画像では、次と前の画像を先読みする")
+    @Test("For the middle image, the next and previous images are prefetched")
     func prefetchNextAndPrevious() {
         model.open(url: folder.file("b.png"))
         #expect(prefetchNames == ["c.png", "a.png"])
     }
 
-    @Test("最初の画像では次だけ、最後の画像では前だけを先読みする")
+    @Test("For the first image only the next is prefetched, and for the last only the previous")
     func prefetchAtEnds() {
         model.open(url: folder.file("a.png"))
         #expect(prefetchNames == ["b.png"])
@@ -44,7 +44,7 @@ struct NeighborTests {
         #expect(prefetchNames == ["b.png"])
     }
 
-    @Test("スライドショー中は、最後の画像の次として最初の画像を先読みする")
+    @Test("During a slideshow, the first image is prefetched as the one after the last")
     func prefetchWrapsDuringSlideshow() {
         model.open(url: folder.file("c.png"))
         model.startSlideshow()
@@ -54,7 +54,7 @@ struct NeighborTests {
         #expect(prefetchNames == ["a.png", "b.png"])
     }
 
-    @Test("先読みする画像には、更新日時も付いている（書き換えられたら読み直すため）")
+    @Test("Prefetched images carry their modification dates (to reload them when overwritten)")
     func prefetchIncludesModificationDate() throws {
         model.open(url: folder.file("b.png"))
         let candidates = model.prefetchCandidates()
@@ -64,33 +64,33 @@ struct NeighborTests {
         }
     }
 
-    @Test("画像が1枚だけなら、先読みしない")
+    @Test("With only one image, nothing is prefetched")
     func noPrefetchForSingleImage() throws {
         let single = try TemporaryFolder()
         single.closesBeforeRemoval(model)
         let only = try single.writeImage("only.png")
-        withExtendedLifetime(single) {   // 確かめ終わるまで、フォルダを消さない
+        withExtendedLifetime(single) {   // Don't remove the folder until the checks are done
             model.open(url: only)
             #expect(model.prefetchCandidates().isEmpty)
         }
     }
 
-    @Test("画像を開いていなければ、先読みしない")
+    @Test("Without an open image, nothing is prefetched")
     func noPrefetchWithoutImage() {
         let empty = ViewerModel()
         #expect(empty.prefetchCandidates().isEmpty)
     }
 
-    // MARK: - 2本指スワイプで移れる画像
+    // MARK: - Images a two-finger swipe can move to
 
-    @Test("真ん中の画像では、前後どちらにもスワイプで移れる")
+    @Test("From the middle image, a swipe can move either way")
     func swipeNeighborsInMiddle() {
         model.open(url: folder.file("b.png"))
         #expect(model.neighborForSwipe(1)?.url.lastPathComponent == "c.png")
         #expect(model.neighborForSwipe(-1)?.url.lastPathComponent == "a.png")
     }
 
-    @Test("最初と最後の画像では、その先にはスワイプで移れない")
+    @Test("From the first and last images, a swipe can't move past the end")
     func noSwipeNeighborBeyondEnds() {
         model.open(url: folder.file("a.png"))
         #expect(model.neighborForSwipe(-1) == nil)
@@ -100,16 +100,16 @@ struct NeighborTests {
         #expect(model.neighborForSwipe(-1) != nil)
     }
 
-    @Test("スワイプで移れる画像には、回した回数も付いている")
+    @Test("Images a swipe can move to carry their rotation")
     func swipeNeighborIncludesRotation() {
         model.open(url: folder.file("c.png"))
         model.rotateRight()
-        model.previous()   // b.png へ
-        #expect(model.neighborForSwipe(1)?.quarterTurns == 1)    // c.png は右に 1 回
-        #expect(model.neighborForSwipe(-1)?.quarterTurns == 0)   // a.png は回していない
+        model.previous()   // To b.png
+        #expect(model.neighborForSwipe(1)?.quarterTurns == 1)    // c.png is rotated right once
+        #expect(model.neighborForSwipe(-1)?.quarterTurns == 0)   // a.png isn't rotated
     }
 
-    @Test("スワイプすると、前後の画像へ移る")
+    @Test("Swiping moves to the previous or next image")
     func swipeMovesToNeighbor() {
         model.open(url: folder.file("b.png"))
         #expect(model.swipe(1))
@@ -119,14 +119,14 @@ struct NeighborTests {
         #expect(currentName == "a.png")
     }
 
-    @Test("端の画像では、その先へスワイプしても移らない")
+    @Test("At an end image, swiping past the end doesn't move")
     func swipeStopsAtEnds() {
         model.open(url: folder.file("a.png"))
         #expect(!model.swipe(-1))
         #expect(currentName == "a.png")
     }
 
-    @Test("スライドショー中は、スワイプで移れない")
+    @Test("During a slideshow, swiping doesn't move")
     func noSwipeDuringSlideshow() {
         model.open(url: folder.file("b.png"))
         model.startSlideshow()

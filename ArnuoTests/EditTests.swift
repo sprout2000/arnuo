@@ -4,10 +4,10 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// 編集（トリミング・回転・反転・調整・フィルター）
+/// Editing (crop, rotation, flip, adjustments, filters)
 @Suite("Edit")
 struct EditTests {
-    /// 左半分が赤、右半分が青の画像
+    /// An image red on the left half and blue on the right half
     private func twoColorImage(width: Int = 40, height: Int = 20) throws -> CGImage {
         let context = try #require(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -20,7 +20,7 @@ struct EditTests {
         return try #require(context.makeImage())
     }
 
-    /// 左上を原点とした位置の色（0〜255）
+    /// The color at a position with the origin at the top left (0 to 255)
     private func pixel(_ image: CGImage, x: Int, y: Int) throws -> (red: Int, green: Int, blue: Int) {
         let width = image.width, height = image.height
         var data = [UInt8](repeating: 0, count: width * height * 4)
@@ -45,9 +45,9 @@ struct EditTests {
         color.blue > 180 && color.red < 80
     }
 
-    // MARK: - 回転・反転・切り抜き
+    // MARK: - Rotation, flip and crop
 
-    @Test("何も変えなければ、元と同じ大きさ")
+    @Test("With no changes, the size is the same as the original")
     func noChangeKeepsSize() throws {
         let image = try twoColorImage()
         let result = try #require(EditRenderer.render(image, EditSettings()))
@@ -56,7 +56,7 @@ struct EditTests {
         #expect(isBlue(try pixel(result, x: 35, y: 10)))
     }
 
-    @Test("右に回すと縦横が入れ替わり、左側にあったものが上に来る")
+    @Test("Rotating right swaps width and height, and what was on the left comes to the top")
     func rotateRight() throws {
         var settings = EditSettings()
         settings.quarterTurns = 1
@@ -66,7 +66,7 @@ struct EditTests {
         #expect(isBlue(try pixel(result, x: 10, y: 35)))
     }
 
-    @Test("左右に反転すると、左右の色が入れ替わる")
+    @Test("Flipping horizontally swaps the left and right colors")
     func flipHorizontal() throws {
         var settings = EditSettings()
         settings.flipHorizontal = true
@@ -75,7 +75,7 @@ struct EditTests {
         #expect(isRed(try pixel(result, x: 35, y: 10)))
     }
 
-    @Test("切り抜くと、その範囲の大きさになる")
+    @Test("Cropping gives the size of the crop")
     func cropLeftHalf() throws {
         var settings = EditSettings()
         settings.crop = CGRect(x: 0, y: 0, width: 0.5, height: 1)
@@ -84,7 +84,7 @@ struct EditTests {
         #expect(isRed(try pixel(result, x: 10, y: 10)))
     }
 
-    @Test("「トリミングと回転」のタブでは、切り抜く前の画像を表示する")
+    @Test("The Crop & Rotate tab shows the uncropped image")
     func previewWithoutCrop() throws {
         var settings = EditSettings()
         settings.crop = CGRect(x: 0, y: 0, width: 0.5, height: 1)
@@ -92,20 +92,20 @@ struct EditTests {
         #expect(result.width == 40 && result.height == 20)
     }
 
-    @Test("傾きを補正しても、大きさは変わらない（四隅に余白が出ないよう拡大する）")
+    @Test("Straightening doesn't change the size (it enlarges so no empty corners show)")
     func straightenKeepsSize() throws {
         var settings = EditSettings()
         settings.straighten = 10
         let result = try #require(EditRenderer.render(try twoColorImage(), settings))
         #expect(result.width == 40 && result.height == 20)
-        // 四隅も透明にならない
+        // The corners aren't transparent either
         let corner = try pixel(result, x: 0, y: 0)
         #expect(corner.red + corner.green + corner.blue > 100)
     }
 
-    // MARK: - 調整・フィルター
+    // MARK: - Adjustments and filters
 
-    @Test("調整しても、大きさは変わらない")
+    @Test("Adjusting doesn't change the size")
     func adjustmentsKeepSize() throws {
         var settings = EditSettings()
         settings.exposure = 30
@@ -119,7 +119,7 @@ struct EditTests {
         #expect(result.width == 40 && result.height == 20)
     }
 
-    @Test("彩度を最小にすると、白黒になる")
+    @Test("Minimum saturation makes it black and white")
     func desaturate() throws {
         var settings = EditSettings()
         settings.saturation = -100
@@ -128,9 +128,9 @@ struct EditTests {
         #expect(abs(color.red - color.green) < 12 && abs(color.green - color.blue) < 12)
     }
 
-    @Test("シャープネスを上げると境目がくっきりし、下げるとやわらかくなる（0 なら元のまま）")
+    @Test("Raising sharpness sharpens the edge and lowering it softens it (0 leaves it unchanged)")
     func sharpness() throws {
-        // 左半分が暗い灰色、右半分が明るい灰色。シャープネスは画像の大きさに対する割合で効くので、大きめにする
+        // Dark gray on the left half, light gray on the right. Sharpness is relative to the image size, so use a larger image
         let context = try #require(CGContext(
             data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB)!,
@@ -141,7 +141,7 @@ struct EditTests {
         context.fill(CGRect(x: 200, y: 0, width: 200, height: 200))
         let image = try #require(context.makeImage())
 
-        // 境目のすぐ左（暗い側）の明るさ
+        // The brightness just left of the edge (the dark side)
         func edge(_ sharpness: Double) throws -> Int {
             var settings = EditSettings()
             settings.sharpness = sharpness
@@ -150,11 +150,11 @@ struct EditTests {
             return try pixel(result, x: 199, y: 100).red
         }
         let plain = try edge(0)
-        #expect(try edge(100) < plain)    // 暗い側は、より暗くなる
-        #expect(try edge(-100) > plain)   // ぼけて、明るい側と混ざる
+        #expect(try edge(100) < plain)    // The dark side gets darker
+        #expect(try edge(-100) > plain)   // Blurred, it mixes with the light side
     }
 
-    @Test("モノのフィルターで白黒になり、強さ 0 なら元のまま")
+    @Test("The Mono filter makes it black and white, and intensity 0 leaves it unchanged")
     func monoFilter() throws {
         var settings = EditSettings()
         settings.filter = .mono
@@ -167,7 +167,7 @@ struct EditTests {
         #expect(isRed(try pixel(original, x: 5, y: 10)))
     }
 
-    @Test("どのフィルターでも、大きさは変わらない", arguments: EditFilter.allCases)
+    @Test("No filter changes the size", arguments: EditFilter.allCases)
     func everyFilterKeepsSize(filter: EditFilter) throws {
         var settings = EditSettings()
         settings.filter = filter
@@ -175,32 +175,32 @@ struct EditTests {
         #expect(result.width == 40 && result.height == 20)
     }
 
-    // MARK: - 縦横の比
+    // MARK: - Aspect ratios
 
-    @Test("縦横の比を決めると、画像に収まるいちばん大きな範囲になる")
+    @Test("Choosing an aspect ratio makes the largest crop that fits the image")
     func cropRectForAspect() {
-        // 横長（2:1）の画像を正方形に
+        // A landscape (2:1) image to a square
         let square = EditRenderer.cropRect(ratio: 1, imageAspect: 2, around: CGRect(x: 0, y: 0, width: 1, height: 1))
         #expect(abs(square.width - 0.5) < 0.0001 && abs(square.height - 1) < 0.0001)
         #expect(abs(square.minX - 0.25) < 0.0001)
-        // 端に寄った範囲でも、画像からはみ出さない
+        // Even a crop near an edge doesn't extend outside the image
         let edge = EditRenderer.cropRect(ratio: 1, imageAspect: 2, around: CGRect(x: 0.9, y: 0, width: 0.1, height: 1))
         #expect(edge.maxX <= 1.0001)
     }
 
-    @Test("「オリジナル」の比は、縦長の画像でも横長として返す")
+    @Test("The Original ratio is returned as landscape even for portrait images")
     func originalAspectRatio() {
         #expect(CropAspect.original.ratio(original: 2) == 2)
         #expect(CropAspect.original.ratio(original: 0.5) == 2)
         #expect(CropAspect.free.ratio(original: 2) == nil)
     }
 
-    // MARK: - マークアップ
+    // MARK: - Markup
 
-    @Test("ペンで描いた線が、画像に描き込まれる")
+    @Test("A pen stroke is drawn into the image")
     func penStrokeIsDrawn() throws {
         var settings = EditSettings()
-        // 右半分（青）の上に、赤い縦線を引く
+        // Draw a red vertical line over the right half (blue)
         settings.strokes = [MarkupStroke(tool: .pen, color: .red, width: 0.1,
                                          points: [CGPoint(x: 0.75, y: 0.1), CGPoint(x: 0.75, y: 0.9)])]
         let result = try #require(EditRenderer.render(try twoColorImage(), settings))
@@ -208,19 +208,19 @@ struct EditTests {
         #expect(isBlue(try pixel(result, x: 37, y: 10)))
     }
 
-    @Test("線は、切り抜いたあとの画像でも同じものの上に描かれる")
+    @Test("The stroke is drawn over the same place in the cropped image")
     func strokeFollowsCrop() throws {
         var settings = EditSettings()
-        settings.crop = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)   // 右半分（青）だけにする
+        settings.crop = CGRect(x: 0.5, y: 0, width: 0.5, height: 1)   // Only the right half (blue)
         settings.strokes = [MarkupStroke(tool: .pen, color: .red, width: 0.1,
                                          points: [CGPoint(x: 0.75, y: 0.1), CGPoint(x: 0.75, y: 0.9)])]
         let result = try #require(EditRenderer.render(try twoColorImage(), settings))
         #expect(result.width == 20 && result.height == 20)
-        #expect(isRed(try pixel(result, x: 10, y: 10)))   // 切り抜いた画像の中央
+        #expect(isRed(try pixel(result, x: 10, y: 10)))   // The center of the cropped image
         #expect(isBlue(try pixel(result, x: 2, y: 10)))
     }
 
-    @Test("画面に表示するときは、線を描き込まない（画面の側で重ねて描く）")
+    @Test("Strokes aren't drawn into the image for display (they're drawn on screen)")
     func previewOmitsMarkup() throws {
         var settings = EditSettings()
         settings.strokes = [MarkupStroke(tool: .pen, color: .red, width: 0.1,
@@ -229,7 +229,7 @@ struct EditTests {
         #expect(isBlue(try pixel(result, x: 30, y: 10)))
     }
 
-    @Test("位置を右に回すと、左上は右上に、右上は右下に移る")
+    @Test("Rotating a position right moves the top left to the top right, and the top right to the bottom right")
     func rotatedPoint() {
         #expect(EditRenderer.rotatedPoint(CGPoint(x: 0, y: 0), clockwiseTurns: 1) == CGPoint(x: 1, y: 0))
         #expect(EditRenderer.rotatedPoint(CGPoint(x: 1, y: 0), clockwiseTurns: 1) == CGPoint(x: 1, y: 1))
@@ -237,7 +237,7 @@ struct EditTests {
         #expect(EditRenderer.rotatedPoint(CGPoint(x: 0.2, y: 0.3), clockwiseTurns: 4) == CGPoint(x: 0.2, y: 0.3))
     }
 
-    @Test("画像を回したり裏返したりすると、マークアップの線も一緒に動く")
+    @Test("Rotating or flipping the image moves the markup strokes with it")
     @MainActor
     func strokesFollowRotationAndFlip() throws {
         let folder = try TemporaryFolder()
@@ -252,7 +252,7 @@ struct EditTests {
         #expect(session.settings.strokes.first?.points == [CGPoint(x: 0, y: 1)])
     }
 
-    @Test("「元に戻す」で最後の線が消え、「すべて消去」で全部消える")
+    @Test("Undo removes the last stroke, and Clear All removes them all")
     @MainActor
     func undoAndClearMarkup() throws {
         let folder = try TemporaryFolder()
@@ -270,7 +270,7 @@ struct EditTests {
         #expect(session.settings.strokes.isEmpty)
     }
 
-    @Test("消しゴムでなぞった線だけが消える")
+    @Test("The eraser removes only the strokes it passes over")
     @MainActor
     func eraserRemovesTouchedStroke() throws {
         let folder = try TemporaryFolder()
@@ -285,7 +285,7 @@ struct EditTests {
         #expect(session.settings.strokes.map(\.color) == [RGBColor(preset: .blue)])
     }
 
-    @Test("マークアップは、用意した色以外の好きな色でも描ける")
+    @Test("Markup can be drawn in any color, not only the presets")
     @MainActor
     func customMarkupColor() throws {
         let folder = try TemporaryFolder()
@@ -298,9 +298,9 @@ struct EditTests {
         #expect(session.settings.strokes.map(\.color) == [custom])
     }
 
-    // MARK: - 背景
+    // MARK: - Background
 
-    /// 左半分が白（写っているもの）、右半分が黒（背景）の範囲の画像
+    /// A mask image white on the left half (the subject) and black on the right half (the background)
     private func leftHalfMask(width: Int = 40, height: Int = 20) throws -> CGImage {
         let context = try #require(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -312,7 +312,7 @@ struct EditTests {
         return try #require(context.makeImage())
     }
 
-    @Test("背景を置き換えると、写っているものはそのままで、背景だけが選んだ色になる")
+    @Test("Replacing the background keeps the subject and changes only the background to the chosen color")
     func replaceBackground() throws {
         var settings = EditSettings()
         settings.background = .color
@@ -323,7 +323,7 @@ struct EditTests {
         #expect(background.red > 230 && background.green > 230 && background.blue > 230)
     }
 
-    @Test("背景は、用意した 9 色以外の好きな色にも置き換えられる")
+    @Test("The background can be replaced with any color, not only the 9 presets")
     func replaceBackgroundWithCustomColor() throws {
         var settings = EditSettings()
         settings.background = .color
@@ -336,7 +336,7 @@ struct EditTests {
         #expect(abs(Int(background.blue) - 0xCA) <= 6)
     }
 
-    @Test("好きな色は 0〜1 に収め、用意した色や SwiftUI の色からも作れる")
+    @Test("Custom colors are clamped to 0 to 1, and can be made from presets and SwiftUI colors")
     func rgbColor() throws {
         let clamped = RGBColor(red: -0.5, green: 0.5, blue: 2)
         #expect(clamped == RGBColor(red: 0, green: 0.5, blue: 1))
@@ -349,7 +349,7 @@ struct EditTests {
         #expect(abs(roundTrip.blue - 0.79) < 0.001)
     }
 
-    @Test("範囲が見つかっていなければ、背景は変えない")
+    @Test("Without a mask, the background isn't changed")
     func backgroundWithoutMask() throws {
         var settings = EditSettings()
         settings.background = .color
@@ -357,7 +357,7 @@ struct EditTests {
         #expect(isBlue(try pixel(result, x: 35, y: 10)))
     }
 
-    @Test("JPEG で保存するときは、透明な部分を白にする")
+    @Test("When saving as JPEG, transparent areas become white")
     func jpegFlattensTransparency() throws {
         var settings = EditSettings()
         settings.background = .remove
@@ -368,9 +368,9 @@ struct EditTests {
         #expect(isRed(try pixel(flattened, x: 5, y: 10)))
     }
 
-    // MARK: - 保存
+    // MARK: - Saving
 
-    @Test("編集した画像を、元の大きさから作って保存する（元のファイルは変えない）")
+    @Test("Saves the edited image made from the full-size original (the original file isn't changed)")
     func exportEditedCopy() throws {
         let folder = try TemporaryFolder()
         let source = try folder.writeImage("a.png", width: 400, height: 200)
@@ -384,13 +384,13 @@ struct EditTests {
         let props = try #require(CGImageSourceCopyPropertiesAtIndex(output, 0, nil) as? [CFString: Any])
         #expect(props[kCGImagePropertyPixelWidth] as? Int == 200)
         #expect(props[kCGImagePropertyPixelHeight] as? Int == 200)
-        // 元のファイルはそのまま
+        // The original file is unchanged
         let original = try #require(CGImageSourceCreateWithURL(source as CFURL, nil))
         let originalProps = try #require(CGImageSourceCopyPropertiesAtIndex(original, 0, nil) as? [CFString: Any])
         #expect(originalProps[kCGImagePropertyPixelWidth] as? Int == 400)
     }
 
-    @Test("編集の内容を保存するときの名前には「-edited」を付ける")
+    @Test("The name for saving edits gets -edited")
     func editedFileName() {
         let url = URL(fileURLWithPath: "/tmp/photo.png")
         #expect(ViewerModel.exportFileName(for: url, format: .jpeg, size: nil, suffix: "-edited") == "photo-edited.jpg")

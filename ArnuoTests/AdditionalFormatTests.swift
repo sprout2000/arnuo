@@ -4,18 +4,18 @@ import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
-/// ImageIO でその形式のファイルを書き出せるか（書き出せない環境では、そのテストを行わない）
+/// Whether ImageIO can write files in that format (the test is skipped where it can't)
 private func canWrite(_ identifier: String) -> Bool {
     let types = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
     return types.contains(identifier)
 }
 
-/// 後から加えた形式（JPEG 2000・Photoshop・TGA・カメラの RAW）
+/// Formats added later (JPEG 2000, Photoshop, TGA and camera RAW)
 @Suite("Additional formats")
 struct AdditionalFormatTests {
-    // MARK: - 開く画面・Finder
+    // MARK: - Open dialog and Finder
 
-    @Test("JPEG 2000・Photoshop・TGA・RAW は「開く」の画面で選べる種類に入っている")
+    @Test("JPEG 2000, Photoshop, TGA and RAW are among the types the Open dialog accepts")
     func newTypesAreSelectable() {
         let identifiers = Set(ViewerModel.supportedTypes.map(\.identifier))
         let expected: Set<String> = ["public.jpeg-2000", "com.adobe.photoshop-image",
@@ -24,20 +24,20 @@ struct AdditionalFormatTests {
         #expect(missing.isEmpty)
     }
 
-    @Test("主なカメラの RAW は、RAW の種類としてまとめて扱われる", arguments: ["dng", "cr2", "nef", "arw"])
+    @Test("Major camera RAW formats are handled together as RAW types", arguments: ["dng", "cr2", "nef", "arw"])
     func rawExtensionsConformToRawImage(ext: String) throws {
         let type = try #require(UTType(filenameExtension: ext))
         #expect(type.conforms(to: .rawImage))
     }
 
-    @Test("別の拡張子（jfif・jpe・apng・heics・avifs）も「開く」の画面で選べる",
+    @Test("The other extensions (jfif, jpe, apng, heics, avifs) are accepted by the Open dialog too",
           arguments: ["jfif", "jpe", "apng", "heics", "avifs"])
     func alternateExtensionsAreSelectable(ext: String) throws {
         let type = try #require(UTType(filenameExtension: ext))
         #expect(ViewerModel.supportedTypes.contains { type.conforms(to: $0) })
     }
 
-    @Test("拡張子が .jfif・.jpe の JPEG を読める", arguments: ["photo.jfif", "photo.jpe"])
+    @Test("JPEG files with the .jfif and .jpe extensions can be read", arguments: ["photo.jfif", "photo.jpe"])
     func readsJPEGWithAlternateExtension(name: String) throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage(name, width: 40, height: 20, type: .jpeg)
@@ -46,7 +46,7 @@ struct AdditionalFormatTests {
         #expect(ImageInfo.formatName(of: url) == "JPEG")
     }
 
-    @Test("拡張子が .apng の APNG は、コマ送りする画像として読む")
+    @Test("APNG files with the .apng extension are read as animated images")
     func readsAPNGExtension() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeAPNG("anim.apng")
@@ -54,39 +54,39 @@ struct AdditionalFormatTests {
         #expect(decoded.isAnimated)
     }
 
-    @Test("RAW の拡張子は、すべて対応形式に入っている")
+    @Test("All RAW extensions are supported formats")
     func rawExtensionsAreSupported() {
         let missing = ViewerModel.rawExtensions.subtracting(ViewerModel.supportedExtensions)
         #expect(missing.isEmpty)
     }
 
-    // MARK: - 形式の名前
+    // MARK: - Format names
 
-    @Test("JPEG 2000 の拡張子は「JPEG 2000」と表示する", arguments: ["a.jp2", "b.j2k", "c.jpf", "d.jpx"])
+    @Test("JPEG 2000 extensions are shown as JPEG 2000", arguments: ["a.jp2", "b.j2k", "c.jpf", "d.jpx"])
     func formatNameForJPEG2000Extensions(name: String) throws {
         let folder = try TemporaryFolder()
-        // 中身の読めないファイルでも、拡張子から名前を決める
+        // Even for a file whose content can't be read, the name comes from the extension
         #expect(ImageInfo.formatName(of: try folder.writeText(name, "dummy")) == "JPEG 2000")
     }
 
-    // MARK: - 読み込み
+    // MARK: - Loading
 
-    @Test("JPEG 2000 の画像を読み込み、形式の名前を表示する", .enabled(if: canWrite("public.jpeg-2000")))
+    @Test("Loads a JPEG 2000 image and shows the format name", .enabled(if: canWrite("public.jpeg-2000")))
     func decodesJPEG2000() throws {
         try expectDecodes(name: "photo.jp2", identifier: "public.jpeg-2000", formatName: "JPEG 2000")
     }
 
-    @Test("Photoshop の画像を読み込み、形式の名前を表示する", .enabled(if: canWrite("com.adobe.photoshop-image")))
+    @Test("Loads a Photoshop image and shows the format name", .enabled(if: canWrite("com.adobe.photoshop-image")))
     func decodesPhotoshop() throws {
         try expectDecodes(name: "design.psd", identifier: "com.adobe.photoshop-image", formatName: "PSD")
     }
 
-    @Test("TGA の画像を読み込み、形式の名前を表示する", .enabled(if: canWrite("com.truevision.tga-image")))
+    @Test("Loads a TGA image and shows the format name", .enabled(if: canWrite("com.truevision.tga-image")))
     func decodesTGA() throws {
         try expectDecodes(name: "texture.tga", identifier: "com.truevision.tga-image", formatName: "TGA")
     }
 
-    @Test("Photoshop のサムネイルは、埋め込みの小さな画像ではなく元の画像から作る",
+    @Test("Photoshop thumbnails are made from the full image, not the small embedded one",
           .enabled(if: canWrite("com.adobe.photoshop-image")))
     func photoshopThumbnailUsesFullImage() throws {
         let folder = try TemporaryFolder()
@@ -95,7 +95,7 @@ struct AdditionalFormatTests {
         #expect(Thumbnailer.makesThumbnailFromImage(source))
     }
 
-    @Test("フォルダの一覧に、JPEG 2000・Photoshop・TGA・RAW のファイルも入る")
+    @Test("The folder listing includes JPEG 2000, Photoshop, TGA and RAW files")
     func folderListingIncludesNewFormats() throws {
         let folder = try TemporaryFolder()
         for name in ["a.png", "b.jp2", "c.psd", "d.tga", "e.dng", "f.CR3", "g.txt"] {
@@ -105,7 +105,7 @@ struct AdditionalFormatTests {
         #expect(names == ["a.png", "b.jp2", "c.psd", "d.tga", "e.dng", "f.CR3"])
     }
 
-    /// ImageIO で書き出した画像を、元の大きさで読み込めて、形式の名前が正しいことを確かめる
+    /// Checks that an image written with ImageIO loads at its original size with the right format name
     private func expectDecodes(name: String, identifier: String, formatName: String) throws {
         let folder = try TemporaryFolder()
         let type = try #require(UTType(identifier))

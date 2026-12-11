@@ -3,39 +3,39 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-// 下部ツールバーの画像の情報と、Exif のポップオーバーに出す情報を読み取る
+// Reads the image information for the bottom toolbar and the Exif popover
 
-/// （テストから使えるよう internal にしている）
+/// (internal so tests can use it)
 struct ImageInfo {
-    /// 形式の名前（例: PNG、JPEG、HEIC）。下部ツールバーに表示する
+    /// The format name (e.g. PNG, JPEG, HEIC), shown in the bottom toolbar
     let format: String
-    /// Finder の「種類」と同じ表記（例: PNG イメージ）。システムの言語に合わせて表示される。ツールチップに使う
+    /// The same wording as Kind in Finder (e.g. PNG image), in the system language. Used for the tooltip
     let kind: String
-    /// ファイルの容量（バイト）。Finder と同じく 1000 バイト = 1 KB の表記で表示する
+    /// The file size (bytes), shown like Finder with 1000 bytes = 1 KB
     let fileSize: Int64?
     let pixelSize: (width: Int, height: Int)?
 
     static func load(_ url: URL) async -> ImageInfo {
         await Task.detached(priority: .utility) {
-            // URL は読み取った値を覚えているので、上書き後の容量を読むために読み直す
+            // URL caches the values it read, so read them again to get the size after an overwrite
             var url = url
             url.removeAllCachedResourceValues()
             let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey])
             let kind = values?.localizedTypeDescription ?? url.pathExtension.uppercased()
             let fileSize = values?.fileSize.map(Int64.init)
-            // 形式と大きさは、同じ読み口から読む（画像を切り替えるたびに、ファイルを 2 回開かないように）
+            // Read the format and size from the same source (so the file isn't opened twice per image)
             let source = CGImageSourceCreateWithURL(url as CFURL, nil)
             return ImageInfo(format: formatName(of: url, source: source), kind: kind,
                              fileSize: fileSize, pixelSize: ImageSize.pixelSize(of: url, source: source))
         }.value
     }
 
-    /// 形式の名前。中身から分かればそれを使い（拡張子と中身が違っても正しく出る）、分からなければ拡張子から決める
+    /// The format name. Taken from the content if known (correct even if the extension doesn't match), otherwise from the extension
     static func formatName(of url: URL) -> String {
         formatName(of: url, source: CGImageSourceCreateWithURL(url as CFURL, nil))
     }
 
-    /// すでに開いた ImageIO の読み口（source）を使って、形式の名前を決める。source が nil なら拡張子から決める
+    /// Determines the format name from an already opened ImageIO source. If source is nil, from the extension
     static func formatName(of url: URL, source: CGImageSource?) -> String {
         var ext = url.pathExtension.lowercased()
         if let source,
@@ -53,14 +53,14 @@ struct ImageInfo {
     }
 }
 
-/// （テストから使えるよう internal にしている）
-/// （作ったあとは変えないので、スレッドをまたいで渡してよい）
+/// (internal so tests can use it)
+/// (not changed after it's made, so it can be passed across threads)
 struct ExifRow: @unchecked Sendable {
     let label: LocalizedStringKey
     let value: String
 
     static func load(_ url: URL) async -> [ExifRow] {
-        // ImageIO の内部の処理（.default）を待つことがあるので、優先度の逆転にならないよう同じ優先度（.medium）にする
+        // It may wait on ImageIO's internal work (.default), so use the same priority (.medium) to avoid priority inversion
         await Task.detached(priority: .medium) { read(url) }.value
     }
 
@@ -88,19 +88,19 @@ struct ExifRow: @unchecked Sendable {
         add("ISO", (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first.map { "ISO \($0)" })
         add("Focal Length", (exif[kCGImagePropertyExifFocalLength] as? Double).map { number($0, digits: 1) + " mm" })
         if let flash = exif[kCGImagePropertyExifFlash] as? Int {
-            // ビット 0 が 1 ならフラッシュが発光した
+            // Bit 0 set means the flash fired
             add("Flash", flash & 1 == 1 ? String(localized: "Fired") : String(localized: "Did not fire"))
         }
         add("Software", tiff[kCGImagePropertyTIFFSoftware] as? String)
         add("Location", location(gps))
         if let altitude = gps[kCGImagePropertyGPSAltitude] as? Double {
-            let below = (gps[kCGImagePropertyGPSAltitudeRef] as? Int) == 1   // 1 = 海面より下
+            let below = (gps[kCGImagePropertyGPSAltitudeRef] as? Int) == 1   // 1 = below sea level
             add("Altitude", number(below ? -altitude : altitude, digits: 1) + " m")
         }
         return rows
     }
 
-    /// "2024:05:01 12:34:56" 形式の日時を、システムの言語に合わせた表記にする
+    /// Formats a date like "2024:05:01 12:34:56" for the system language
     private static func dateTaken(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let parser = DateFormatter()
@@ -110,11 +110,11 @@ struct ExifRow: @unchecked Sendable {
         return date.formatted(date: .long, time: .standard)
     }
 
-    /// 1 秒未満は「1/250 s」のような分数で表す
+    /// Below 1 second, shown as a fraction such as "1/250 s"
     static func exposure(_ seconds: Double) -> String {
         guard seconds > 0 else { return "" }
         if seconds < 1 {
-            // 極端に小さい値（壊れた EXIF など）では分母が整数に収まらないので、表示しない
+            // For extremely small values (e.g. broken EXIF), the denominator doesn't fit in an integer, so don't show it
             guard let denominator = Int(exactly: (1 / seconds).rounded()) else { return "" }
             return "1/\(denominator) s"
         }
@@ -129,7 +129,7 @@ struct ExifRow: @unchecked Sendable {
         return String(format: "%.5f° %@, %.5f° %@", lat, latRef, lon, lonRef)
     }
 
-    /// 小数点以下の不要な 0 を省いた数値（例: 2.0 → "2"、2.80 → "2.8"）
+    /// A number without unnecessary trailing zeros (e.g. 2.0 → "2", 2.80 → "2.8")
     static func number(_ value: Double, digits: Int) -> String {
         value.formatted(.number.precision(.fractionLength(0...digits)))
     }

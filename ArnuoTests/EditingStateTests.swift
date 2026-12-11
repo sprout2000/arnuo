@@ -2,14 +2,14 @@ import AppKit
 import Testing
 @testable import Arnuo
 
-/// 編集画面を開いている間の、ほかの機能の動き
+/// How other features behave while the editor is open
 @MainActor
 @Suite("Editing state")
 struct EditingStateTests {
     let folder: TemporaryFolder
     let model: ViewerModel
 
-    /// a.png〜c.png の 3 枚が入ったフォルダを用意し、b.png を開く
+    /// Prepares a folder with three images, a.png to c.png, and opens b.png
     init() throws {
         folder = try TemporaryFolder()
         for name in ["a.png", "b.png", "c.png"] {
@@ -21,7 +21,7 @@ struct EditingStateTests {
         model.open(url: folder.file("b.png"))
     }
 
-    @Test("編集を始めると、表示中の画像を、回して見ている向きから編集する")
+    @Test("Starting to edit edits the current image in its on-screen rotation")
     func startEditingUsesCurrentImageAndRotation() {
         model.rotateRight()
         model.startEditing()
@@ -30,7 +30,7 @@ struct EditingStateTests {
         #expect(model.editSession?.settings.quarterTurns == 1)
     }
 
-    @Test("編集中は、保存・コピー・共有や、前後の画像への移動を使えない")
+    @Test("While editing, saving, copying, sharing and moving to other images aren't available")
     func otherActionsAreDisabledWhileEditing() {
         model.startEditing()
         #expect(!model.canExport)
@@ -39,7 +39,7 @@ struct EditingStateTests {
         #expect(!model.canGoPrevious)
     }
 
-    @Test("編集中は、前後の移動・回転・スライドショー・ゴミ箱が効かない")
+    @Test("While editing, navigation, rotation, the slideshow and the Trash don't work")
     func navigationAndActionsDoNothingWhileEditing() {
         model.startEditing()
         model.next()
@@ -53,7 +53,7 @@ struct EditingStateTests {
         #expect(FileManager.default.fileExists(atPath: folder.file("b.png").path))
     }
 
-    @Test("比較表示中やスライドショー中は、編集を始めない")
+    @Test("Editing doesn't start while comparing or during a slideshow")
     func cannotStartEditingWhileComparing() throws {
         let a = try #require(model.files.first { $0.lastPathComponent == "a.png" })
         model.toggleCompare(a)
@@ -61,7 +61,7 @@ struct EditingStateTests {
         #expect(!model.isEditing)
     }
 
-    @Test("編集をやめると、ほかの操作がまた使えるようになる")
+    @Test("After editing ends, the other actions are available again")
     func endEditingRestoresActions() {
         model.startEditing()
         model.endEditing()
@@ -72,7 +72,7 @@ struct EditingStateTests {
         #expect(model.currentURL?.lastPathComponent == "c.png")
     }
 
-    @Test("編集中に別の画像を開くと、編集はやめる")
+    @Test("Opening another image while editing ends the editing")
     func openingAnotherImageEndsEditing() {
         model.startEditing()
         model.open(url: folder.file("c.png"))
@@ -80,9 +80,9 @@ struct EditingStateTests {
         #expect(model.currentURL?.lastPathComponent == "c.png")
     }
 
-    // MARK: - 編集した画像の保存
+    // MARK: - Saving the edited image
 
-    @Test("保存できたら、その編集を終える")
+    @Test("Once saved, that editing ends")
     func finishingSaveEndsThatSession() throws {
         model.startEditing()
         let session = try #require(model.editSession)
@@ -92,7 +92,7 @@ struct EditingStateTests {
         #expect(!model.isEditing)
     }
 
-    @Test("保存できなかったら、編集を続けられる")
+    @Test("If saving fails, editing can continue")
     func failedSaveKeepsEditing() throws {
         model.startEditing()
         let session = try #require(model.editSession)
@@ -102,7 +102,7 @@ struct EditingStateTests {
         #expect(model.editSession === session)
     }
 
-    @Test("保存中に別の編集を始めていたら、保存が終わってもそちらは閉じない")
+    @Test("If another editing started during the save, it isn't closed when the save finishes")
     func finishingSaveKeepsNewerSession() throws {
         model.startEditing()
         let old = try #require(model.editSession)

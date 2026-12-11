@@ -1,12 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// ウィンドウの位置とサイズを記憶・復元する
+/// Saves and restores the window's position and size.
 ///
-/// SwiftUI の Window シーンは生成直後に defaultSize を適用するため、
-/// NSWindow の frame autosave だけだと復元した値が上書きされ、
-/// 保存値までそのサイズに更新されてしまう。そこで保存と復元を自前で行い、
-/// 復元が落ち着くまでは保存しない。
+/// SwiftUI's Window scene applies defaultSize right after creating the window, so with NSWindow's
+/// frame autosave alone, the restored frame is overwritten and the saved value is updated to that
+/// size as well. So saving and restoring are done here, and nothing is saved until the restored
+/// frame has settled.
 struct WindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { WindowObserverView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
@@ -14,7 +14,7 @@ struct WindowConfigurator: NSViewRepresentable {
     private final class WindowObserverView: NSView {
         private static let key = "ArnuoWindowFrame"
         private var canSave = false
-        /// 通知の登録。deinit（メインアクターの外）から外せるよう nonisolated(unsafe) にしている
+        /// Notification observers. nonisolated(unsafe) so they can be removed in deinit (outside the main actor)
         nonisolated(unsafe) private var observers: [any NSObjectProtocol] = []
 
         override func viewDidMoveToWindow() {
@@ -22,10 +22,10 @@ struct WindowConfigurator: NSViewRepresentable {
             guard let window, observers.isEmpty else { return }
             ViewerModel.shared.viewerWindow = window
             window.contentMinSize = ContentView.minimumWindowSize
-            // フルスクリーンのまま起動しないよう、macOS によるウィンドウの状態の復元（フルスクリーンを含む）を使わない。
-            // 位置とサイズは、下の saveFrame / restoreFrame で自前で覚えている
+            // Don't use macOS's window restoration (including full screen), so the app doesn't launch in full screen.
+            // The position and size are remembered by saveFrame / restoreFrame below
             window.isRestorable = false
-            // それでもフルスクリーンで開いた場合は、すぐに通常のウィンドウに戻す
+            // If it still opens in full screen, return to a normal window right away
             DispatchQueue.main.async { [weak window] in
                 if let window, window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
             }
@@ -36,7 +36,7 @@ struct WindowConfigurator: NSViewRepresentable {
                 NSWindow.didMoveNotification,
                 NSWindow.willCloseNotification
             ]
-            // 通知はメインキュー（queue: .main）で届くので、メインアクターの上で動いていると示してから保存する
+            // Notifications arrive on the main queue (queue: .main), so state that this runs on the main actor, then save
             for name in names {
                 observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated { self?.saveFrame() }
@@ -46,7 +46,7 @@ struct WindowConfigurator: NSViewRepresentable {
                 MainActor.assumeIsolated { self?.saveFrame() }
             })
 
-            // SwiftUI の初期サイズ適用より後に復元し、その後で保存を有効にする
+            // Restore after SwiftUI applies the initial size, and only then enable saving
             DispatchQueue.main.async { [weak self] in self?.restoreFrame() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.restoreFrame() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.canSave = true }
@@ -65,9 +65,9 @@ struct WindowConfigurator: NSViewRepresentable {
             guard let window, !window.styleMask.contains(.fullScreen),
                   let saved = UserDefaults.standard.string(forKey: Self.key) else { return }
             var rect = NSRectFromString(saved)
-            // 外したモニターなどで画面外になった場合は復元しない
+            // Don't restore if it would be off screen (e.g. on a disconnected display)
             guard NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) else { return }
-            // 以前の保存値が最小サイズより小さい場合は、上端を保ったまま引き上げる
+            // If the saved size is smaller than the minimum, enlarge it while keeping the top edge
             let minSize = window.frameRect(forContentRect: NSRect(origin: .zero, size: ContentView.minimumWindowSize)).size
             if rect.width < minSize.width { rect.size.width = minSize.width }
             if rect.height < minSize.height {

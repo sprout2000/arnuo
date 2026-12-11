@@ -1,22 +1,22 @@
 import AppKit
 import SwiftUI
 
-// MARK: - 編集中の状態
+// MARK: - Editing state
 
-/// 1 枚の画像を編集している間の状態。表示用に縮めた画像で、編集の結果をすぐに描き直す
+/// The state while editing one image. Redraws the result right away using the image scaled down for display
 @MainActor
 final class EditSession: ObservableObject {
     let url: URL
-    /// 元のファイルを開いたまま持っておく（編集中に名前を変えられたり、削除されたりしても保存できるように）
+    /// Keeps the original file open (so the copy can be saved even if it's renamed or deleted while editing)
     let original: OriginalFile
-    /// 編集を始めたときの内容（「リセット」で戻す先）
+    /// The edits when editing started (what Reset goes back to)
     let initialSettings: EditSettings
 
     @Published var settings: EditSettings {
         didSet {
             guard settings != oldValue else { return }
             scheduleRender()
-            // 見本を表示しているタブで設定を変えたら（フィルターの強さ、背景の強さや色など）、見本も合わせる
+            // When settings change on a tab that shows thumbnails (filter intensity, blur strength, color and so on), update the thumbnails
             if tab == .filter { scheduleFilterThumbnails() }
             if tab == .background { scheduleBackgroundThumbnails() }
         }
@@ -24,22 +24,22 @@ final class EditSession: ObservableObject {
     @Published var tab: EditTab = .crop {
         didSet { if tab != oldValue { scheduleRender() } }
     }
-    /// 表示する画像（「トリミングと回転」のタブでは切り抜く前のもの）
+    /// The image to show (uncropped on the Crop & Rotate tab)
     @Published private(set) var preview: CGImage?
-    /// フィルターの見本（小さな画像）
+    /// The filter thumbnails (small images)
     @Published private(set) var filterThumbnails: [EditFilter: CGImage] = [:]
-    /// 背景の扱いの見本（小さな画像）。写っている人や物の範囲が見つかるまでは「そのまま」だけ
+    /// The background option thumbnails (small images). Only As Is until the people and objects are found
     @Published private(set) var backgroundThumbnails: [BackgroundMode: CGImage] = [:]
-    /// 背景の見本を表示しようとしたか（画像を読み込む前でも、読み込み終えたら作る）
+    /// Whether the background thumbnails were requested (if before the image loaded, they're made once it loads)
     private var wantsBackgroundThumbnails = false
-    /// フィルターの見本を作る段取り。表示している画像と同じになるよう、いまの編集の内容
-    /// （トリミング・回転・調整・マークアップ・背景・フィルターの強さ）に、それぞれのフィルターを当てる
+    /// Makes the filter thumbnails. To match the preview, each filter is applied to the current edits
+    /// (crop, rotation, adjustments, markup, background and filter intensity)
     private lazy var filterThumbnailMaker = ThumbnailMaker<EditFilter>(
         content: { [weak self] in
             guard let self, let source = self.source else { return nil }
             let base = self.settings.withFilter(.original)
-            // 背景を変えているときは、写っている人や物の範囲も使う（範囲が見つかったら作り直す）
-            // 自動補正の分析結果は、フィルターによらず同じ
+            // When changing the background, also use the mask of the people and objects (remade once it's found)
+            // The Auto Enhance analysis result doesn't depend on the filter
             return .init(source: source, base: base, mask: base.background == .none ? nil : self.subjectMask,
                          enhancement: self.currentAutoEnhancement)
         },
@@ -53,9 +53,9 @@ final class EditSession: ObservableObject {
         },
         publish: { [weak self] in self?.filterThumbnails = $0 })
 
-    /// 背景の見本を作る段取り。表示している画像と同じになるよう、いまの編集の内容
-    /// （トリミング・回転・調整・フィルター・マークアップ・ぼかしの強さ・置き換える色）に、それぞれの背景の扱いを当てる。
-    /// 範囲がまだないときや見つからなかったときは、「そのまま」だけを作る
+    /// Makes the background thumbnails. To match the preview, each background option is applied to the current edits
+    /// (crop, rotation, adjustments, filter, markup, blur strength and replacement color).
+    /// Without a mask yet, or if none was found, only As Is is made
     private lazy var backgroundThumbnailMaker = ThumbnailMaker<BackgroundMode>(
         content: { [weak self] in
             guard let self, let source = self.source else { return nil }
@@ -71,40 +71,40 @@ final class EditSession: ObservableObject {
             return result
         },
         publish: { [weak self] in self?.backgroundThumbnails = $0 })
-    /// 画像を読み込めなかったか
+    /// Whether the image couldn't be loaded
     @Published private(set) var failedToLoad = false
-    /// 編集した画像を保存している途中か（その間は編集できない）
+    /// Whether the edited image is being saved (no editing meanwhile)
     @Published var isSaving = false
 
-    // マークアップの道具（編集の内容ではなく、画面の状態）
+    // The markup tool (part of the screen state, not of the edits)
     @Published var markupTool: MarkupTool = .pen
     @Published var markupColor: RGBColor = .red
-    /// 線の太さ（1〜10）
+    /// The line width (1 to 10)
     @Published var markupSize: Double = 4
-    /// 描いている途中の線（描き終えたら、編集の内容に加える）
+    /// The stroke being drawn (added to the edits when finished)
     @Published private(set) var currentStroke: MarkupStroke?
 
-    /// 写っている人や物の範囲を見つける処理の状態
+    /// The state of finding the people and objects in the photo
     enum SubjectState { case notStarted, detecting, ready, notFound }
     @Published private(set) var subjectState: SubjectState = .notStarted
     private var subjectMask: SendableImage?
-    /// 自動補正の分析結果と、分析したときの設定（autoEnhanceAnalysisKey）・背景の範囲があったか。
-    /// 設定が同じあいだは、スライダーを動かしても分析し直さない
+    /// The Auto Enhance analysis result, the settings it was made with (autoEnhanceAnalysisKey) and whether there was a mask.
+    /// While the settings are the same, moving a slider doesn't analyze again
     private var autoEnhancement: (key: EditSettings, hasMask: Bool, value: AutoEnhancement)?
 
-    /// いまの設定で使える自動補正の分析結果（分析し直しが必要なら nil）
+    /// The Auto Enhance analysis result usable with the current settings (nil if it needs to be analyzed again)
     var currentAutoEnhancement: AutoEnhancement? {
         guard let autoEnhancement, autoEnhancement.key == settings.autoEnhanceAnalysisKey,
               autoEnhancement.hasMask == (subjectMask != nil) else { return nil }
         return autoEnhancement.value
     }
 
-    /// 表示用に縮めた元の画像
+    /// The original image scaled down for display
     private var source: SendableImage?
     private var isRendering = false
     private var needsRender = false
 
-    /// 表示用の画像の長い辺のピクセル数
+    /// The long side, in pixels, of the image for display
     nonisolated static let previewPixelLength = 2048
 
     var hasChanges: Bool { settings != initialSettings }
@@ -139,7 +139,7 @@ final class EditSession: ObservableObject {
         }
     }
 
-    /// 編集の内容が変わったら描き直す。描いている途中なら、終わってから最新の内容でもう一度描く
+    /// Redraws when the edits change. If drawing, draws once more with the latest edits when done
     private func scheduleRender() {
         needsRender = true
         guard !isRendering else { return }
@@ -157,12 +157,12 @@ final class EditSession: ObservableObject {
         Task { [weak self] in
             let (rendered, enhancement) = await Task.detached(priority: .userInitiated) {
                 () -> (SendableImage?, AutoEnhancement?) in
-                // 自動補正の分析は、分析にかかわる設定が変わったときだけ行う
+                // Analyze Auto Enhance only when the settings that affect the analysis change
                 var enhancement = cached
                 if settings.autoEnhance, enhancement == nil {
                     enhancement = EditRenderer.analyzeAutoEnhancement(source.cgImage, settings, mask: mask?.cgImage)
                 }
-                // マークアップの線は、画面の側で重ねて描く（描いている途中の線と同じ見た目にするため）
+                // Markup strokes are drawn on screen (so they look the same as the stroke being drawn)
                 let image = EditRenderer.render(source.cgImage, settings, applyCrop: applyCrop,
                                                 mask: mask?.cgImage, drawsMarkup: false,
                                                 enhancement: enhancement).map(SendableImage.init)
@@ -178,19 +178,19 @@ final class EditSession: ObservableObject {
         }
     }
 
-    /// フィルターの見本を、いまの編集の内容で作り直す（「フィルター」のタブを表示したときなど）。
-    /// 作っている途中なら、終わってから最新の内容でもう一度作る
+    /// Makes the filter thumbnails again with the current edits (e.g. when the Filter tab is shown).
+    /// If a set is being made, makes it once more with the latest content when done
     func scheduleFilterThumbnails() {
         filterThumbnailMaker.request()
     }
 
-    // MARK: 操作
+    // MARK: Actions
 
     func reset() {
         settings = initialSettings
     }
 
-    /// 回転・反転の後の画像の「幅 ÷ 高さ」（表示用の画像から求める）
+    /// Width ÷ height of the image after rotating and flipping (from the image for display)
     var geometryAspect: CGFloat {
         guard let source else { return 1 }
         let w = CGFloat(source.cgImage.width)
@@ -201,14 +201,14 @@ final class EditSession: ObservableObject {
 
     func rotate(by delta: Int) {
         settings.quarterTurns = ((settings.quarterTurns + delta) % 4 + 4) % 4
-        // マークアップの線も、画像と一緒に回す
+        // Rotate the markup strokes with the image
         transformStrokes { EditRenderer.rotatedPoint($0, clockwiseTurns: delta) }
         resetCropToAspect()
     }
 
     func flipHorizontally() {
         settings.flipHorizontal.toggle()
-        // 切り抜く範囲とマークアップの線も、画像と一緒に裏返す
+        // Flip the crop rectangle and the markup strokes with the image
         settings.crop.origin.x = 1 - settings.crop.maxX
         transformStrokes { CGPoint(x: 1 - $0.x, y: $0.y) }
     }
@@ -229,13 +229,13 @@ final class EditSession: ObservableObject {
         applyAspect()
     }
 
-    /// 縦横の比に合わせて、切り抜く範囲を決め直す（自由なら何もしない）
+    /// Sets the crop rectangle again to fit the aspect ratio (does nothing if free)
     private func applyAspect() {
         guard let ratio = currentCropRatio else { return }
         settings.crop = EditRenderer.cropRect(ratio: ratio, imageAspect: geometryAspect, around: settings.crop)
     }
 
-    /// 回したあとなど、切り抜く範囲を画像全体に戻す（縦横の比を決めていれば、それに合わせる）
+    /// Resets the crop rectangle to the whole image, e.g. after rotating (fitting the aspect ratio if one is chosen)
     private func resetCropToAspect() {
         settings.crop = CGRect(x: 0, y: 0, width: 1, height: 1)
         applyAspect()
@@ -250,15 +250,15 @@ final class EditSession: ObservableObject {
         }
     }
 
-    // MARK: マークアップ
+    // MARK: Markup
 
-    /// いまの道具と大きさでの線の太さ（長い辺に対する割合）
+    /// The line width for the current tool and size (relative to the long side)
     var currentStrokeWidth: Double {
         markupTool == .highlighter ? markupSize * 0.005 : markupSize * 0.0015
     }
 
-    /// 線を描く（ドラッグ中に呼ぶ）。消しゴムなら、その位置の線を消す
-    /// - Parameter point: 切り抜く前の画像に対する割合
+    /// Draws a stroke (called while dragging). With the eraser, erases the strokes at that point
+    /// - Parameter point: Relative to the uncropped image
     func drawMarkup(at point: CGPoint) {
         if markupTool == .eraser {
             eraseStrokes(near: point)
@@ -271,14 +271,14 @@ final class EditSession: ObservableObject {
         }
     }
 
-    /// 描き終えた線を、編集の内容に加える
+    /// Adds the finished stroke to the edits
     func endMarkup() {
         guard let stroke = currentStroke else { return }
         currentStroke = nil
         settings.strokes.append(stroke)
     }
 
-    /// 最後に描いた線を消す
+    /// Removes the last stroke
     func undoStroke() {
         guard !settings.strokes.isEmpty else { return }
         settings.strokes.removeLast()
@@ -288,9 +288,9 @@ final class EditSession: ObservableObject {
         settings.strokes = []
     }
 
-    /// その位置に触れている線を消す
+    /// Erases the strokes touching that point
     private func eraseStrokes(near point: CGPoint) {
-        // 縦と横の割合の違いをならして、長い辺を 1 とした距離で比べる
+        // Compare distances with the long side as 1, evening out the different horizontal and vertical scales
         let aspect = geometryAspect
         let sx: CGFloat = aspect >= 1 ? 1 : aspect
         let sy: CGFloat = aspect >= 1 ? 1 / aspect : 1
@@ -304,18 +304,18 @@ final class EditSession: ObservableObject {
         if remaining.count != settings.strokes.count { settings.strokes = remaining }
     }
 
-    // MARK: 背景
+    // MARK: Background
 
     func setBackground(_ mode: BackgroundMode) {
-        // 同じ値なら何もしない。項目を選ぶボタン（ラジオボタン）は、表示するときに今の値を
-        // 書き戻すことがあり、そのたびに設定を書き換えると、画面を描き直している最中の変更になる
+        // Do nothing if the value is the same. The option buttons (radio buttons) may write the current value back
+        // while being drawn, and changing the settings each time would be a change during a view update
         guard settings.background != mode else { return }
         settings.background = mode
         if mode != .none { detectSubjectIfNeeded() }
     }
 
-    /// 背景の見本を用意する（「背景」のタブを表示したとき）。
-    /// 見本には写っている人や物の範囲が要るので、まだ求めていなければ求めはじめる
+    /// Prepares the background thumbnails (when the Background tab is shown).
+    /// They need the mask of the people and objects, so start finding it if that hasn't started
     func prepareBackgroundThumbnails() {
         wantsBackgroundThumbnails = true
         guard source != nil else { return }
@@ -323,13 +323,13 @@ final class EditSession: ObservableObject {
         scheduleBackgroundThumbnails()
     }
 
-    /// 背景の見本を、いまの編集の内容で作り直す。作っている途中なら、終わってから最新の内容でもう一度作る
+    /// Makes the background thumbnails again with the current edits. If a set is being made, makes it once more with the latest content when done
     private func scheduleBackgroundThumbnails() {
         guard wantsBackgroundThumbnails else { return }
         backgroundThumbnailMaker.request()
     }
 
-    /// 写っている人や物の範囲を、まだ求めていなければ求める（時間がかかるので、背景を変えるときだけ）
+    /// Finds the people and objects in the photo if not done yet (only when changing the background, since it takes time)
     private func detectSubjectIfNeeded() {
         guard subjectState == .notStarted, let source else { return }
         subjectState = .detecting
@@ -346,7 +346,7 @@ final class EditSession: ObservableObject {
         }
     }
 
-    /// いまの縦横の比（ピクセルでの「幅 ÷ 高さ」）。自由なら nil
+    /// The current aspect ratio (width ÷ height in pixels). nil if free
     var currentCropRatio: CGFloat? {
         guard let ratio = settings.aspect.ratio(original: geometryAspect) else { return nil }
         return settings.portrait ? 1 / ratio : ratio
@@ -354,14 +354,14 @@ final class EditSession: ObservableObject {
 }
 
 private extension EditSettings {
-    /// 背景の扱いだけを「そのまま」にしたもの（背景の見本のもとにする）
+    /// The settings with only the background set to As Is (the base for the background thumbnails)
     var withoutBackground: EditSettings {
         var settings = self
         settings.background = .none
         return settings
     }
 
-    /// フィルターだけを変えたもの（フィルターの見本に使う）
+    /// The settings with only the filter changed (for the filter thumbnails)
     func withFilter(_ filter: EditFilter) -> EditSettings {
         var settings = self
         settings.filter = filter

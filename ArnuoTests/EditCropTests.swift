@@ -2,7 +2,7 @@ import AppKit
 import Testing
 @testable import Arnuo
 
-/// 編集画面の「トリミングと回転」: 縦横の比と、枠のつまみ
+/// Crop & Rotate in the editor: aspect ratios and the frame handles
 @Suite("Edit crop")
 struct EditCropTests {
     private func isClose(_ a: CGRect, _ b: CGRect) -> Bool {
@@ -12,9 +12,9 @@ struct EditCropTests {
 
     private let minimum = EditRenderer.minimumCropSize
 
-    // MARK: - つまみ（縦横の比が自由）
+    // MARK: - Handles (free aspect ratio)
 
-    @Test("右下のつまみを動かすと、左上は動かずに大きさが変わる")
+    @Test("Dragging the bottom right handle resizes without moving the top left")
     func dragBottomRight() {
         let start = CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)
         let result = EditRenderer.resizedCrop(start, left: false, right: true, top: false, bottom: true,
@@ -22,7 +22,7 @@ struct EditCropTests {
         #expect(isClose(result, CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)))
     }
 
-    @Test("画像の外にははみ出さない")
+    @Test("Doesn't extend outside the image")
     func dragStaysInsideImage() {
         let start = CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)
         let result = EditRenderer.resizedCrop(start, left: true, right: false, top: true, bottom: false,
@@ -30,7 +30,7 @@ struct EditCropTests {
         #expect(isClose(result, CGRect(x: 0, y: 0, width: 0.7, height: 0.7)))
     }
 
-    @Test("反対側の辺を越えて縮めても、いちばん小さい大きさで止まる")
+    @Test("Shrinking past the opposite edge stops at the minimum size")
     func dragKeepsMinimumSize() {
         let start = CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)
         let result = EditRenderer.resizedCrop(start, left: true, right: false, top: false, bottom: false,
@@ -39,7 +39,7 @@ struct EditCropTests {
         #expect(abs(result.maxX - 0.7) < 0.0001)
     }
 
-    @Test("辺のつまみは、その辺だけを動かす")
+    @Test("An edge handle moves only that edge")
     func dragEdgeOnly() {
         let start = CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)
         let result = EditRenderer.resizedCrop(start, left: false, right: false, top: true, bottom: false,
@@ -47,18 +47,18 @@ struct EditCropTests {
         #expect(isClose(result, CGRect(x: 0.2, y: 0.1, width: 0.5, height: 0.6)))
     }
 
-    // MARK: - つまみ（縦横の比を決めている）
+    // MARK: - Handles (fixed aspect ratio)
 
-    @Test("縦横の比を決めていると、角を動かしても比が保たれる")
+    @Test("With an aspect ratio, dragging a corner keeps the ratio")
     func dragKeepsRatio() {
-        // 横長（2:1）の画像を正方形に切り抜く。割合では「幅 ÷ 高さ」が 0.5
+        // Crop a landscape (2:1) image to a square. In relative terms, width ÷ height is 0.5
         let start = CGRect(x: 0, y: 0, width: 0.5, height: 1)
         let result = EditRenderer.resizedCrop(start, left: false, right: true, top: false, bottom: true,
                                               dx: -0.1, dy: 0, ratio: 1, imageAspect: 2, minimum: minimum)
         #expect(isClose(result, CGRect(x: 0, y: 0, width: 0.4, height: 0.8)))
     }
 
-    @Test("縦横の比を決めていると、画像からはみ出す前に止まる")
+    @Test("With an aspect ratio, stops before extending outside the image")
     func dragWithRatioStaysInside() {
         let start = CGRect(x: 0.5, y: 0, width: 0.25, height: 0.5)
         let result = EditRenderer.resizedCrop(start, left: false, right: true, top: false, bottom: true,
@@ -68,9 +68,9 @@ struct EditCropTests {
         #expect(result.minX == 0.5 && result.minY == 0)
     }
 
-    // MARK: - 縦横の比の選択（編集中の状態）
+    // MARK: - Choosing the aspect ratio (editing state)
 
-    /// 表示用の画像を読み込み終えるまで待つ（縦横の比の計算に、画像の大きさが要る）
+    /// Waits until the image for display is loaded (the aspect ratio calculation needs its size)
     @MainActor
     private func waitForPreview(_ session: EditSession) async throws {
         for _ in 0..<250 where session.preview == nil {
@@ -79,7 +79,7 @@ struct EditCropTests {
         try #require(session.preview != nil)
     }
 
-    @Test("縦横の比を選ぶと、その比のいちばん大きな範囲になり、縦向きにも切り替えられる")
+    @Test("Choosing an aspect ratio makes the largest crop with that ratio, and it can be switched to portrait")
     @MainActor
     func chooseAspectRatios() async throws {
         let folder = try TemporaryFolder()
@@ -95,41 +95,41 @@ struct EditCropTests {
         session.togglePortrait()   // 3:4
         #expect(isClose(session.settings.crop, CGRect(x: 0.3125, y: 0, width: 0.375, height: 1)))
 
-        // 回すと範囲は画像全体に戻り、決めた比（縦向きの 3:4）に合わせ直す。画像は縦長（1:2）になる
+        // Rotating resets the crop to the whole image and refits the chosen ratio (portrait 3:4). The image becomes portrait (1:2)
         session.rotate(by: 1)
         #expect(isClose(session.settings.crop, CGRect(x: 0, y: 1.0 / 6.0, width: 1, height: 2.0 / 3.0)))
 
-        // 自由にしても、範囲はそのまま
+        // Switching to free keeps the crop as is
         let before = session.settings.crop
         session.setAspect(.free)
         #expect(session.settings.crop == before)
         #expect(session.currentCropRatio == nil)
     }
 
-    // MARK: - 背景の見本
+    // MARK: - Background thumbnails
 
-    @Test("背景の見本を用意すると、少なくとも「そのまま」の見本ができる（人や物が見つかれば、ほかの見本も）")
+    @Test("Preparing background thumbnails makes at least As Is (and the others if people or objects are found)")
     @MainActor
     func backgroundThumbnails() async throws {
         let folder = try TemporaryFolder()
         let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
-        // 画像を読み込む前に頼んでも、読み込み終えてから作る
+        // Even if requested before the image loads, they're made once it loads
         session.prepareBackgroundThumbnails()
         for _ in 0..<500 where session.backgroundThumbnails[.none] == nil || session.subjectState == .detecting {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(session.backgroundThumbnails[.none] != nil)
         #expect(session.subjectState == .ready || session.subjectState == .notFound)
-        #expect(session.settings.background == .none)   // 見本を作っても、編集の内容は変えない
+        #expect(session.settings.background == .none)   // Making thumbnails doesn't change the edits
     }
 
-    @Test("背景の見本は、トリミングした範囲で作る（表示している画像と同じ形）")
+    @Test("Background thumbnails are made from the cropped area (the same shape as the shown image)")
     @MainActor
     func backgroundThumbnailsFollowCrop() async throws {
         let folder = try TemporaryFolder()
         let session = EditSession(url: try folder.writeImage("a.png", width: 40, height: 20), quarterTurns: 0)
         try await waitForPreview(session)
-        session.settings.crop = CGRect(x: 0, y: 0, width: 0.25, height: 1)   // 10 × 20 の縦長
+        session.settings.crop = CGRect(x: 0, y: 0, width: 0.25, height: 1)   // 10 × 20 portrait
         session.tab = .background
         session.prepareBackgroundThumbnails()
         for _ in 0..<500 {
@@ -140,13 +140,13 @@ struct EditCropTests {
         #expect(thumbnail.height > thumbnail.width)
     }
 
-    @Test("フィルターの見本も、トリミングした範囲で作る")
+    @Test("Filter thumbnails are made from the cropped area too")
     @MainActor
     func filterThumbnailsFollowCrop() async throws {
         let folder = try TemporaryFolder()
         let session = EditSession(url: try folder.writeImage("a.png", width: 40, height: 20), quarterTurns: 0)
         try await waitForPreview(session)
-        session.settings.crop = CGRect(x: 0, y: 0, width: 0.25, height: 1)   // 10 × 20 の縦長
+        session.settings.crop = CGRect(x: 0, y: 0, width: 0.25, height: 1)   // 10 × 20 portrait
         session.tab = .filter
         session.scheduleFilterThumbnails()
         for _ in 0..<500 {

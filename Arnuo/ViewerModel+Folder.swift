@@ -3,20 +3,20 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-// フォルダの扱い: 一覧を作る・フォルダを見張って読み直す・名前を変えたファイルを追う・中身を確かめる・
-// 見つからない画像や読めない画像を一覧から外す
+// Folder handling: listing the folder, watching and rereading it, tracking renamed files, checking contents,
+// and removing missing or unreadable images from the list
 extension ViewerModel {
-    // MARK: - フォルダの一覧
+    // MARK: - Folder listing
 
-    /// フォルダ内の対応画像（名前順）。フォルダを読めないときは nil
-    /// （テストから使えるよう internal にしている）
+    /// The supported images in a folder (by name). nil if the folder can't be read
+    /// (internal so tests can use it)
     nonisolated static func imageFiles(in folder: URL) -> [URL]? {
         listFolder(folder)?.files
     }
 
-    /// フォルダ内の対応画像（名前順）と、それぞれの更新日時。フォルダを読めないときは nil。
-    /// 必要な情報は一覧を取るときにまとめて読み、ファイルごとに問い合わせ直さない
-    /// （画像の多いフォルダや、ネットワーク上のフォルダでも速く終わるように）
+    /// The supported images in a folder (by name) and their modification dates. nil if the folder can't be read.
+    /// Everything needed is read together while listing, rather than querying each file again
+    /// (so it's fast even for folders with many images or on a network)
     nonisolated static func listFolder(_ folder: URL) -> FolderListing? {
         let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .contentModificationDateKey,
                                       .fileIdentifierKey]
@@ -29,9 +29,9 @@ extension ViewerModel {
         var identifiers: [URL: UInt64] = [:]
         for url in urls where supportedExtensions.contains(url.pathExtension.lowercased()) {
             guard let values = try? url.resourceValues(forKeys: keySet),
-                  // 「photos.png」のような名前のフォルダは含めない（ファイルだけを対象にする）
+                  // Don't include folders with names like "photos.png" (only files)
                   values.isRegularFile == true,
-                  // iCloud Drive などで Mac に実体がないファイルは一覧に入れない
+                  // Don't list files that aren't on the Mac, such as in iCloud Drive
                   values.ubiquitousItemDownloadingStatus != .notDownloaded else { continue }
             entries.append((url, url.lastPathComponent))
             if let date = values.contentModificationDate { dates[url] = date }
@@ -41,8 +41,8 @@ extension ViewerModel {
         return FolderListing(files: entries.map(\.url), dates: dates, identifiers: identifiers)
     }
 
-    /// 前の一覧から消え、新しい一覧に増えたファイルのうち、ファイル ID が同じもの（名前を変えたもの）。
-    /// 前の URL から新しい URL への対応を返す
+    /// Files that disappeared from the old list and appeared in the new one with the same file identifier (renamed).
+    /// Returns a map from the old URL to the new URL
     nonisolated static func renamedFiles(from old: [URL], identifiers oldIdentifiers: [URL: UInt64],
                                          to new: [URL], identifiers newIdentifiers: [URL: UInt64]) -> [URL: URL] {
         let oldSet = Set(old), newSet = Set(new)
@@ -58,9 +58,9 @@ extension ViewerModel {
     }
 
 
-    // MARK: - フォルダの見張り・読み直し・見つからない画像
+    // MARK: - Watching and rereading the folder, and missing images
 
-    /// フォルダの中身が変わったら（追加・削除・移動・名前の変更など）、警告なしで一覧に反映する
+    /// When the folder's contents change (added, deleted, moved, renamed and so on), updates the list without warning
     func watchFolder(_ folder: URL) {
         folderWatcher?.cancel()
         folderWatcher = nil
@@ -70,22 +70,22 @@ extension ViewerModel {
         guard fd >= 0 else { return }
         watchedFolderFD = fd
         let source = DispatchSource.makeFileSystemObjectSource(
-            // revoke は、フォルダのあるディスクが取り出されたとき
+            // revoke is sent when the disk holding the folder is ejected
             fileDescriptor: fd, eventMask: [.write, .delete, .rename, .revoke], queue: .main)
-        // 見張りの知らせはメインキュー（queue: .main）で届くので、メインアクターの上で動いていると示す
+        // Watcher events arrive on the main queue (queue: .main), so state that this runs on the main actor
         source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.scheduleRefresh() } }
         source.setCancelHandler { Darwin.close(fd) }
         source.resume()
         folderWatcher = source
     }
 
-    /// 見張っているフォルダの名前が変わったり、移動されたりしたときの新しい場所。変わっていなければ nil。
-    /// ゴミ箱へ移されたときは、消えたのと同じに扱う（nil）
+    /// The new location of the watched folder if it was renamed or moved. nil if it hasn't changed.
+    /// Moving it to the Trash is treated like a deletion (nil)
     func movedFolderLocation() -> URL? {
         guard let fd = watchedFolderFD, let old = watchedFolder else { return nil }
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fcntl(fd, F_GETPATH, &buffer) != -1 else { return nil }
-        // 終わりの 0 までを、UTF-8 の文字列として読む
+        // Read up to the terminating 0 as a UTF-8 string
         let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
         let path = String(decoding: bytes, as: UTF8.self)
         guard !path.isEmpty, !path.contains("/.Trash/") else { return nil }
@@ -95,10 +95,10 @@ extension ViewerModel {
         return moved
     }
 
-    /// フォルダの新しい場所に合わせて、一覧の画像の URL と、画像ごとの記録（回転・更新日時など）を付け替える。
-    /// 表示中の画像や回した向きは、そのまま引き継ぐ
+    /// Updates the URLs of the listed images and each image's records (rotation, modification date and so on) to the folder's new location.
+    /// The shown image and its rotation are kept
     func relocateFolder(to folder: URL) {
-        // 新しい場所の一覧の URL を使う（あとで一覧を読み直したとき、同じ画像として扱われるように）
+        // Use the URLs listed in the new location (so they're treated as the same images when the list is reread later)
         let listed = Self.imageFiles(in: folder) ?? []
         var byName: [String: URL] = [:]
         for url in listed { byName[url.lastPathComponent] = url }
@@ -115,23 +115,23 @@ extension ViewerModel {
         validatedFiles = movedKeys(validatedFiles)
         fileIdentifiers = movedKeys(fileIdentifiers)
         compareSelection = compareSelection.map(moved)
-        files = files.map(moved)   // 並びは変わらないので、index はそのまま
+        files = files.map(moved)   // The order doesn't change, so index stays as it is
     }
 
-    /// コピー中などは変更の通知が続けて届くので、落ち着いてからまとめて読み直す
+    /// Change notifications keep coming while copying and so on, so reread once things settle
     func scheduleRefresh() {
         refreshWork?.cancel()
-        // メインキューで動かす（asyncAfter に渡す）ので、メインアクターの上で動いていると示す
+        // Runs on the main queue (passed to asyncAfter), so state that this runs on the main actor
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.refreshFolder() } }
         refreshWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 
 
-    /// フォルダを読み直して一覧を更新する。表示中の画像はそのまま選んでおく。
-    /// 画像の多いフォルダやネットワーク上のフォルダでも画面が止まらないよう、一覧は裏で作る
+    /// Rereads the folder and updates the list, keeping the shown image selected.
+    /// The list is made in the background, so the screen doesn't freeze for folders with many images or on a network
     func refreshFolder() {
-        // フォルダの名前が変わったり、別の場所へ移動されたりしていたら、新しい場所に付け替える
+        // If the folder was renamed or moved elsewhere, switch to the new location
         if let moved = movedFolderLocation() {
             relocateFolder(to: moved)
         }
@@ -141,7 +141,7 @@ extension ViewerModel {
         Task { [weak self] in
             let listing = await Task.detached(priority: .userInitiated) { ViewerModel.listFolder(folder) }.value
             guard let self, generation == self.refreshGeneration else { return }
-            // 読んでいる間に、見張るフォルダが付け替えられていたら、新しい場所で読み直す
+            // If the watched folder was switched while reading, read again in the new location
             guard self.watchedFolder == folder else {
                 if self.watchedFolder != nil { self.scheduleRefresh() }
                 return
@@ -150,30 +150,30 @@ extension ViewerModel {
         }
     }
 
-    /// 読み直したフォルダの一覧を反映する
+    /// Applies the reread folder listing
     func applyFolderListing(_ listing: FolderListing?) {
         guard let listing else {
-            // フォルダ自体が消えた（ディスクを取り出したなど）で読めないときは、なくなった画像だけを外す。
-            // 1 枚ずつ外すと、そのたびに表示中の画像が隣へ移って、なくなった画像を読みにいくので、まとめて外す
+            // If the folder itself can't be read because it's gone (e.g. its disk was ejected), remove only the missing images.
+            // Removing them one by one moves the shown image to each missing neighbor in turn and tries to load it, so remove them at once
             removeFromList(files.filter { !FileManager.default.fileExists(atPath: $0.path) })
             return
         }
         let listed = listing.files
         let allDates = listing.dates
-        // 一覧から外した画像は戻さない。上書きされて更新日時が変わったものだけ、もう一度対象にする
+        // Images removed from the list don't come back, except those overwritten with a new modification date
         for (url, date) in rejectedFiles where allDates[url] != date {
             rejectedFiles[url] = nil
         }
         let list = listed.filter { rejectedFiles[$0] == nil }
         let dates = allDates.filter { rejectedFiles[$0.key] == nil }
-        // 名前を変えたファイルは、同じ画像として扱う（表示中の画像・比較の対象・回した向きを引き継ぐ）
+        // Treat renamed files as the same images (keeping the shown image, the compared images and the rotation)
         let renamed = Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
         fileIdentifiers = listing.identifiers
         guard list != files || dates != modificationDates else { return }
         modificationDates = dates
-        // 一覧が変わったら（上書きを含む）、新しいファイルの中身を裏で確かめる
+        // When the list changes (including overwrites), check the new files' contents in the background
         defer { validateFilesInBackground() }
-        // 上書きだけで、並びが変わっていなければここまで（サムネイルは更新日時の変化で作り直される）
+        // If only overwritten and the order hasn't changed, stop here (thumbnails are remade when the modification date changes)
         guard list != files else { return }
 
         func renamedURL(_ url: URL) -> URL { renamed[url] ?? url }
@@ -182,12 +182,12 @@ extension ViewerModel {
         }
         let oldIndex = index
         if !renamed.isEmpty {
-            // 一覧を差し替える前に付け替える（一覧にない画像は比較の対象から外れるので）
+            // Update them before replacing the list (images not in the list drop out of the comparison)
             compareSelection = compareSelection.map(renamedURL)
             rotations = renamedKeys(rotations)
             validatedFiles = renamedKeys(validatedFiles)
         }
-        // 比べていた画像が消えて 1 枚だけ残るなら、比較をやめて、残った画像を表示する
+        // If only one compared image is left, end the comparison and show it
         let current = lastComparedImage(remainingIn: list) ?? currentURL.map(renamedURL)
         files = list
         let remaining = Set(list)
@@ -199,31 +199,31 @@ extension ViewerModel {
         } else if let current, let i = list.firstIndex(of: current) {
             index = i
         } else {
-            // 表示中の画像が消えた場合は、同じ位置（なければ最後）の画像を表示する
+            // If the shown image is gone, show the image at the same position (or the last one)
             index = min(oldIndex ?? 0, list.count - 1)
         }
     }
 
-    /// 表示する画像を確かめる。ファイルがもうない場合や、中身が読めない場合は、警告して一覧から外す
+    /// Checks the image to show. If the file is gone or can't be read, warns and removes it from the list
     func checkCurrentFile() {
         guard let url = currentURL else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
-            // フォルダの名前が変わったり、移動されたりしただけなら、新しい場所に付け替える
-            // （フォルダの見張りが読み直すより先に、ここで気づくことがある）
+            // If the folder was only renamed or moved, switch to the new location
+            // (this may notice it before the folder watcher rereads the folder)
             if let moved = movedFolderLocation() {
                 relocateFolder(to: moved)
                 return
             }
-            // 見張っているフォルダごとなくなっていたら（ディスクを取り出したなど）、なくなった画像をまとめて外す。
-            // パスを比べる前に確かめる（なくなったパスでは /var と /private/var の違いを解けず、別のフォルダに見えるため）
+            // If the whole watched folder is gone (e.g. its disk was ejected), remove all missing images at once.
+            // Check this before comparing paths (for a path that no longer exists, /var and /private/var can't be resolved and look like different folders)
             if folderWatcher != nil, let watchedFolder, !FileManager.default.fileExists(atPath: watchedFolder.path) {
                 applyFolderListing(nil)
                 return
             }
-            // 見張っているフォルダで消えたファイルは、警告せずに飛ばして、同じ向きの次の画像を表示する
-            // （フォルダの見張りが一覧を作り直すより先に、その画像へ移ったとき。スライドショーも止めない）
-            // パスは、シンボリックリンクをたどった形で比べる（/var と /private/var のように、
-            // 同じフォルダでも書き方が違うことがあるため）
+            // A file that disappeared from the watched folder is skipped without a warning, showing the next image in the same direction
+            // (when moving to it before the folder watcher rebuilds the list; the slideshow doesn't stop either).
+            // Paths are compared with symbolic links resolved (the same folder can be written differently,
+            // as with /var and /private/var)
             if folderWatcher != nil, let watchedFolder,
                url.deletingLastPathComponent().resolvingSymlinksInPath().path
                 == watchedFolder.resolvingSymlinksInPath().path {
@@ -233,19 +233,19 @@ extension ViewerModel {
             }
             return
         }
-        // 一覧に入ったあとで iCloud だけに戻された（Mac から実体が消えた）場合
+        // When it was returned to iCloud only after being listed (no longer on the Mac)
         guard Self.isDownloaded(url) else {
             stopSlideshow()
             removeFromList(url)
             showNotDownloadedAlert(for: url, removedFromList: true)
             return
         }
-        // 裏の確認ですでに読めると分かっている（上書きされていない）なら、確かめ直さない
+        // If the background check already found it readable (and it wasn't overwritten), don't check again
         let modified = modificationDates[url] ?? .distantPast
         if validatedFiles[url] == modified { return }
-        // ネットワーク上のフォルダなどで画面が止まらないよう、中身の確認は裏で行う
-        // ImageIO の内部の処理（.default）を待つことがあるので、優先度の逆転にならないよう .default に固定する
-        // （.enforceQoS がないと、頼んだメインスレッドの高い優先度が引き継がれてしまう）
+        // Check the contents in the background so the screen doesn't freeze on network folders and the like.
+        // It may wait on ImageIO's internal work (.default), so fix it at .default to avoid priority inversion
+        // (without .enforceQoS, the high priority of the requesting main thread would be inherited)
         Task { [weak self] in
             let readable = await Task.detached(priority: .medium) { ViewerModel.isReadableImage(url) }.value
             guard let self, self.files.contains(url) else { return }
@@ -253,7 +253,7 @@ extension ViewerModel {
                 self.validatedFiles[url] = modified
                 return
             }
-            // 確認している間に別の画像へ移っていたら、警告は出さずに一覧から外す
+            // If it moved to another image while checking, remove it from the list without a warning
             let isCurrent = self.currentURL == url
             if isCurrent { self.stopSlideshow() }
             self.reject(url)
@@ -261,44 +261,44 @@ extension ViewerModel {
         }
     }
 
-    /// 消えたファイルを一覧から外して飛ばす。「前へ」で移ってきたときは、さらに前の画像を表示する
-    /// 一覧が変わって、比べていた画像が 1 枚しか残らなくなるなら、その画像（比較をやめて、この画像を表示する）。
-    /// チェックを外して 1 枚だけ残ったときと同じにする
+    /// If a change to the list leaves only one compared image, that image (end the comparison and show it).
+    /// The same as unchecking until only one is left
     func lastComparedImage(remainingIn list: [URL]) -> URL? {
         guard isComparing else { return nil }
         let remaining = compareSelection.filter(list.contains)
         return remaining.count == 1 ? remaining[0] : nil
     }
 
-    /// 表示中の画像がなくなっていたとき、名前を変えただけかをフォルダを読み直して確かめる。
-    /// 名前を変えただけなら新しい名前で表示し続け、そうでなければ飛ばして次の画像を表示する
+    /// When the shown image is missing, rereads the folder to check whether it was only renamed.
+    /// If so, keeps showing it under the new name; otherwise skips to the next image
     func skipMissingUnlessRenamed(_ url: URL, in folder: URL) {
-        // フォルダごとなくなっていたら（ディスクを取り出したなど）、なくなった画像をまとめて外す。
-        // 1 枚ずつ飛ばすと、飛んだ先の画像もなくなっていて、全部の画像を順に読みにいってしまう
+        // If the whole folder is gone (e.g. its disk was ejected), remove all missing images at once.
+        // Skipping one at a time would land on images that are also gone, and try to load every image in turn
         guard FileManager.default.fileExists(atPath: folder.path) else {
             applyFolderListing(nil)
             return
         }
-        // ファイル ID が分からなければ確かめようがないので、すぐに飛ばす
+        // Without the file identifier there's no way to check, so skip right away
         guard let identifier = fileIdentifiers[url] else {
             skipMissing(url)
             return
         }
         Task { [weak self] in
             let listing = await Task.detached(priority: .userInitiated) { ViewerModel.listFolder(folder) }.value
-            // 確かめている間に別の画像へ移ったり、フォルダが変わったりしていたら、何もしない
+            // Do nothing if it moved to another image or the folder changed while checking
             guard let self, self.currentURL == url, self.watchedFolder == folder,
                   !FileManager.default.fileExists(atPath: url.path) else { return }
             if let listing, listing.identifiers.values.contains(identifier) {
-                self.applyFolderListing(listing)   // 名前を変えた画像として引き継ぐ
+                self.applyFolderListing(listing)   // Keep it as the renamed image
             } else if listing == nil {
-                self.applyFolderListing(nil)       // フォルダが読めない。なくなった画像をまとめて外す
+                self.applyFolderListing(nil)       // The folder can't be read. Remove all missing images at once
             } else {
                 self.skipMissing(url)
             }
         }
     }
 
+    /// Removes a missing file from the list and skips it. When it was reached with Previous, shows the image before it
     func skipMissing(_ url: URL) {
         guard let removed = files.firstIndex(of: url) else { return }
         removeFromList(url)
@@ -308,13 +308,13 @@ extension ViewerModel {
     }
 
     func showMissingAlert(for url: URL) {
-        stopSlideshow()   // 警告が次々に出ないよう、スライドショーは止める
+        stopSlideshow()   // Stop the slideshow so warnings don't keep appearing
         removeFromList(url)
         showWarning(String(localized: "“\(url.lastPathComponent)” can’t be found."),
                     informativeText: String(localized: "The file may have been moved, renamed, or deleted. The image has been removed from the list."))
     }
 
-    /// 中身が画像として読めないことを警告する
+    /// Warns that the content can't be read as an image
     func showUnreadableAlert(for url: URL, removedFromList: Bool) {
         showWarning(String(localized: "“\(url.lastPathComponent)” can’t be opened."),
                     informativeText: removedFromList
@@ -322,7 +322,7 @@ extension ViewerModel {
                         : String(localized: "The file may be damaged, or it may not be an image."))
     }
 
-    /// Mac に実体がない（ダウンロードされていない）ことを警告する
+    /// Warns that the file isn't on the Mac (not downloaded)
     func showNotDownloadedAlert(for url: URL, removedFromList: Bool) {
         showWarning(String(localized: "“\(url.lastPathComponent)” can’t be opened because it isn’t downloaded to this Mac."),
                     informativeText: removedFromList
@@ -330,21 +330,21 @@ extension ViewerModel {
                         : String(localized: "Download it in the Finder, then open it again."))
     }
 
-    /// Mac に実体があるか。iCloud Drive などのファイルで、ダウンロードされていなければ false
-    /// （ファイルの中身は読まないので、確かめてもダウンロードは始まらない）
+    /// Whether the file is on the Mac. false for files in iCloud Drive and the like that aren't downloaded
+    /// (the content isn't read, so checking doesn't start a download)
     nonisolated static func isDownloaded(_ url: URL) -> Bool {
-        // URL は読み取った値を覚えているので、最新の状態を読み直す
+        // URL caches the values it read, so read the current state again
         var url = url
         url.removeAllCachedResourceValues()
         guard let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?
-            .ubiquitousItemDownloadingStatus else { return true }   // iCloud のファイルではない
+            .ubiquitousItemDownloadingStatus else { return true }   // Not an iCloud file
         return status != .notDownloaded
     }
 
-    // MARK: - 中身の確認（ImageIO）
+    // MARK: - Checking contents (ImageIO)
 
 
-    /// 一覧の画像の中身を裏で少しずつ確かめ、読めないものを一覧から外す（警告は出さない）
+    /// Checks the listed images' contents bit by bit in the background, and removes unreadable ones from the list (without warning)
     func validateFilesInBackground() {
         validationGeneration += 1
         let generation = validationGeneration
@@ -352,11 +352,11 @@ extension ViewerModel {
         let targets = files.filter { validatedFiles[$0] != (dates[$0] ?? .distantPast) }
         guard !targets.isEmpty else { return }
 
-        // 裏の確認は急がないので .utility に固定する（頼んだメインスレッドの優先度を引き継がないように）
+        // The background check isn't urgent, so fix it at .utility (so it doesn't inherit the requesting main thread's priority)
         Task { [weak self] in
             let batchSize = 20
             for start in stride(from: 0, to: targets.count, by: batchSize) {
-                // 新しい確認が始まっていたら、ここで打ち切る
+                // Stop here if a new check has started
                 guard let model = self, generation == model.validationGeneration else { return }
                 _ = model
 
@@ -369,11 +369,11 @@ extension ViewerModel {
                     if readable {
                         self.validatedFiles[url] = dates[url] ?? .distantPast
                     } else if !FileManager.default.fileExists(atPath: url.path) {
-                        // 読めなかったのではなく、なくなっていた（名前を変えた・消した）。
-                        // 名前を変えただけなら同じ画像として引き継ぐので、ここでは外さず、フォルダの読み直しに任せる
+                        // Not unreadable but gone (renamed or deleted).
+                        // A renamed file is kept as the same image, so don't remove it here; leave it to the folder reread
                         continue
                     } else if url != self.currentURL {
-                        // 表示中の画像は、表示の前の確認（警告あり）に任せる
+                        // The shown image is left to the check before showing it (with a warning)
                         self.reject(url)
                     }
                 }
@@ -381,15 +381,15 @@ extension ViewerModel {
         }
     }
 
-    /// ImageIO で実際に読める画像か。ファイル全体ではなく、先頭部分だけを読んで形式を見分ける
+    /// Whether ImageIO can actually read the image. Reads only the beginning, not the whole file, to identify the format
     nonisolated static func isReadableImage(_ url: URL) -> Bool {
-        // 確認の途中で Mac から実体が消えたファイルは、読むとダウンロードが始まるので確かめない
-        // （一覧からは、表示の前の確認で外れる）
+        // Don't check a file that left the Mac during the check: reading it would start a download
+        // (it's removed from the list by the check before showing it)
         if let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?
             .ubiquitousItemDownloadingStatus, status == .notDownloaded {
             return true
         }
-        // SVG は ImageIO で扱えないので、先頭部分に <svg があるかで見分ける
+        // ImageIO can't handle SVG, so identify it by <svg near the beginning
         if url.pathExtension.lowercased() == "svg" {
             return isSVG(url)
         }
@@ -399,14 +399,14 @@ extension ViewerModel {
         return true
     }
 
-    /// ファイルは残ったまま一覧から外す画像を覚えておき、一覧から外す
+    /// Remembers images removed from the list while their files remain, and removes them from the list
     func reject(_ url: URL) {
         rejectedFiles[url] = modificationDates[url] ?? Self.modificationDates(of: [url])[url] ?? .distantPast
         removeFromList(url)
     }
 
-    /// SVG ファイルか。長いコメントや DOCTYPE が先頭にあっても見つけられるよう 64KB まで読み、
-    /// UTF-16 で保存されたもの（先頭に BOM があるもの）にも対応する
+    /// Whether the file is an SVG. Reads up to 64KB so it's found even after long comments or a DOCTYPE,
+    /// and handles files saved as UTF-16 (with a BOM at the beginning)
     nonisolated private static func isSVG(_ url: URL) -> Bool {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
         defer { try? handle.close() }
@@ -414,7 +414,7 @@ extension ViewerModel {
         let text: String
         let isLittleEndian = head.starts(with: [0xFF, 0xFE])
         if isLittleEndian || head.starts(with: [0xFE, 0xFF]) {
-            // UTF-16 は 2 バイトずつ組み合わせて文字にする（LE は下位バイトが先、BE は上位バイトが先）
+            // UTF-16 combines two bytes into a character (LE has the low byte first, BE the high byte first)
             let body = Array(head.dropFirst(2))
             let units = stride(from: 0, to: body.count - 1, by: 2).map { i -> UInt16 in
                 isLittleEndian ? UInt16(body[i]) | UInt16(body[i + 1]) << 8
@@ -427,9 +427,7 @@ extension ViewerModel {
         return text.range(of: "<svg", options: .caseInsensitive) != nil
     }
 
-    /// 画像を一覧（サムネイル一覧と前後の移動先）から外し、表示中の画像を選び直す
-    /// （テストから使えるよう internal にしている）
-    /// 何枚かをまとめて一覧から外す。表示中の画像が外れたら、1 枚ずつ外したときと同じ位置の画像を表示する
+    /// Removes several images from the list at once. If the shown image is among them, shows the image at the same position as removing them one by one would
     func removeFromList(_ urls: [URL]) {
         let gone = Set(urls)
         guard !gone.isEmpty else { return }
@@ -445,10 +443,10 @@ extension ViewerModel {
         let remaining = files.filter { !gone.contains($0) }
         guard remaining.count != files.count else { return }
         let current = currentURL
-        // 表示中の画像より前で外れた枚数（表示中の画像が外れたときに、同じ位置を求めるため）
+        // The number removed before the shown image (to find the same position if the shown image is removed)
         let goneBefore = index.map { files.prefix($0).filter(gone.contains).count } ?? 0
         let oldIndex = index
-        // 比べていた画像が外れて 1 枚だけ残るなら、比較をやめて、残った画像を表示する
+        // If only one compared image is left, end the comparison and show it
         let lastCompared = lastComparedImage(remainingIn: remaining)
         files = remaining
         if files.count < 2 { stopSlideshow() }
@@ -464,12 +462,14 @@ extension ViewerModel {
         }
     }
 
+    /// Removes an image from the list (the thumbnail strip and the previous/next targets) and selects the image to show again
+    /// (internal so tests can use it)
     func removeFromList(_ url: URL) {
         rotations[url] = nil
         modificationDates[url] = nil
         validatedFiles[url] = nil
         guard let removed = files.firstIndex(of: url) else { return }
-        // 比べていた画像が外れて 1 枚だけ残るなら、比較をやめて、残った画像を表示する
+        // If only one compared image is left, end the comparison and show it
         if let remaining = lastComparedImage(remainingIn: files.filter { $0 != url }) {
             files.remove(at: removed)
             index = files.firstIndex(of: remaining)

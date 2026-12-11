@@ -4,56 +4,56 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
-    /// ウィンドウの最小サイズ（コンテンツ領域）。起動時の既定のサイズにも使う
+    /// The window's minimum size (content area). Also used as the default size at launch
     nonisolated static let minimumWindowSize = CGSize(width: 1100, height: 760)
 
     @ObservedObject var model: ViewerModel
 
-    // 左右の「前へ」「次へ」ボタンの表示状態（マウスを動かすと現れ、しばらく動かさないとフェードアウトする）
+    // Whether the Previous and Next buttons on the sides are shown (they appear when the mouse moves and fade out after a while without movement)
     @State private var navVisible = true
     @State private var navHovering = false
     @State private var navHideWork: DispatchWorkItem?
-    /// フルスクリーン表示中か。フルスクリーンでは、サムネイルバーと下部ツールバーを画像の上に重ねて表示する
+    /// Whether in full screen. In full screen, the thumbnail strip and the bottom toolbar are overlaid on the image
     @State private var isFullScreen = false
-    /// フルスクリーンで、画面の下端にマウスを動かしたときに出す下部ツールバーを表示しているか
+    /// Whether the bottom toolbar, shown in full screen when the pointer moves to the bottom edge, is visible
     @State private var fullScreenToolbarShown = false
-    /// フルスクリーンの下部ツールバーの上にマウスがあるか（ある間は隠さない）
+    /// Whether the pointer is over the full screen bottom toolbar (it isn't hidden meanwhile)
     @State private var fullScreenToolbarHovering = false
-    /// フルスクリーンの下部ツールバーから Exif 情報の吹き出しを開いているか（開いている間は隠さない）
+    /// Whether the Exif popover is open from the full screen bottom toolbar (it isn't hidden meanwhile)
     @State private var fullScreenExifShown = false
     @State private var fullScreenToolbarHideWork: DispatchWorkItem?
-    /// マウスが離れてから、フルスクリーンの下部ツールバーを隠すまでの秒数
+    /// Seconds until the full screen bottom toolbar hides after the pointer leaves it
     private static let fullScreenToolbarHideDelay: TimeInterval = 2
 
-    /// フルスクリーンで、サムネイルバーを表示しているか
+    /// Whether the thumbnail strip is shown in full screen
     private var fullScreenThumbnailsShown: Bool {
         isFullScreen && model.showThumbnails && !model.files.isEmpty && !model.isSlideshowRunning
     }
-    /// フルスクリーンに入った直後に「Esc で戻る」案内を表示しているか
+    /// Whether the "Press Esc to exit" hint is shown right after entering full screen
     @State private var showEscHint = false
     @State private var escHintHideWork: DispatchWorkItem?
-    /// 画像の上に重なっている上のツールバー（タイトルバー）の高さ。フルスクリーンでは 0
+    /// The height of the top toolbar (title bar) overlaid on the image. 0 in full screen
     @State private var toolbarHeight: CGFloat = 0
-    /// ウィンドウ表示で、画像の上に重ねているサムネイル一覧と下部ツールバーを合わせた高さ
+    /// In a window, the combined height of the thumbnail strip and the bottom toolbar overlaid on the image
     @State private var bottomBarsHeight: CGFloat = 0
 
-    /// macOS 26 以降は、画像をウィンドウいっぱい（上のツールバーの下まで）に広げ、
-    /// ツールバーやサムネイル一覧を上に重ねる（Liquid Glass 越しに画像が透けて見える）。
-    /// macOS 14・15 では、これまでどおり、画像をツールバーとサムネイル一覧のあいだに収める
+    /// On macOS 26 and later, the image extends across the whole window (under the top toolbar),
+    /// and the toolbars and the thumbnail strip are overlaid (the image shows through the Liquid Glass).
+    /// On macOS 14 and 15, the image fits between the toolbar and the thumbnail strip as before
     static var extendsImageUnderBars: Bool {
         if #available(macOS 26, *) { return true } else { return false }
     }
 
-    /// 画像の上に重なっている上の部分の高さ（この分を除いた領域に画像を合わせる）
+    /// The height overlaid at the top of the image (the image fits the area without it)
     private var topOverlap: CGFloat {
         Self.extendsImageUnderBars && !isFullScreen ? toolbarHeight : 0
     }
-    /// 画像の上に重なっている下の部分の高さ
+    /// The height overlaid at the bottom of the image
     private var bottomOverlap: CGFloat {
         if isFullScreen { return fullScreenThumbnailsShown ? ThumbnailStrip.height + 1 : 0 }
         return Self.extendsImageUnderBars ? bottomBarsHeight : 0
     }
-    /// macOS 14・15 のウィンドウ表示で、画像の下に空けておく高さ（サムネイル一覧と下部ツールバーを置く場所）
+    /// In a window on macOS 14 and 15, the height left below the image (for the thumbnail strip and the bottom toolbar)
     private var bottomBarsSpace: CGFloat {
         !Self.extendsImageUnderBars && !isFullScreen ? bottomBarsHeight : 0
     }
@@ -66,7 +66,7 @@ struct ContentView: View {
                         .padding(.top, topOverlap)
                         .padding(.bottom, bottomOverlap)
                 } else if model.isComparing {
-                    // 比較表示: 選んだ画像を並べる（ツールバーやサムネイル一覧の下には潜らせない）
+                    // Compare view: shows the chosen images side by side (not under the toolbars or the thumbnail strip)
                     CompareView(model: model)
                         .padding(.top, topOverlap)
                         .padding(.bottom, bottomOverlap)
@@ -74,28 +74,28 @@ struct ContentView: View {
                     ImageCanvas(url: model.currentURL,
                                 modified: model.currentURL.flatMap { model.modificationDates[$0] },
                                 rotation: model.currentRotation,
-                                // 上下に重なっているツールバーやサムネイル一覧を除いた領域に画像を合わせる
-                                // （フルスクリーンで一時的に出る下部ツールバーは含めない）
+                                // Fit the image to the area without the toolbars and the thumbnail strip overlaid above and below
+                                // (not counting the bottom toolbar that appears temporarily in full screen)
                                 topInset: topOverlap,
                                 bottomInset: bottomOverlap,
                                 zoomLocked: model.isSlideshowRunning,
-                                // 編集画面の下に隠れている間は、動く画像を再生しない
+                                // Don't play animated images while hidden under the editor
                                 pausesAnimation: model.isEditing,
                                 model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
-            // フルスクリーンのときだけ、ズームを操作したら画面下部の中央に縮尺率を表示する（スライドショー中は出さない）
+            // In full screen only, show the zoom level at the bottom center when zooming (not during a slideshow)
             .overlay(alignment: .bottom) {
                 if isFullScreen, model.currentURL != nil, !model.isSlideshowRunning {
                     ScalePopup(zoom: model.zoom)
-                        // サムネイルバーや下部ツールバーが出ているときは、その上に出す
+                        // Show it above the thumbnail strip and the bottom toolbar when they're visible
                         .padding(.bottom, (fullScreenThumbnailsShown ? ThumbnailStrip.height : 0)
                                  + (fullScreenToolbarShown ? 40 : 0))
                 }
             }
-            // フルスクリーンに入ったら、元の画面に戻る方法を一定時間案内する
+            // After entering full screen, show how to exit for a while
             .overlay(alignment: .top) {
                 Group {
                     if isFullScreen, showEscHint {
@@ -112,8 +112,8 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 .animation(.easeInOut(duration: 0.3), value: showEscHint)
             }
-            // 前後の画像へ移動するボタンは、画像の左右にフローティング表示する
-            // （右から左に書く言語では左右が入れ替わる。矢印も向きが変わる chevron.backward / forward を使う）
+            // The buttons to move to the previous and next image float on the left and right of the image
+            // (swapped in right-to-left languages; chevron.backward / forward flip their arrows too)
             .overlay {
                 if model.files.count > 1, !model.isComparing {
                     HStack {
@@ -124,7 +124,7 @@ struct ContentView: View {
                                       disabled: !model.canGoNext || model.isSlideshowRunning, onHoverChange: navHover) { model.next() }
                     }
                     .padding(.horizontal, 16)
-                    // 上下に重なっているツールバーを除いた領域の、縦の真ん中に置く
+                    // Place it at the vertical center of the area without the toolbars overlaid above and below
                     .padding(.top, topOverlap)
                     .padding(.bottom, bottomOverlap)
                     .opacity(navVisible ? 1 : 0)
@@ -138,35 +138,35 @@ struct ContentView: View {
                 case .ended: scheduleNavHide()
                 }
             }
-            // macOS 14・15 では、サムネイル一覧と下部ツールバーの上で画像の領域を終える（重ねない）
+            // On macOS 14 and 15, end the image area above the thumbnail strip and the bottom toolbar (no overlap)
             .padding(.bottom, bottomBarsSpace)
-            // macOS 26 以降は、上のツールバーの下まで広げる
+            // On macOS 26 and later, extend it under the top toolbar
             .ignoresSafeArea(.container, edges: Self.extendsImageUnderBars ? .top : [])
-            // 広げた分（上のツールバーの高さ）を測る
+            // Measure how far it extends (the top toolbar's height)
             .background(GeometryReader { proxy in
                 Color.clear
                     .onAppear { toolbarHeight = proxy.safeAreaInsets.top }
                     .onChange(of: proxy.safeAreaInsets.top) { toolbarHeight = proxy.safeAreaInsets.top }
             })
 
-            // 通常のウィンドウでは、サムネイル一覧と下部ツールバーをウィンドウの下端に置く。
-            // macOS 26 以降は画像の上に半透明で重なり、macOS 14・15 では画像の下に並ぶ
-            // （フルスクリーンでは、下の overlay で、出し入れできる形で重ねる）
+            // In a window, place the thumbnail strip and the bottom toolbar at the bottom of the window.
+            // On macOS 26 and later they're overlaid translucently on the image; on macOS 14 and 15 they sit below it
+            // (in full screen, they're overlaid by the overlay below and can be shown and hidden)
             if !isFullScreen {
                 VStack(spacing: 0) {
-                    // サムネイル一覧（グリッドボタン／H キーで表示・非表示）。
-                    // スライドショー中は隠し、止めたら元の状態に戻す
+                    // The thumbnail strip (shown or hidden with the grid button or the H key).
+                    // Hidden during a slideshow, and restored when it stops
                     if model.showThumbnails, !model.files.isEmpty, !model.isSlideshowRunning {
                         BarSeparator()
                         ThumbnailStrip(model: model)
                             .background(.bar)
                     }
 
-                    // ウィンドウ下端に固定したツールバー
+                    // The toolbar fixed to the bottom of the window
                     BarSeparator()
                     BottomToolbar(model: model)
                 }
-                // 重ねている高さを測り、その分を除いた領域に画像を合わせる
+                // Measure the overlaid height, and fit the image to the area without it
                 .background(GeometryReader { proxy in
                     Color.clear
                         .onAppear { bottomBarsHeight = proxy.size.height }
@@ -175,8 +175,8 @@ struct ContentView: View {
                 .onDisappear { bottomBarsHeight = 0 }
             }
         }
-        // フルスクリーン: 上からサムネイルバー、下部ツールバーの順に、画像の上に重ねて表示する。
-        // 画像の領域の大きさは変わらないので、縮尺率は変わらない
+        // Full screen: overlay the thumbnail strip, then the bottom toolbar, on the image.
+        // The image area doesn't change size, so the zoom level doesn't change
         .overlay(alignment: .bottom) {
             if isFullScreen {
                 ZStack(alignment: .bottom) {
@@ -185,7 +185,7 @@ struct ContentView: View {
                 }
             }
         }
-        // 編集画面: ふだんの表示の上に重ねる（閉じると、元の表示のまま戻る）
+        // Editor: overlaid on the normal view (closing it returns to the view as it was)
         .overlay {
             if let session = model.editSession {
                 EditView(model: model, session: session)
@@ -193,9 +193,9 @@ struct ContentView: View {
             }
         }
         .frame(minWidth: Self.minimumWindowSize.width, minHeight: Self.minimumWindowSize.height)
-        // ウィンドウ上部（タイトルバー）のツールバー
+        // The toolbar at the top of the window (title bar)
         .toolbar {
-            // 左寄せ: 開く・右に回転・共有・印刷・編集・そのほか
+            // Leading: Open, Rotate Right, Share, Print, Edit and More
             ToolbarItemGroup(placement: .navigation) {
                 Button { model.openPanel() } label: {
                     Label("Open File", systemImage: "folder")
@@ -203,16 +203,16 @@ struct ContentView: View {
                 .help("Open File (⌘O)")
                 .disabled(model.isEditing)
 
-                // 回転は表示のみ。ファイルは変更しない
+                // Rotation is for display only; the file isn't changed
                 Button { model.rotateRight() } label: {
                     Label("Rotate Right", systemImage: "rotate.right")
                 }
                 .help("Rotate Right 90° (view only)")
                 .disabled(model.currentURL == nil || model.isComparing || model.isEditing)
 
-                // macOS 標準の共有メニュー（メール・メッセージ・AirDrop など）。表示中の画像を共有する。
-                // 回して見ているときは、回した向きのコピーを共有する（用意ができるまでは無効）。
-                // 画像がないときも同じボタンを置いたまま無効にする（ボタンの並びが変わらないように）
+                // macOS's standard share menu (Mail, Messages, AirDrop and so on). Shares the current image.
+                // When rotated on screen, shares a rotated copy (disabled until it's ready).
+                // Without an image, the same button stays but is disabled (so the buttons don't shift)
                 ShareLink(items: model.shareURL.map { [$0] } ?? []) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
@@ -231,7 +231,7 @@ struct ContentView: View {
                 .help("Edit Image (⌘E)")
                 .disabled(!model.canExport)
 
-                // そのほかの操作: 名前を付けて保存・画像のサイズ変更・ほかのアプリで開く
+                // More actions: Save As, Resize Image and Open With
                 Menu {
                     ExportMenuItems(model: model)
                 } label: {
@@ -242,7 +242,7 @@ struct ContentView: View {
                 .disabled(!model.canExport)
             }
 
-            // 右端: ゴミ箱へ移動
+            // Trailing: Move to Trash
             ToolbarItem(placement: .primaryAction) {
                 Button { model.moveToTrash() } label: {
                     Label("Move to Trash", systemImage: "trash")
@@ -251,7 +251,7 @@ struct ContentView: View {
                 .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing)
             }
         }
-        // 比較表示中は、並べている画像の枚数を出す
+        // While comparing, show how many images are compared
         .navigationTitle(model.isComparing
                          ? String(localized: "\(model.compareURLs.count) Images Selected")
                          : model.currentURL?.lastPathComponent ?? "Arnuo")
@@ -271,10 +271,10 @@ struct ContentView: View {
         .sheet(item: $model.textRecognitionTarget) { target in
             TextRecognitionView(target: target)
         }
-        // フルスクリーンでは上部のツールバーをふだん隠し、画面上端にマウスを動かすとメニューバーと一緒に出す
+        // In full screen, hide the top toolbar normally, and show it with the menu bar when the pointer moves to the top edge
         .hidesToolbarInFullScreen()
-        // フルスクリーンに入り始めたときから、フルスクリーンの並べ方にする。
-        // 入り終わるまで待つと、まずツールバーを除いた大きさで画像を合わせ、そのあと画面いっぱいに引き伸ばすことになる
+        // Use the full screen layout as soon as entering full screen starts.
+        // Waiting until it finishes fits the image to the size without the toolbars first, then stretches it to fill the screen
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }
             isFullScreen = true
@@ -291,7 +291,7 @@ struct ContentView: View {
             isFullScreen = false
             hideFullScreenToolbar()
             showEscHint = false
-            // フルスクリーンを終えたら、スライドショーも終える
+            // Leaving full screen also ends the slideshow
             model.stopSlideshow()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
@@ -300,7 +300,7 @@ struct ContentView: View {
         }
     }
 
-    /// 「Esc キーで元の画面に戻る」案内を 3 秒間表示する
+    /// Shows the "Press Esc to exit full screen" hint for 3 seconds
     private func showEscHintBriefly() {
         showEscHint = true
         escHintHideWork?.cancel()
@@ -309,8 +309,8 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
     }
 
-    /// フルスクリーンにしたあと、Dock を出さないようにする（下部ツールバーやサムネイルバーに Dock が重ならないように）。
-    /// macOS 14 では、上部のツールバーも自動的に隠す（macOS 15 以降は hidesToolbarInFullScreen() が担当する）
+    /// After entering full screen, hides the Dock (so it doesn't cover the bottom toolbar and the thumbnail strip).
+    /// On macOS 14, also hides the top toolbar automatically (on macOS 15 and later, hidesToolbarInFullScreen() does it)
     private func applyFullScreenPresentationOptions() {
         var autoHidesToolbar = true
         if #available(macOS 15, *) { autoHidesToolbar = false }
@@ -319,25 +319,25 @@ struct ContentView: View {
         NSApp.presentationOptions = options
     }
 
-    /// フルスクリーンを終えたあと、Dock をふだんどおりに戻す（システムが戻していなければ）
+    /// After leaving full screen, shows the Dock as usual again (if the system hasn't already)
     private func restorePresentationOptions() {
         let options = NSApp.presentationOptions
         guard !options.contains(.fullScreen), options.contains(.hideDock) else { return }
         NSApp.presentationOptions = Self.windowedPresentationOptions(from: options)
     }
 
-    /// フルスクリーンのときの表示オプション。変える必要がなければ nil。
-    /// 組み合わせを誤るとアプリが例外で止まるので、次の決まりを守る:
-    /// - autoHideDock と hideDock は一緒に使えない
-    /// - autoHideMenuBar・hideMenuBar は、hideDock か autoHideDock と一緒に使う
-    /// - autoHideToolbar は、fullScreen と autoHideMenuBar と一緒に使う
+    /// The presentation options in full screen. nil if nothing needs to change.
+    /// A wrong combination stops the app with an exception, so these rules are kept:
+    /// - autoHideDock and hideDock can't be used together
+    /// - autoHideMenuBar and hideMenuBar need hideDock or autoHideDock
+    /// - autoHideToolbar needs fullScreen and autoHideMenuBar
     static func fullScreenPresentationOptions(from options: NSApplication.PresentationOptions,
                                               autoHidesToolbar: Bool) -> NSApplication.PresentationOptions? {
         guard options.contains(.fullScreen) else { return nil }
         var result = options
         result.remove(.autoHideDock)
         result.insert(.hideDock)
-        // メニューバーを常に隠す設定のときは autoHideMenuBar を足せないので、ツールバーも自動では隠さない
+        // When the menu bar is set to always hide, autoHideMenuBar can't be added, so don't hide the toolbar automatically either
         if autoHidesToolbar, !result.contains(.hideMenuBar) {
             result.insert(.autoHideMenuBar)
             result.insert(.autoHideToolbar)
@@ -345,12 +345,12 @@ struct ContentView: View {
         return result == options ? nil : result
     }
 
-    /// フルスクリーンを終えたあとの表示オプション。Dock・メニューバー・ツールバーを隠す指定をすべて外す
+    /// The presentation options after leaving full screen. Removes everything that hides the Dock, the menu bar and the toolbar
     static func windowedPresentationOptions(from options: NSApplication.PresentationOptions) -> NSApplication.PresentationOptions {
         options.subtracting([.hideDock, .autoHideDock, .hideMenuBar, .autoHideMenuBar, .autoHideToolbar, .fullScreen])
     }
 
-    /// ボタンを表示し、マウスが動かなくなって一定時間たったらフェードアウトさせる
+    /// Shows the buttons, and fades them out after the mouse has been still for a while
     private func revealNav() {
         navVisible = true
         scheduleNavHide()
@@ -364,7 +364,7 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
-    /// ボタンの上にマウスがある間は表示したままにする
+    /// Keeps the buttons visible while the pointer is over them
     private func navHover(_ hovering: Bool) {
         navHovering = hovering
         if hovering {
@@ -375,7 +375,7 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - フルスクリーンの下部のバー
+    // MARK: - Bottom bars in full screen
 
     private var fullScreenBottomBars: some View {
         VStack(spacing: 0) {
@@ -404,17 +404,17 @@ struct ContentView: View {
         }
         .animation(.easeInOut(duration: 0.2), value: fullScreenToolbarShown)
         .animation(.easeInOut(duration: 0.2), value: fullScreenThumbnailsShown)
-        // サムネイルボタン（または H キー）でサムネイルバーを出し入れしたら、下部ツールバーは隠す
+        // When the thumbnail strip is shown or hidden with the Thumbnails button (or the H key), hide the bottom toolbar
         .onChange(of: model.showThumbnails) { hideFullScreenToolbar() }
     }
 
-    /// 下部ツールバーを出す、画面の下端からの範囲（pt）。
-    /// サムネイルバーを出しているときは、スクロールバー（下から 11pt）を操作できるよう狭くする
+    /// How far from the bottom edge of the screen the bottom toolbar appears (pt).
+    /// Narrower while the thumbnail strip is shown, so its scroll bar (11pt from the bottom) can be used
     private static let bottomEdgeHeight: CGFloat = 16
     private static let bottomEdgeHeightOverThumbnails: CGFloat = 4
 
-    /// 画面の下端の近くにマウスが来たら、下部ツールバーを出す。
-    /// サムネイルバーの上でマウスを動かしただけでは出さない（選ぼうとしたサムネイルがずれないように）
+    /// Shows the bottom toolbar when the pointer comes near the bottom edge of the screen.
+    /// Moving the pointer over the thumbnail strip alone doesn't show it (so the thumbnail being chosen doesn't shift)
     @ViewBuilder
     private var fullScreenBottomEdge: some View {
         if !fullScreenToolbarShown {
@@ -431,7 +431,7 @@ struct ContentView: View {
         scheduleFullScreenToolbarHide()
     }
 
-    /// マウスがツールバーの上になく、Exif 情報も開いていなければ、一定時間後に隠す
+    /// Hides it after a while if the pointer isn't over the toolbar and the Exif information isn't open
     private func scheduleFullScreenToolbarHide() {
         fullScreenToolbarHideWork?.cancel()
         let work = DispatchWorkItem {
@@ -459,9 +459,9 @@ struct ContentView: View {
     }
 }
 
-/// フルスクリーンで、縮尺が変わったときに画面下部の中央に出す縮尺率
+/// The zoom level shown at the bottom center in full screen when the scale changes
 ///
-/// 縮尺だけを見張る小さな部品にして、ズーム中に画面全体が作り直されないようにしている
+/// A small view that observes only the scale, so the whole screen isn't rebuilt while zooming
 private struct ScalePopup: View {
     @ObservedObject var zoom: ZoomState
     @State private var percent: Int?
@@ -481,17 +481,17 @@ private struct ScalePopup: View {
         }
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.2), value: percent)
-        // ズームを操作したら出す（それ以上拡大・縮小できないときも出す）。
-        // 縮尺が変わっただけ（画像の切り替え・ウィンドウの大きさの変化）では出さない
+        // Show it when the user zooms (also when it can't zoom further).
+        // Don't show it when only the scale changed (switching images, resizing the window)
         .onChange(of: zoom.userZoomCount) { show() }
-        // 出ている間は、ズームのアニメーションに合わせて数字を更新し、消えるまでの時間を延ばす
+        // While shown, update the number with the zoom animation and extend the time until it disappears
         .onChange(of: zoom.scale) {
             if percent != nil { show() }
         }
     }
 
     private func show() {
-        // 縮尺率の欄と同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
+        // Truncated like the zoom level field (1e-6 corrects floating-point error)
         percent = Int(floor(zoom.scale * 100 + 1e-6))
         hideWork?.cancel()
         let work = DispatchWorkItem { percent = nil }
@@ -500,10 +500,10 @@ private struct ScalePopup: View {
     }
 }
 
-/// 表示中の画像の Exif 情報を一覧にするパネル（ポップオーバーの中身）
+/// A panel listing the current image's Exif information (the popover's content)
 private struct ExifPanel: View {
     let url: URL
-    /// 更新日時。ほかのアプリで上書きされたら、読み直す
+    /// The modification date. Reloads when another app overwrites the file
     var modified: Date?
     @State private var rows: [ExifRow]?
 
@@ -530,7 +530,7 @@ private struct ExifPanel: View {
                                     .foregroundStyle(.secondary)
                                     .gridColumnAlignment(.trailing)
                                 Text(verbatim: rows[i].value)
-                                    .textSelection(.enabled)   // 値はコピーできる
+                                    .textSelection(.enabled)   // The values can be copied
                             }
                         }
                     }
@@ -547,7 +547,7 @@ private struct ExifPanel: View {
 }
 
 private extension View {
-    /// フルスクリーンのとき、タイトルバーのツールバーをメニューバーと一緒に出し入れする（macOS 15 以降）
+    /// In full screen, shows and hides the title bar's toolbar with the menu bar (macOS 15 and later)
     @ViewBuilder
     func hidesToolbarInFullScreen() -> some View {
         if #available(macOS 15, *) {
@@ -558,24 +558,24 @@ private extension View {
     }
 }
 
-/// ウィンドウ下端に固定するツールバー
+/// The toolbar fixed to the bottom of the window
 private struct BottomToolbar: View {
     @ObservedObject var model: ViewerModel
-    /// フルスクリーン中か（右端のフルスクリーンのボタンのアイコンを切り替える）
+    /// Whether in full screen (switches the icon of the full screen button at the trailing end)
     var isFullScreen = false
-    /// Exif 情報の吹き出しを開いた・閉じたときに呼ばれる（フルスクリーンで、開いている間はツールバーを隠さないため）
+    /// Called when the Exif popover opens or closes (in full screen, the toolbar isn't hidden while it's open)
     var onExifShownChange: ((Bool) -> Void)? = nil
-    /// Exif 情報の吹き出し（ポップオーバー）を表示しているか
+    /// Whether the Exif popover is shown
     @State private var showExif = false
-    /// ツールバーの幅（情報欄が中央のボタンに重ならないよう、使える幅を計算するのに使う）
+    /// The toolbar's width (used to calculate the available width so the information doesn't overlap the center button)
     @State private var barWidth: CGFloat = 0
 
-    /// 左端からの、情報欄より手前の部分の幅（余白 8 ＋ ボタン 34 × 2 ＋ 間隔 ＋ 仕切り線）
+    /// The width from the leading edge up to the information (margin 8 + buttons 34 × 2 + spacing + divider)
     private static let leadingFixedWidth: CGFloat = 8 + 34 + 4 + 34 + 4 + 13 + 4
-    /// 中央のボタンの幅の半分と、ボタンとの間の余白
+    /// Half the center button's width, plus the margin next to it
     private static let centerClearance: CGFloat = 17 + 12
 
-    /// 情報欄に使える幅。ツールバーの真ん中から、ボタンの分と左側の部分を引いた残り
+    /// The width available for the information: half the toolbar minus the button and the leading part
     private var infoMaxWidth: CGFloat {
         max(0, barWidth / 2 - Self.leadingFixedWidth - Self.centerClearance)
     }
@@ -583,7 +583,7 @@ private struct BottomToolbar: View {
     var body: some View {
         let noImage = model.currentURL == nil
         HStack(spacing: 4) {
-            // 左端: サムネイル一覧・スライドショー ｜ 画像の種類・実際のサイズ
+            // Leading: thumbnail strip and slideshow | image format and actual size
             BarButton(model.showThumbnails ? "rectangle.split.3x1.fill" : "rectangle.split.3x1",
                       help: "Toggle Thumbnails (H)", disabled: model.files.isEmpty || model.isSlideshowRunning) { model.toggleThumbnails() }
             BarButton(model.isSlideshowRunning ? "pause.rectangle" : "play.rectangle",
@@ -592,7 +592,7 @@ private struct BottomToolbar: View {
                 model.toggleSlideshow()
             }
 
-            // 比較表示中は、どの画像の情報かがはっきりしないので出さない
+            // Not shown while comparing, since it's unclear which image it would describe
             if let url = model.currentURL, !model.isComparing {
                 BarDivider()
                 ImageInfoLabel(url: url, modified: model.modificationDates[url])
@@ -601,7 +601,7 @@ private struct BottomToolbar: View {
 
             Spacer(minLength: 16)
 
-            // 右端: 等倍表示・縮尺率のプルダウン・ズームスライダー（スライドショー中は使えない）
+            // Trailing: actual size, zoom level pop-up and zoom slider (not available during a slideshow)
             let zoomDisabled = noImage || model.isSlideshowRunning
             Group {
                 ActualSizeButton(model: model, zoom: model.zoom)
@@ -611,8 +611,8 @@ private struct BottomToolbar: View {
             .disabled(zoomDisabled)
             .opacity(zoomDisabled ? 0.35 : 1)
 
-            // 右端: フルスクリーンにする・解除する（画像がなくても、スライドショー中でも使える。
-            // スライドショー中に解除すると、Esc と同じくスライドショーも終わる）
+            // Trailing: enter or exit full screen (available without an image and during a slideshow;
+            // exiting during a slideshow also ends it, like Esc)
             BarDivider()
             BarButton(isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                       help: isFullScreen ? "Exit Full Screen (⌃⌘F)" : "Enter Full Screen (⌃⌘F)") {
@@ -627,19 +627,19 @@ private struct BottomToolbar: View {
                 .onAppear { barWidth = proxy.size.width }
                 .onChange(of: proxy.size.width) { barWidth = proxy.size.width }
         })
-        // 中央: Exif 情報。吹き出しはボタンの上に開く
-        // （フルスクリーンでは下部ツールバーごと隠れるので、このボタンも使えない）
+        // Center: Exif information. The popover opens above the button
+        // (in full screen the button hides with the whole bottom toolbar, so it can't be used)
         .overlay {
             BarButton("info.circle", help: "Show Exif Information", disabled: noImage || model.isComparing) {
                 showExif.toggle()
             }
                 .onChange(of: showExif) {
                     onExifShownChange?(showExif)
-                    model.exifShownChanged(showExif)   // 開いている間のキー操作を変えるため
+                    model.exifShownChanged(showExif)   // To change the key handling while it's open
                 }
-                // Esc が押されたら閉じる（キー操作はモデルが受け取って、ここに知らせる）
+                // Close it when Esc is pressed (the model receives the key and tells this view)
                 .onChange(of: model.exifCloseRequest) { showExif = false }
-                // 開いたままツールバーが消えたとき（フルスクリーンの切り替えなど）も、閉じたことを知らせる
+                // Also report it as closed when the toolbar disappears while it's open (e.g. switching full screen)
                 .onDisappear { if showExif { model.exifShownChanged(false) } }
                 .popover(isPresented: $showExif, arrowEdge: .top) {
                     if let url = model.currentURL {
@@ -648,23 +648,23 @@ private struct BottomToolbar: View {
                 }
         }
         .background(.bar)
-        .contentShape(Rectangle())   // バーの上のクリックやダブルクリックが画像に届かないようにする
+        .contentShape(Rectangle())   // Keep clicks and double-clicks on the bar from reaching the image
     }
 }
 
-/// 現在の縮尺率を表示し、プルダウンで縮尺率を選べる欄
-/// 「実際のサイズ」と「ウィンドウに合わせる」を切り替えるボタン。
-/// ウィンドウに合わせた表示のときは「実際のサイズ」のアイコン、それ以外のときは「ウィンドウに合わせる」のアイコンにする
+/// The field that shows the current zoom level, with a pop-up to choose one
+/// A button that switches between Actual Size and Fit to Window.
+/// When fitted to the window it shows the Actual Size icon; otherwise the Fit to Window icon
 private struct ActualSizeButton: View {
     let model: ViewerModel
     @ObservedObject var zoom: ZoomState
 
-    /// ウィンドウに合わせた表示か（いまの縮尺が、フィットの縮尺と同じ）
+    /// Whether fitted to the window (the current scale equals the fit scale)
     private var isFitted: Bool { abs(zoom.scale - zoom.minScale) < 1e-4 }
 
     var body: some View {
-        // 同じボタンのままアイコンだけ変える（ポインターを乗せたときの表示が途切れないように）
-        // 「ウィンドウに合わせる」は、フルスクリーンを解除するボタン（内向きの矢印）と見分けられるように、虫めがねつきのアイコンにする
+        // Keep the same button and change only the icon (so the hover highlight isn't interrupted)
+        // Fit to Window uses a magnifier icon, so it can be told apart from the Exit Full Screen button (inward arrows)
         BarButton(isFitted ? "1.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass",
                   help: isFitted ? "Actual Size (1:1)" : "Fit to Window") {
             model.toggleActualSize()
@@ -676,10 +676,10 @@ private struct ZoomLevelMenu: View {
     let model: ViewerModel
     @ObservedObject var zoom: ZoomState
     private static let presets = [10, 25, 50, 75, 100, 150, 200, 300, 400]
-    /// メニューを置く枠の幅（「888%」とメニューの矢印が収まる幅）
+    /// The width of the slot for the menu (wide enough for "888%" and the menu arrow)
     private static let slotWidth: CGFloat = 48
 
-    /// 縮尺ポップアップと同じく、小数点以下切り捨て（1e-6 は浮動小数点誤差の補正）
+    /// Truncated like the zoom pop-up (1e-6 corrects floating-point error)
     private var percent: Int { Int(floor(zoom.scale * 100 + 1e-6)) }
 
     var body: some View {
@@ -691,18 +691,18 @@ private struct ZoomLevelMenu: View {
                 Button {
                     model.setZoomScale(scale)
                 } label: {
-                    // 現在の縮尺に一致する項目にはチェックを付ける
+                    // Check the item matching the current scale
                     if p == percent {
                         Label { Text(verbatim: "\(p)%") } icon: { Image(systemName: "checkmark") }
                     } else {
                         Text(verbatim: "\(p)%")
                     }
                 }
-                // フィット表示より小さい縮尺と、最大を超える縮尺は選べない
+                // Scales below the fit scale and above the maximum can't be chosen
                 .disabled(scale < zoom.minScale - 1e-6 || scale > zoom.maxScale + 1e-6)
             }
         } label: {
-            // 幅は外側の枠（slotWidth）で決めるので、ここでは最小幅を付けない
+            // The width comes from the outer slot (slotWidth), so no minimum width here
             Text(verbatim: "\(percent)%")
                 .font(.system(size: 12).monospacedDigit())
         }
@@ -710,18 +710,18 @@ private struct ZoomLevelMenu: View {
         .buttonStyle(.borderless)
         .menuIndicator(.visible)
         .fixedSize()
-        // メニューの幅は文字の幅で変わる（数字の幅がそろわないことがあり、100% を超えると桁も増える）。
-        // 幅が変わると左の「実際のサイズ」ボタンがずれるので、一番長い「400%」でも収まる幅の枠に入れて、
-        // 右寄せで置く（枠の幅は変わらないので、左のボタンは動かない）
+        // The menu's width depends on the text (digit widths may differ, and above 100% there are more digits).
+        // A changing width would shift the Actual Size button on its left, so put it in a slot wide enough for the longest, "400%",
+        // aligned to the trailing edge (the slot's width doesn't change, so the button on the left doesn't move)
         .frame(width: Self.slotWidth, alignment: .trailing)
         .help("Zoom Level")
         .accessibilityLabel("Zoom Level")
     }
 }
 
-/// 縮尺を変える横向きのスライダー
+/// A horizontal slider that changes the scale
 ///
-/// 左端がフィット表示、右端が最大（400%）。拡大と縮小の手応えが揃うよう、値は対数で扱う
+/// The leading end is fit to window, the trailing end the maximum (400%). Values are logarithmic so zooming in and out feel the same
 private struct ZoomSlider: View {
     let model: ViewerModel
     @ObservedObject var zoom: ZoomState
@@ -750,18 +750,18 @@ private struct ZoomSlider: View {
     }
 }
 
-/// 表示中の画像の種類・実際のサイズ（ピクセル数）・ファイルのディスク容量
+/// The current image's format, actual size (pixels) and file size on disk
 private struct ImageInfoLabel: View {
     let url: URL
-    /// 上書きされて更新日時が変わったら、情報を読み直す
+    /// Reloads the information when the file is overwritten and its modification date changes
     let modified: Date?
     @State private var info: ImageInfo?
 
     var body: some View {
         HStack(spacing: 12) {
             if let info {
-                // 形式の名前（PNG、JPEG など）を短く表示し、Finder と同じ「種類」はツールチップで見せる。
-                // 狭くて収まらないときは、この欄だけを末尾から省略する
+                // Show the short format name (PNG, JPEG and so on), with Finder's Kind in the tooltip.
+                // If there isn't enough room, truncate only this field at the end
                 Text(verbatim: info.format)
                     .help(info.kind)
                 if let size = info.pixelSize {
@@ -832,11 +832,11 @@ private struct BarButton: View {
     }
 }
 
-/// 画像の左右に浮かべる「前へ」「次へ」ボタン
+/// The Previous and Next buttons floating on the left and right of the image
 private struct SideNavButton: View {
     let systemImage: String
     let help: LocalizedStringKey
-    /// 端の画像で進めない向きのボタンと、スライドショー中は true（非表示にする）
+    /// true for the button in a direction that can't go further at the first or last image, and during a slideshow (hidden)
     let disabled: Bool
     let onHoverChange: (Bool) -> Void
     let action: () -> Void
@@ -859,7 +859,7 @@ private struct SideNavButton: View {
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
                 .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
-                .contentShape(Circle())   // ボタン上のクリックやドラッグが画像に届かないようにする
+                .contentShape(Circle())   // Keep clicks and drags on the button from reaching the image
         }
         .buttonStyle(.plain)
         .opacity(disabled ? 0 : (hovering ? 1 : 0.6))
@@ -868,7 +868,7 @@ private struct SideNavButton: View {
         .animation(.easeOut(duration: 0.15), value: hovering)
         .animation(.easeOut(duration: 0.15), value: disabled)
         .onHover { hovering = $0; onHoverChange($0) }
-        // ポインターが乗ったまま非表示になったら、乗っていない扱いに戻す（他のボタンのフェードが止まらないように）
+        // If it's hidden while the pointer is over it, treat the pointer as gone (so the other button's fade doesn't stop)
         .onChange(of: disabled) {
             if disabled, hovering {
                 hovering = false
@@ -880,9 +880,9 @@ private struct SideNavButton: View {
     }
 }
 
-/// サムネイル一覧と下部ツールバーの区切り線。
-/// 区切り線そのものは細く半透明なので、画像の上に重ねたときに、そこだけ画像が透けてすき間に見えないよう、
-/// バーと同じ素材を後ろに敷く
+/// The divider between the thumbnail strip and the bottom toolbar.
+/// The divider itself is thin and translucent, so the bar's material is placed behind it,
+/// so the image doesn't show through there like a gap when overlaid
 private struct BarSeparator: View {
     var body: some View {
         Divider().background(.bar)
