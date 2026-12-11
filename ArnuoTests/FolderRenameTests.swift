@@ -82,4 +82,62 @@ struct FolderRenameTests {
         #expect(model.currentURL?.lastPathComponent == "a.png")
         #expect(model.currentRotation == 1)
     }
+
+    // MARK: - ファイルの名前を変えたとき
+
+    /// フォルダの見張りが変化に気づいて読み直すまで待つ（最大 3 秒）
+    private func waitUntilFile(named name: String) async throws {
+        for _ in 0..<60 where !model.files.contains(where: { $0.lastPathComponent == name }) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    @Test("表示中の画像の名前を変えても、同じ画像を表示し続け、回した向きも引き継ぐ")
+    func keepsCurrentImageAfterFileRename() async throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        try root.writeImage("c.png")
+        model.open(url: root.file("b.png"))
+        model.rotateRight()
+
+        try FileManager.default.moveItem(at: root.file("b.png"), to: root.file("z.png"))
+        try await waitUntilFile(named: "z.png")
+
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "c.png", "z.png"])
+        #expect(model.currentURL?.lastPathComponent == "z.png")
+        #expect(model.currentRotation == 1)
+    }
+
+    @Test("比較している画像の名前を変えても、比較の対象に残る")
+    func keepsComparedImageAfterFileRename() async throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        try root.writeImage("c.png")
+        model.open(url: root.file("b.png"))
+        let c = try #require(model.files.first { $0.lastPathComponent == "c.png" })
+        model.toggleCompare(c)   // b.png と c.png
+        #expect(model.isComparing)
+
+        try FileManager.default.moveItem(at: root.file("c.png"), to: root.file("0.png"))
+        try await waitUntilFile(named: "0.png")
+
+        #expect(model.isComparing)
+        #expect(model.compareURLs.map(\.lastPathComponent) == ["0.png", "b.png"])   // サムネイルの順
+    }
+
+    @Test("名前を変えたファイルは、ファイル ID で見分ける（増えたり消えたりしただけのファイルは対応させない）")
+    func renamedFilesMatchByIdentifier() {
+        let folder = URL(fileURLWithPath: "/tmp/album", isDirectory: true)
+        func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
+        let renamed = ViewerModel.renamedFiles(
+            from: [file("a.png"), file("b.png"), file("c.png")],
+            identifiers: [file("a.png"): 1, file("b.png"): 2, file("c.png"): 3],
+            to: [file("a.png"), file("c.png"), file("d.png"), file("z.png")],
+            identifiers: [file("a.png"): 1, file("c.png"): 3, file("d.png"): 4, file("z.png"): 2])
+        #expect(renamed == [file("b.png"): file("z.png")])
+    }
 }

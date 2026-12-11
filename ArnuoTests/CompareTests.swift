@@ -157,12 +157,21 @@ struct CompareTests {
         #expect(model.isComparing)
     }
 
-    @Test("一覧から外れて 1 枚しか残らなければ、比較をやめる")
+    @Test("一覧から外れて 1 枚しか残らなければ、比較をやめて、残った画像を表示する")
     func comparisonEndsWhenOneImageRemains() {
-        model.toggleCompare(url("a.png"))
+        model.toggleCompare(url("a.png"))     // b.png と a.png
         model.removeFromList(url("a.png"))
         #expect(model.compareSelection.isEmpty)
         #expect(!model.isComparing)
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+    }
+
+    @Test("表示していた画像が一覧から外れて 1 枚しか残らなければ、次の画像ではなく、残った比較の画像を表示する")
+    func remainingComparedImageIsShownAfterRemovingCurrent() {
+        model.toggleCompare(url("e.png"))     // b.png と e.png
+        model.removeFromList(url("b.png"))
+        #expect(!model.isComparing)
+        #expect(model.currentURL?.lastPathComponent == "e.png")   // 隣の c.png ではない
     }
 
     @Test("画像を閉じると、比較の対象もなくなる")
