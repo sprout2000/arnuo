@@ -136,6 +136,7 @@ final class CanvasView: NSView {
         animationTimer?.invalidate()
         resetTimer?.invalidate()
         zoomTimer?.invalidate()
+        fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
     // MARK: - 寸法
@@ -196,7 +197,9 @@ final class CanvasView: NSView {
     /// 余白が変わったとき。画面に出ていて画像があれば滑らかに、そうでなければすぐに変える
     /// （ウィンドウを開いた直後に、画像が動いて見えないように）
     private func insetsChanged() {
-        guard window != nil, image != nil else {
+        // フルスクリーンへの出入りの最中は、すぐに変える。アニメーションさせると、
+        // 出入りが終わってから画像が大きく（小さく）なり直すように見える
+        guard window != nil, image != nil, !isChangingFullScreen else {
             insetTimer?.invalidate()
             insetTimer = nil
             displayedTopInset = topInset
@@ -1476,8 +1479,30 @@ final class CanvasView: NSView {
         needsDisplay = true
     }
 
+    /// フルスクリーンに出入りしている最中か
+    private var isChangingFullScreen = false
+    nonisolated(unsafe) private var fullScreenObservers: [any NSObjectProtocol] = []
+
+    /// フルスクリーンに出入りし始めたとき・終えたときに知らせを受ける
+    private func observeFullScreenChanges() {
+        fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
+        fullScreenObservers = []
+        guard let window else { return }
+        let center = NotificationCenter.default
+        let changes: [(Notification.Name, Bool)] = [
+            (NSWindow.willEnterFullScreenNotification, true), (NSWindow.willExitFullScreenNotification, true),
+            (NSWindow.didEnterFullScreenNotification, false), (NSWindow.didExitFullScreenNotification, false),
+        ]
+        for (name, changing) in changes {
+            fullScreenObservers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.isChangingFullScreen = changing }
+            })
+        }
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        observeFullScreenChanges()
         if window == nil {
             stopAnimation()
             cancelResetAnimation()
