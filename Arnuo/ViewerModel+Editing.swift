@@ -25,15 +25,21 @@ extension ViewerModel {
         guard let session = editSession, !session.isSaving else { return }
         // 保存するときは、背景の色を選ぶ「カラー」パネルを閉じる（保存ダイアログの邪魔にならないように）
         ColorPanel.shared.close()
-        let url = session.url
+        let original = session.original
         let settings = session.settings
+        // 編集中に名前を変えたり移動したりしていれば、今の名前とフォルダを最初に出す（ゴミ箱に移されていたら、元の場所）
+        let current = original.currentURL.flatMap { $0.path.contains("/.Trash/") ? nil : $0 }
         // 背景を消したときは、透明を残せる PNG を最初に選んでおく
         let preferred: ExportFormat? = settings.background == .remove ? .png : nil
-        presentSavePanel(for: url, size: nil, suffix: "-edited", preferredFormat: preferred, started: {
+        presentSavePanel(for: current ?? session.url, directory: current?.deletingLastPathComponent(),
+                         size: nil, suffix: "-edited", preferredFormat: preferred, started: {
             // 大きな画像では書き出しに数秒かかる。その間に加えた変更が、閉じたときに消えないよう、編集できなくする
             session.isSaving = true
         }, export: { destination, format in
-            EditRenderer.export(from: url, settings: settings, to: destination, format: format)
+            // 元のファイルは、編集中に名前を変えられたり、削除されたりしていても、開いたままの中身から読む
+            guard let source = original.readableURL() else { return false }
+            defer { if source.isTemporary { try? FileManager.default.removeItem(at: source.url.deletingLastPathComponent()) } }
+            return EditRenderer.export(from: source.url, settings: settings, to: destination, format: format)
         }, completion: { [weak self, weak session] saved in
             guard let self, let session else { return }
             self.finishSavingEditedCopy(session, saved: saved)

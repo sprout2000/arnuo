@@ -89,10 +89,11 @@ extension ViewerModel {
     /// 保存の画面を出し、選んだ場所と形式で書き出す
     /// - Parameters:
     ///   - url: 元の画像（最初に出す名前と形式、保存先のフォルダに使う）
+    ///   - directory: 最初に開くフォルダ（省略すると url のフォルダ）。なくなっていたら「ピクチャ」を開く
     ///   - export: 書き出す処理（裏のスレッドで動かす）
     ///   - started: 保存先が決まり、書き出しを始めるときに呼ぶ
     ///   - completion: 書き出しが終わったときに呼ぶ（保存できたか）
-    func presentSavePanel(for url: URL, size: (width: Int, height: Int)?, suffix: String? = nil,
+    func presentSavePanel(for url: URL, directory: URL? = nil, size: (width: Int, height: Int)?, suffix: String? = nil,
                                   preferredFormat: ExportFormat? = nil,
                                   started: (() -> Void)? = nil,
                                   export: @escaping @Sendable (URL, ExportFormat) -> Bool,
@@ -100,7 +101,9 @@ extension ViewerModel {
         let panel = NSSavePanel()
         let accessory = SaveFormatAccessory(panel: panel, format: preferredFormat ?? ExportFormat.matching(url))
         panel.accessoryView = accessory.view
-        panel.directoryURL = url.deletingLastPathComponent()
+        let folder = directory ?? url.deletingLastPathComponent()
+        panel.directoryURL = FileManager.default.fileExists(atPath: folder.path)
+            ? folder : FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
         panel.nameFieldStringValue = Self.exportFileName(for: url, format: accessory.format, size: size, suffix: suffix)
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
