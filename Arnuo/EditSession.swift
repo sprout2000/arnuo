@@ -7,6 +7,8 @@ import SwiftUI
 @MainActor
 final class EditSession: ObservableObject {
     let url: URL
+    /// 元のファイルを開いたまま持っておく（編集中に名前を変えられたり、削除されたりしても保存できるように）
+    let original: OriginalFile
     /// 編集を始めたときの内容（「リセット」で戻す先）
     let initialSettings: EditSettings
 
@@ -78,6 +80,7 @@ final class EditSession: ObservableObject {
 
     init(url: URL, quarterTurns: Int) {
         self.url = url
+        original = OriginalFile(url: url)
         var initial = EditSettings()
         initial.quarterTurns = ((quarterTurns % 4) + 4) % 4
         initialSettings = initial
