@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
@@ -85,5 +86,42 @@ struct FolderWatchingTests {
         let after = try #require(model.modificationDates[url])
         #expect(after > before)
         #expect(names == ["a.png", "b.png", "c.png"])   // 一覧はそのまま
+    }
+
+    // MARK: - フォルダごとなくなったとき（ディスクを取り出したときなど）
+
+    /// a.png〜e.png の入ったフォルダ album を作り、c.png を開く
+    private func openAlbum() throws -> URL {
+        let album = try folder.makeFolder("album")
+        for name in ["a.png", "b.png", "c.png", "d.png", "e.png"] {
+            try folder.writeImage("album/\(name)")
+        }
+        model.open(url: album.appendingPathComponent("c.png"))
+        return album
+    }
+
+    @Test("フォルダごとなくなったら、一覧をまとめて空にする")
+    func folderRemovedClearsList() async throws {
+        let album = try openAlbum()
+        try FileManager.default.removeItem(at: album)
+        try await waitUntil { model.files.isEmpty }
+        #expect(model.files.isEmpty)
+        #expect(model.index == nil)
+    }
+
+    @Test("フォルダごとなくなった直後に隣の画像へ移っても、なくなった画像を 1 枚ずつたどらない")
+    func folderRemovedDoesNotStepThroughMissingImages() async throws {
+        let album = try openAlbum()
+        // 表示した画像の番号を記録する（たどると、なくなった画像の番号が次々に入る）
+        var shown: [Int] = []
+        let subscription = model.$index.dropFirst().sink { if let index = $0 { shown.append(index) } }
+        defer { subscription.cancel() }
+
+        try FileManager.default.removeItem(at: album)
+        model.previous()   // フォルダの見張りが読み直すより先に、なくなった b.png へ移る
+        try await waitUntil { model.files.isEmpty }
+
+        #expect(model.files.isEmpty)
+        #expect(shown.count <= 1)   // 移った先（b.png）の 1 回だけ。そこから先はたどらない
     }
 }
