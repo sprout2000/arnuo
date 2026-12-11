@@ -3,10 +3,12 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// フォルダの一覧。名前順の対応画像と、それぞれの更新日時
+/// フォルダの一覧。名前順の対応画像と、それぞれの更新日時・ファイル ID
 struct FolderListing: Sendable {
     let files: [URL]
     let dates: [URL: Date]
+    /// ファイル ID（名前を変えても変わらない番号）。名前を変えたファイルを、同じ画像として見分けるのに使う
+    var identifiers: [URL: UInt64] = [:]
 }
 
 /// 画面の状態を持つモデル。画面（SwiftUI・AppKit）からしか使わないので、メインアクターに置く
@@ -201,6 +203,7 @@ final class ViewerModel: ObservableObject {
         }
         files = list
         let listed = Set(list)
+        fileIdentifiers = listing?.identifiers ?? [:]
         modificationDates = dates.filter { listed.contains($0.key) }
         validatedFiles = validatedFiles.filter { listed.contains($0.key) }
         if let i {
@@ -278,13 +281,15 @@ final class ViewerModel: ObservableObject {
     /// 必要な情報は一覧を取るときにまとめて読み、ファイルごとに問い合わせ直さない
     /// （画像の多いフォルダや、ネットワーク上のフォルダでも速く終わるように）
     nonisolated static func listFolder(_ folder: URL) -> FolderListing? {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .contentModificationDateKey,
+                                      .fileIdentifierKey]
         guard let urls = try? FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
         let keySet = Set(keys)
         var entries: [(url: URL, name: String)] = []
         var dates: [URL: Date] = [:]
+        var identifiers: [URL: UInt64] = [:]
         for url in urls where supportedExtensions.contains(url.pathExtension.lowercased()) {
             guard let values = try? url.resourceValues(forKeys: keySet),
                   // 「photos.png」のような名前のフォルダは含めない（ファイルだけを対象にする）
@@ -293,9 +298,26 @@ final class ViewerModel: ObservableObject {
                   values.ubiquitousItemDownloadingStatus != .notDownloaded else { continue }
             entries.append((url, url.lastPathComponent))
             if let date = values.contentModificationDate { dates[url] = date }
+            if let identifier = values.fileIdentifier { identifiers[url] = identifier }
         }
         entries.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        return FolderListing(files: entries.map(\.url), dates: dates)
+        return FolderListing(files: entries.map(\.url), dates: dates, identifiers: identifiers)
+    }
+
+    /// 前の一覧から消え、新しい一覧に増えたファイルのうち、ファイル ID が同じもの（名前を変えたもの）。
+    /// 前の URL から新しい URL への対応を返す
+    nonisolated static func renamedFiles(from old: [URL], identifiers oldIdentifiers: [URL: UInt64],
+                                         to new: [URL], identifiers newIdentifiers: [URL: UInt64]) -> [URL: URL] {
+        let oldSet = Set(old), newSet = Set(new)
+        var added: [UInt64: URL] = [:]
+        for url in new where !oldSet.contains(url) {
+            if let identifier = newIdentifiers[url] { added[identifier] = url }
+        }
+        var renamed: [URL: URL] = [:]
+        for url in old where !newSet.contains(url) {
+            if let identifier = oldIdentifiers[url], let newURL = added[identifier] { renamed[url] = newURL }
+        }
+        return renamed
     }
 
     private func showUnsupportedAlert(for url: URL) {
@@ -550,6 +572,7 @@ final class ViewerModel: ObservableObject {
         rotations = movedKeys(rotations)
         rejectedFiles = movedKeys(rejectedFiles)
         validatedFiles = movedKeys(validatedFiles)
+        fileIdentifiers = movedKeys(fileIdentifiers)
         compareSelection = compareSelection.map(moved)
         files = files.map(moved)   // 並びは変わらないので、index はそのまま
     }
@@ -603,6 +626,9 @@ final class ViewerModel: ObservableObject {
         }
         let list = listed.filter { rejectedFiles[$0] == nil }
         let dates = allDates.filter { rejectedFiles[$0.key] == nil }
+        // 名前を変えたファイルは、同じ画像として扱う（表示中の画像・比較の対象・回した向きを引き継ぐ）
+        let renamed = Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
+        fileIdentifiers = listing.identifiers
         guard list != files || dates != modificationDates else { return }
         modificationDates = dates
         // 一覧が変わったら（上書きを含む）、新しいファイルの中身を裏で確かめる
@@ -610,8 +636,18 @@ final class ViewerModel: ObservableObject {
         // 上書きだけで、並びが変わっていなければここまで（サムネイルは更新日時の変化で作り直される）
         guard list != files else { return }
 
-        let current = currentURL
+        func renamedURL(_ url: URL) -> URL { renamed[url] ?? url }
+        func renamedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] {
+            Dictionary(dictionary.map { (renamedURL($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        }
+        let current = currentURL.map(renamedURL)
         let oldIndex = index
+        if !renamed.isEmpty {
+            // 一覧を差し替える前に付け替える（一覧にない画像は比較の対象から外れるので）
+            compareSelection = compareSelection.map(renamedURL)
+            rotations = renamedKeys(rotations)
+            validatedFiles = renamedKeys(validatedFiles)
+        }
         files = list
         let remaining = Set(list)
         rotations = rotations.filter { remaining.contains($0.key) }
@@ -728,6 +764,8 @@ final class ViewerModel: ObservableObject {
     /// 読めなかった・ゴミ箱に移せなかったなどで一覧から外したファイルと、外したときの更新日時。
     /// フォルダを読み直しても一覧に戻さない（上書きされて更新日時が変わったら、また対象にする）
     private var rejectedFiles: [URL: Date] = [:]
+    /// 一覧の画像のファイル ID。フォルダを読み直したときに、名前を変えたファイルを見分けるのに使う
+    private var fileIdentifiers: [URL: UInt64] = [:]
     /// フォルダを開き直すなどで古くなった裏の確認を打ち切るための番号
     private var validationGeneration = 0
 
