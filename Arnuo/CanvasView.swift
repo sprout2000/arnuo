@@ -1492,7 +1492,6 @@ final class CanvasView: NSView {
         let changes: [(Notification.Name, Bool)] = [
             (NSWindow.willEnterFullScreenNotification, true), (NSWindow.willExitFullScreenNotification, true),
             (NSWindow.didEnterFullScreenNotification, false), (NSWindow.didExitFullScreenNotification, false),
-            (NSWindow.didFailToEnterFullScreenNotification, false), (NSWindow.didFailToExitFullScreenNotification, false),
         ]
         for (name, changing) in changes {
             fullScreenObservers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
