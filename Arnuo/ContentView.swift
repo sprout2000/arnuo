@@ -497,6 +497,8 @@ private struct ScalePopup: View {
 /// 表示中の画像の Exif 情報を一覧にするパネル（ポップオーバーの中身）
 private struct ExifPanel: View {
     let url: URL
+    /// 更新日時。ほかのアプリで上書きされたら、読み直す
+    var modified: Date?
     @State private var rows: [ExifRow]?
 
     var body: some View {
@@ -534,7 +536,7 @@ private struct ExifPanel: View {
         .font(.system(size: 12))
         .padding(16)
         .frame(minWidth: 280, alignment: .leading)
-        .task(id: url) { rows = await ExifRow.load(url) }
+        .task(id: ThumbnailKey(url: url, modified: modified)) { rows = await ExifRow.load(url) }
     }
 }
 
@@ -635,7 +637,7 @@ private struct BottomToolbar: View {
                 .onDisappear { if showExif { model.exifShownChanged(false) } }
                 .popover(isPresented: $showExif, arrowEdge: .top) {
                     if let url = model.currentURL {
-                        ExifPanel(url: url)
+                        ExifPanel(url: url, modified: model.modificationDates[url])
                     }
                 }
         }
