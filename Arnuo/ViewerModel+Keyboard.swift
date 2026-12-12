@@ -121,7 +121,7 @@ extension ViewerModel {
         // Esc: stop the slideshow, and leave full screen
         if event.keyCode == 53 {
             let isFullScreen = window?.styleMask.contains(.fullScreen) ?? false
-            guard isSlideshowRunning || isFullScreen else { return false }
+            guard isSlideshowRunning || isSlideshowStarting || isFullScreen else { return false }
             stopSlideshow()
             if isFullScreen { window?.toggleFullScreen(nil) }
             return true

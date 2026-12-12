@@ -161,6 +161,8 @@ final class CanvasView: NSView {
     }
 
     private func applyRotation() {
+        finishSlide()
+        cancelResetAnimation()   // A double-click's reset still running would keep moving the rotated image
         cancelZoomAnimation()
         zoomFactor = 1
         offset = .zero
@@ -301,6 +303,7 @@ final class CanvasView: NSView {
         loadGeneration += 1
         let generation = loadGeneration
         guard let url else {
+            displayedGeneration = generation
             apply(nil)
             return
         }
@@ -308,6 +311,7 @@ final class CanvasView: NSView {
         let key = DecodedKey(url: url, modified: source.modified, limit: limit)
         // If it's already loaded (prefetched as a neighbor), show it right away
         if let cached = decodedCache[key] {
+            displayedGeneration = generation
             apply(cached)
             prefetchNeighbors()
             return
@@ -323,14 +327,20 @@ final class CanvasView: NSView {
                 guard let self, generation == self.loadGeneration,
                       self.displayedGeneration != generation, let preview else { return }
                 self.displayedGeneration = generation
-                self.apply(preview)
-                self.showingRawPreview = true
+                self.apply(preview, isRawPreview: true)
             }
         }
         // ImageIO may wait on its internal .default work while decoding.
         // A higher priority here would cause priority inversion, so use the same .medium (equivalent to .default)
+        // If it's still being prefetched (moved to a neighbor right away), wait for that instead of loading it twice
+        let prefetched = prefetching[key]
         Task { [weak self] in
-            let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: limit, priority: .medium)
+            let decoded: DecodedImage?
+            if let prefetched {
+                decoded = await prefetched.value
+            } else {
+                decoded = await CanvasView.decodeInBackground(at: url, maxPixel: limit, priority: .medium)
+            }
             guard let self, generation == self.loadGeneration else { return }
             if let decoded { self.decodedCache[key] = decoded }   // So it can be shown right away when coming back too
             if self.displayedGeneration == generation {
@@ -357,8 +367,10 @@ final class CanvasView: NSView {
         loadFullResolutionIfNeeded()
     }
 
-    private func apply(_ decoded: DecodedImage?) {
-        showingRawPreview = false
+    /// - Parameter isRawPreview: Whether it's a RAW file's embedded preview (set before the scale is reported,
+    ///   so the full-size image isn't loaded while the development at screen size is still coming)
+    private func apply(_ decoded: DecodedImage?, isRawPreview: Bool = false) {
+        showingRawPreview = isRawPreview
         isReducedImage = decoded?.isReduced ?? false
         loadedPixelLength = decoded?.loadedPixelLength ?? 0
         fullResolutionRequested = false
@@ -375,6 +387,7 @@ final class CanvasView: NSView {
         // Compare view: don't tell the other images that loading reset the zoom and position.
         // If the other images are zoomed in, match them (so an image that took long to load looks the same)
         lastReportedView = (zoomFactor, .zero)
+        syncedRequest = nil
         if let state = syncedViewState?(), bounds.width > 0, bounds.height > 0 {
             applySyncedView(zoomFactor: state.zoomFactor, relativeOffset: state.relativeOffset)
         }
@@ -497,11 +510,16 @@ final class CanvasView: NSView {
     /// Meanwhile, the scaled-down image is shown stretched (keeping the scale and position)
     private func loadFullResolutionIfNeeded() {
         // Animated APNG and WebP show the full-size frames from ImageIO, so don't reload
-        guard isReducedImage, !isFrameAnimated, !fullResolutionRequested, let url, image != nil else { return }
+        guard isReducedImage, !isFrameAnimated, !fullResolutionRequested, let url, image != nil,
+              // Only for the image shown (not one still loading after moving to another image)
+              displayedGeneration == loadGeneration else { return }
         let backing = window?.backingScaleFactor ?? 2
         // The long side of the image as shown on screen at the current scale (screen pixels)
-        let shownLength = max(baseSize.width, baseSize.height) * currentScale * backing
-        guard shownLength > loadedPixelLength * 1.05,
+        let fullLength = max(baseSize.width, baseSize.height)
+        let shownLength = fullLength * currentScale * backing
+        // While a RAW preview is shown, the development at screen size is on its way; load the full size only beyond that
+        let coming = showingRawPreview ? max(loadedPixelLength, min(CGFloat(displayPixelLimit), fullLength)) : loadedPixelLength
+        guard shownLength > coming * 1.05,
               loadedPixelLength < CGFloat(Self.maxTextureLength) else { return }
         fullResolutionRequested = true
         let generation = loadGeneration
@@ -1291,6 +1309,11 @@ final class CanvasView: NSView {
     var syncedViewState: (() -> (zoomFactor: CGFloat, relativeOffset: CGPoint)?)?
     /// The last reported (or matched) zoom factor and position, so the same values aren't reported again and again
     private var lastReportedView: (zoomFactor: CGFloat, relativeOffset: CGPoint)?
+    /// The other images' zoom factor and position last matched, and what this image could show of them (within its limits).
+    /// While this image stays at the limited values, the other images' values are reported instead,
+    /// so panning this image doesn't pull the others back to its limits
+    private var syncedRequest: (requested: (zoomFactor: CGFloat, relativeOffset: CGPoint),
+                                applied: (zoomFactor: CGFloat, relativeOffset: CGPoint))?
 
     /// The position relative to the displayed image's size
     private var relativeOffset: CGPoint {
@@ -1329,7 +1352,19 @@ final class CanvasView: NSView {
         let relative = relativeOffset
         if let last = lastReportedView, last.zoomFactor == zoomFactor, last.relativeOffset == relative { return }
         lastReportedView = (zoomFactor, relative)
-        onViewChange(zoomFactor, relative)
+        var reportedZoom = zoomFactor
+        var reportedOffset = relative
+        if let request = syncedRequest {
+            if zoomFactor == request.applied.zoomFactor {
+                // Still at the zoom limited by this image: keep the others' zoom, and their position on an axis not moved here
+                reportedZoom = request.requested.zoomFactor
+                if relative.x == request.applied.relativeOffset.x { reportedOffset.x = request.requested.relativeOffset.x }
+                if relative.y == request.applied.relativeOffset.y { reportedOffset.y = request.requested.relativeOffset.y }
+            } else {
+                syncedRequest = nil   // Zoomed here: report this image's own values from now on
+            }
+        }
+        onViewChange(reportedZoom, reportedOffset)
     }
 
     /// Matches the other images' zoom factor and position (compare view), within what this image allows, without animation
@@ -1345,6 +1380,7 @@ final class CanvasView: NSView {
         targetOffset = offset
         // Don't report the matched result back to the other images (to avoid endless back and forth)
         lastReportedView = (zoomFactor, relativeOffset)
+        syncedRequest = ((newZoom, relative), (zoomFactor, relativeOffset))
         needsDisplay = true
         notifyScale()   // If zoomed in, reload a detailed image
     }
@@ -1362,8 +1398,8 @@ final class CanvasView: NSView {
     }
     /// Loaded images (the current image and its neighbors), shown without waiting when moving to them
     private var decodedCache: [DecodedKey: DecodedImage] = [:]
-    /// Images being prefetched
-    private var prefetching: Set<DecodedKey> = []
+    /// Images being prefetched (moving to one of them waits for it instead of loading it again)
+    private var prefetching: [DecodedKey: Task<DecodedImage?, Never>] = [:]
 
     /// Loads the current image's neighbors in the background. Releases images other than the current one and its neighbors (to save memory)
     private func prefetchNeighbors() {
@@ -1375,16 +1411,19 @@ final class CanvasView: NSView {
         }
         wanted.formUnion(neighbors)
         decodedCache = decodedCache.filter { wanted.contains($0.key) }
-        for key in neighbors where decodedCache[key] == nil && !prefetching.contains(key) {
-            prefetching.insert(key)
+        for key in neighbors where decodedCache[key] == nil && prefetching[key] == nil {
             // After the current image's loading (lower priority; no inversion even when waiting on ImageIO's internal work)
+            let task = Task.detached(priority: .utility) {
+                CanvasView.decodeImage(at: key.url, maxPixel: key.limit)
+            }
+            prefetching[key] = task
             Task { [weak self] in
-                let decoded = await CanvasView.decodeInBackground(at: key.url, maxPixel: key.limit,
-                                                                  priority: .utility)
+                let decoded = await task.value
                 guard let self else { return }
-                self.prefetching.remove(key)
-                // If it moved to another image before loading finished and this is no longer a neighbor, release it
-                let stillWanted = (self.prefetchCandidates?() ?? []).contains {
+                self.prefetching[key] = nil
+                // If it moved to another image before loading finished and this is no longer a neighbor (or the shown image), release it
+                let isShown = self.url == key.url && self.source.modified == key.modified
+                let stillWanted = isShown || (self.prefetchCandidates?() ?? []).contains {
                     $0.url == key.url && $0.modified == key.modified
                 }
                 if stillWanted, let decoded { self.decodedCache[key] = decoded }

@@ -285,4 +285,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // The folder watcher only notices files added, removed or renamed. A file overwritten in place (or a copy that
+    // finished after the folder was reread) changes nothing in the folder itself, so reread it when coming back to Arnuo
+    func applicationDidBecomeActive(_ notification: Notification) {
+        ViewerModel.shared.refreshFolder()
+    }
 }

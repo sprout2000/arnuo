@@ -121,6 +121,8 @@ final class ViewerModel: ObservableObject {
     /// so the new location can be found from it
     var watchedFolderFD: Int32?
     var refreshWork: DispatchWorkItem?
+    /// Whether the moved folder's new location is being listed (before switching to it)
+    var isRelocatingFolder = false
     /// The folder reread number. After a new reread or reopening an image, earlier results aren't used
     var refreshGeneration = 0
     /// Whether the opened image's folder is being listed in the background (then the watcher's rereads wait for it)
@@ -202,6 +204,8 @@ final class ViewerModel: ObservableObject {
         guard endEditingBeforeOpening() else { return false }
         // Opening an image while comparing ends the comparison, so the opened image is shown
         compareSelection = []
+        // A slideshow about to start (returning from zoom) is for the image that was shown, so don't start it
+        isSlideshowStarting = false
         let name = url.lastPathComponent
         let folder = url.deletingLastPathComponent()
         let isSameFolder = watchedFolder?.standardizedFileURL.path == folder.standardizedFileURL.path
@@ -228,8 +232,8 @@ final class ViewerModel: ObservableObject {
             refreshSkippedWhileListing = false
             applyOpenedListing(Self.listFolder(folder), opened: url)
         }
-        // For the same folder, keep watching as is
-        if !isSameFolder || folderWatcher == nil {
+        // For the same folder, keep watching as is (unless the watcher no longer watches it, e.g. after an eject)
+        if !isSameFolder || !isWatchingFolder(folder) {
             watchFolder(folder)
         }
         validateFilesInBackground()
@@ -479,6 +483,10 @@ final class ViewerModel: ObservableObject {
         // Disabled during a slideshow (both the toolbar button and ⌘Delete in the menu)
         // Disabled while comparing too (it's unclear which image to move)
         guard !isSlideshowRunning, !isComparing, !isEditing, let url = currentURL else { return }
+        // One image per press: ignore key repeats of ⌘Delete that reach the menu (e.g. from a sheet or a text field,
+        // which the key handler doesn't see), and don't ask again while the confirmation is shown
+        if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
+        guard alertWindow?.attachedSheet == nil else { return }
         if UserDefaults.standard.bool(forKey: Self.skipTrashConfirmationKey) {
             trash(url)
             return
@@ -775,7 +783,8 @@ final class ViewerModel: ObservableObject {
             isSlideshowStarting = true
             canvas.resetZoom(byUser: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                guard let self else { return }
+                // Not if it was stopped meanwhile (Esc, or another image was opened)
+                guard let self, self.isSlideshowStarting else { return }
                 self.isSlideshowStarting = false
                 self.beginSlideshowInFullScreen()
             }
@@ -785,7 +794,8 @@ final class ViewerModel: ObservableObject {
     }
 
     /// true while returning from zoom (just before the slideshow starts), so pressing the button again doesn't start it twice
-    private var isSlideshowStarting = false
+    /// (internal so the key handler can cancel it with Esc)
+    var isSlideshowStarting = false
 
     private func beginSlideshowInFullScreen() {
         startSlideshow()
@@ -804,6 +814,7 @@ final class ViewerModel: ObservableObject {
     }
 
     func stopSlideshow() {
+        isSlideshowStarting = false   // Also cancels a slideshow about to start (after returning from zoom)
         slideshowTimer?.invalidate()
         slideshowTimer = nil
         isSlideshowRunning = false

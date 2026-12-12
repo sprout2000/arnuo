@@ -32,6 +32,27 @@ struct FolderWatchingTests {
         }
     }
 
+    @Test("When the folder is deleted and made again, opening an image there watches the new folder")
+    func watchesRecreatedFolder() async throws {
+        model.open(url: folder.file("a.png"))
+        #expect(model.isWatchingFolder(folder.url))
+
+        // Delete the folder and make it again at the same place (like ejecting a card and inserting it again)
+        try FileManager.default.removeItem(at: folder.url)
+        try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+        try folder.writeImage("a.png")
+        try folder.writeImage("b.png")
+        #expect(!model.isWatchingFolder(folder.url))
+
+        // b.png, since opening the same file again within 1 second is ignored
+        model.open(url: folder.file("b.png"))
+        #expect(model.isWatchingFolder(folder.url))
+        // Changes in the new folder are noticed
+        try folder.writeImage("c.png")
+        try await waitUntil { names.count == 3 }
+        #expect(names == ["a.png", "b.png", "c.png"])
+    }
+
     @Test("An image added to the folder joins the list (in name order)")
     func addedImageAppears() async throws {
         model.open(url: folder.file("b.png"))

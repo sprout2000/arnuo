@@ -88,6 +88,8 @@ final class EditSession: ObservableObject {
     enum SubjectState { case notStarted, detecting, ready, notFound }
     @Published private(set) var subjectState: SubjectState = .notStarted
     private var subjectMask: SendableImage?
+    /// The people and objects found in the preview (used when saving if they aren't found in the full-size image)
+    var previewSubjectMask: SendableImage? { subjectMask }
     /// The Auto Enhance analysis result, the settings it was made with (autoEnhanceAnalysisKey) and whether there was a mask.
     /// While the settings are the same, moving a slider doesn't analyze again
     private var autoEnhancement: (key: EditSettings, hasMask: Bool, value: AutoEnhancement)?
@@ -109,8 +111,13 @@ final class EditSession: ObservableObject {
 
     var hasChanges: Bool { settings != initialSettings }
 
+    /// The format matching the original, found when editing starts
+    /// (so it's still suggested if the original is moved to the Trash or deleted while editing)
+    let originalFormat: ExportFormat
+
     init(url: URL, quarterTurns: Int) {
         self.url = url
+        originalFormat = ExportFormat.matching(url)
         original = OriginalFile(url: url)
         var initial = EditSettings()
         initial.quarterTurns = ((quarterTurns % 4) + 4) % 4
@@ -225,6 +232,40 @@ final class EditSession: ObservableObject {
         mirrorStraighten()
         settings.crop.origin.y = 1 - settings.crop.maxY
         transformStrokes { CGPoint(x: $0.x, y: 1 - $0.y) }
+    }
+
+    /// Changes the straightening angle. The markup strokes are kept on the same part of the image:
+    /// they're stored relative to the straightened image, so they turn (and scale, as the image is enlarged to hide the corners) with it
+    func setStraighten(_ angle: Double) {
+        let old = settings.straighten
+        guard angle != old else { return }
+        if !settings.strokes.isEmpty {
+            // The image before straightening, with height 1 (the shape matters, not the size)
+            let w = geometryAspect, h: CGFloat = 1
+            func enlargement(_ degrees: Double) -> CGFloat {
+                let radians = CGFloat(degrees) * .pi / 180
+                let c = abs(cos(radians)), s = abs(sin(radians))
+                return max((w * c + h * s) / w, (w * s + h * c) / h)
+            }
+            let scale = enlargement(angle) / enlargement(old)
+            // Positive angles turn clockwise. With y pointing up, turning by (old - new) counterclockwise moves a point
+            // from where the old angle put it to where the new one does
+            let theta = CGFloat(old - angle) * .pi / 180
+            let cosT = cos(theta), sinT = sin(theta)
+            transformStrokes { point in
+                let dx = (point.x - 0.5) * w
+                let dy = (0.5 - point.y) * h
+                let rx = (dx * cosT - dy * sinT) * scale
+                let ry = (dx * sinT + dy * cosT) * scale
+                return CGPoint(x: 0.5 + rx / w, y: 0.5 - ry / h)
+            }
+            settings.strokes = settings.strokes.map { stroke in
+                var stroke = stroke
+                stroke.width *= Double(scale)
+                return stroke
+            }
+        }
+        settings.straighten = angle
     }
 
     /// The straightening is applied after the flips, so flipping the shown image turns its angle the other way
@@ -363,6 +404,8 @@ final class EditSession: ObservableObject {
     /// The current aspect ratio (width ÷ height in pixels). nil if free
     var currentCropRatio: CGFloat? {
         guard let ratio = settings.aspect.ratio(original: geometryAspect) else { return nil }
+        // Original follows the image's own orientation (a portrait image is cropped in portrait)
+        if settings.aspect == .original { return ratio }
         return settings.portrait ? 1 / ratio : ratio
     }
 }

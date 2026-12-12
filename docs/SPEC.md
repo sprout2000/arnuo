@@ -183,7 +183,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 
 ## 6. Folder Watching
 
-Arnuo watches the open folder and updates the list when it changes. While changes keep coming, it waits, then rereads the folder once, 0.3 seconds after things settle.
+Arnuo watches the open folder and updates the list when it changes. While changes keep coming, it waits, then rereads the folder once, 0.3 seconds after things settle. The folder is also reread when Arnuo becomes the active app, since a file overwritten in place doesn't change the folder itself. When an image in the same folder is opened again after its disk was ejected and inserted, or after the folder was deleted and made again, the folder is watched again.
 
 | Event | Behavior |
 | :-- | :-- |
@@ -349,13 +349,14 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **Crop frame:** Drag the corners, edges or inside of the frame to resize or move it.
   - When an aspect ratio is chosen, only the corners can be dragged.
   - The smallest frame is 5% of the image.
-- **Aspect ratio:** Free, Original, Square, 4:3, 3:2 or 16:9. Portrait and landscape can be switched.
+- **Aspect ratio:** Free, Original, Square, 4:3, 3:2 or 16:9. Portrait and landscape can be switched for 4:3, 3:2 and 16:9. Original follows the image's own orientation (a portrait image is cropped in portrait).
 - **Rotating and flipping:**
   - Rotate left or right by 90°.
   - Flip horizontally or vertically. Even when the image is flipped, it turns in the direction of the button pressed.
 - **Straightening:**
   - From −45° to 45°. The image is enlarged and cropped so no empty corners show.
   - Flipping negates the straightening angle (5° becomes −5°).
+  - Markup strokes turn with the image when the angle changes, so they stay on the same part of it.
 - **After rotating:** The crop frame returns to the whole image. Markup strokes rotate and flip with the image.
 
 ### 13.3 Adjustment
@@ -405,7 +406,9 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 
 ### 13.8 Saving
 
-- **Saving:** Save as Copy… applies the same edits to the full-resolution image and saves it. As with Save As, the formats are JPEG, PNG, HEIC and TIFF, and Exif information is kept.
+- **Saving:** Save as Copy… applies the same edits to the full-resolution image and saves it. As with Save As, the formats are JPEG, PNG, HEIC and TIFF, and Exif information is kept. The original's format is suggested (PNG when the background is removed), even if the original was moved to the Trash or deleted while editing.
+- **Background when saving:** People and objects are found again in the full-resolution image. If none are found there, those found in the preview are used.
+- **Bit depth:** Images with more than 8 bits per channel (16-bit PNG and TIFF) are saved with 16 bits per channel in PNG and TIFF, also by Save As.
 - **Auto Enhance analysis:** When saving, the image is analyzed again at full resolution.
 - **Destination:** The original file's folder is suggested. If the original was moved to the Trash while editing, the folder it was opened from is suggested; if it was opened from the Trash, Pictures (`~/Pictures`) is suggested.
 - **The original file:**

@@ -24,7 +24,8 @@ struct CropPanel: View {
                 Button { session.togglePortrait() } label: {
                     Label("Switch Portrait and Landscape", systemImage: "rectangle.portrait.rotate")
                 }
-                .disabled(session.settings.aspect == .free || session.settings.aspect == .square)
+                // Free, Square and Original (which follows the image's own orientation) have nothing to switch
+                .disabled([.free, .square, .original].contains(session.settings.aspect))
             }
 
             VStack(alignment: .leading, spacing: 8) {
@@ -47,8 +48,10 @@ struct CropPanel: View {
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
-                Slider(value: $session.settings.straighten, in: -45...45)
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { session.settings.straighten = 0 })
+                // Through the session, so the markup strokes turn with the image
+                Slider(value: Binding(get: { session.settings.straighten }, set: { session.setStraighten($0) }),
+                       in: -45...45)
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { session.setStraighten(0) })
             }
         }
     }

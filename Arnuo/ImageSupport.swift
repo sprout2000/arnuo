@@ -74,15 +74,25 @@ extension CanvasView.DecodedImage {
 }
 
 extension CGImage {
-    /// The color space to draw with: the image's own (sRGB if it isn't RGB)
+    /// The color space to draw with: the image's own (sRGB if it isn't RGB, or if it can't be drawn into,
+    /// such as an input-only profile from a scanner or camera)
     var drawingColorSpace: CGColorSpace {
-        (colorSpace?.model == .rgb ? colorSpace : nil) ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        if let colorSpace, colorSpace.model == .rgb, colorSpace.supportsOutput { return colorSpace }
+        return CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     }
 
-    /// An 8-bit-per-channel bitmap in the same color space as this image (to draw a new image into)
+    /// Whether it has more than 8 bits per channel (16-bit PNG and TIFF and the like), which are kept when drawing
+    var hasDeepColor: Bool { bitsPerComponent > 8 }
+
+    /// A bitmap in the same color space as this image (to draw a new image into).
+    /// 16 bits per channel for images with more than 8 (so they aren't reduced to 8 bits); 8 otherwise
     func makeBitmapContext(width: Int, height: Int,
                            alpha: CGImageAlphaInfo = .premultipliedLast) -> CGContext? {
-        CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                  space: drawingColorSpace, bitmapInfo: alpha.rawValue)
+        if hasDeepColor, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 16,
+                                                 bytesPerRow: 0, space: drawingColorSpace, bitmapInfo: alpha.rawValue) {
+            return context
+        }
+        return CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                         space: drawingColorSpace, bitmapInfo: alpha.rawValue)
     }
 }

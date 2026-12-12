@@ -12,9 +12,12 @@ struct CompareView: View {
     var body: some View {
         let urls = model.compareURLs
         VStack(spacing: Self.spacing) {
-            ForEach(Self.rows(of: urls), id: \.self) { row in
+            // Rows by position and images by URL, so adding or removing an image keeps the others' views
+            // (identifying a row by its images would make every pane, and load every image, again)
+            let rows = Self.rows(of: urls)
+            ForEach(rows.indices, id: \.self) { index in
                 HStack(spacing: Self.spacing) {
-                    ForEach(row, id: \.self) { url in
+                    ForEach(rows[index], id: \.self) { url in
                         ComparePane(url: url,
                                     modified: model.modificationDates[url],
                                     rotation: model.rotation(of: url),
