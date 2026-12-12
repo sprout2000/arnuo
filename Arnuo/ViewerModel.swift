@@ -123,6 +123,10 @@ final class ViewerModel: ObservableObject {
     var refreshWork: DispatchWorkItem?
     /// The folder reread number. After a new reread or reopening an image, earlier results aren't used
     var refreshGeneration = 0
+    /// Whether the opened image's folder is being listed in the background (then the watcher's rereads wait for it)
+    var isListingOpenedFolder = false
+    /// Whether the folder changed while it was being listed (it's reread once the listing is done)
+    var refreshSkippedWhileListing = false
     /// Files whose content was checked and found readable, with their modification dates at the time
     var validatedFiles: [URL: Date] = [:]
     /// Files removed from the list (e.g. unreadable or couldn't be moved to the Trash), with their modification dates at the time.
@@ -212,7 +216,78 @@ final class ViewerModel: ObservableObject {
 
         // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1
-        let listing = Self.listFolder(folder)
+        openGeneration += 1
+        if listsFolderInBackground(folder) {
+            // Listing a network folder can take seconds, so show the opened image alone first
+            // and add the other images when the folder has been listed in the background
+            isListingOpenedFolder = true
+            showOpenedImageAlone(url)
+            listOpenedFolderInBackground(folder, opened: url)
+        } else {
+            isListingOpenedFolder = false
+            refreshSkippedWhileListing = false
+            applyOpenedListing(Self.listFolder(folder), opened: url)
+        }
+        // For the same folder, keep watching as is
+        if !isSameFolder || folderWatcher == nil {
+            watchFolder(folder)
+        }
+        validateFilesInBackground()
+        // Listed under Recent Items in the Dock icon's context menu
+        if addsToRecentDocuments {
+            NSDocumentController.shared.noteNewRecentDocumentURL(url)
+        }
+        return true
+    }
+
+    /// A number to ignore a background listing of an opened image's folder once another image has been opened
+    private var openGeneration = 0
+
+    /// Whether the opened image's folder is listed in the background (folders on network volumes, such as file servers).
+    /// Folders on the Mac and external disks are listed right away. Tests replace it
+    var listsFolderInBackground: (URL) -> Bool = { !ViewerModel.isOnLocalVolume($0) }
+
+    /// Whether the folder is on a volume of this Mac (including external disks). false for network volumes
+    nonisolated static func isOnLocalVolume(_ folder: URL) -> Bool {
+        (try? folder.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal ?? true
+    }
+
+    /// Shows the opened image alone until its folder has been listed
+    private func showOpenedImageAlone(_ url: URL) {
+        files = [url]
+        fileIdentifiers = [:]
+        modificationDates = Self.modificationDates(of: [url])
+        validatedFiles[url] = modificationDates[url] ?? .distantPast   // The opened file has been checked
+        stopSlideshow()
+        index = 0
+    }
+
+    /// Lists the opened image's folder in the background and adds the other images.
+    /// Nothing changes if another image was opened, or the opened image was removed, meanwhile
+    private func listOpenedFolderInBackground(_ folder: URL, opened url: URL) {
+        let generation = openGeneration
+        Task { [weak self] in
+            let listing = await Task.detached(priority: .userInitiated) { ViewerModel.listFolder(folder) }.value
+            guard let self, generation == self.openGeneration else { return }
+            self.isListingOpenedFolder = false
+            if let listing, self.currentURL == url {
+                // Keep the rotation set while the folder was being listed
+                let turns = self.rotations[url]
+                self.applyOpenedListing(listing, opened: url)
+                if let turns, let current = self.currentURL { self.rotations[current] = turns }
+                self.validateFilesInBackground()
+            }
+            // Reread the folder if it changed while it was being listed
+            if self.refreshSkippedWhileListing {
+                self.refreshSkippedWhileListing = false
+                self.scheduleRefresh()
+            }
+        }
+    }
+
+    /// Lists the images of the opened image's folder and shows the opened image among them
+    private func applyOpenedListing(_ listing: FolderListing?, opened url: URL) {
+        let name = url.lastPathComponent
         var list = (listing?.files ?? []).filter { rejectedFiles[$0] == nil }
         var dates = listing?.dates ?? [:]
         var i = list.firstIndex { $0.lastPathComponent == name }
@@ -233,16 +308,6 @@ final class ViewerModel: ObservableObject {
         // If the new list has only one image, the slideshow can't continue
         if files.count < 2 { stopSlideshow() }
         index = i
-        // For the same folder, keep watching as is
-        if !isSameFolder || folderWatcher == nil {
-            watchFolder(folder)
-        }
-        validateFilesInBackground()
-        // Listed under Recent Items in the Dock icon's context menu
-        if addsToRecentDocuments {
-            NSDocumentController.shared.noteNewRecentDocumentURL(url)
-        }
-        return true
     }
 
     func openPanel() {
@@ -503,6 +568,9 @@ final class ViewerModel: ObservableObject {
         refreshWork?.cancel()
         refreshWork = nil
         validationGeneration += 1   // Discard the results of background checks in progress
+        openGeneration += 1         // Discard the listing of an opened image's folder in progress
+        isListingOpenedFolder = false
+        refreshSkippedWhileListing = false
         files = []
         compareSelection = []
         modificationDates = [:]
