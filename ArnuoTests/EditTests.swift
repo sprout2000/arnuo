@@ -252,6 +252,67 @@ struct EditTests {
         #expect(session.settings.strokes.first?.points == [CGPoint(x: 0, y: 1)])
     }
 
+    /// Where the single red pixel is in the image (from the top left)
+    private func redPixel(in image: CIImage) throws -> (x: Int, y: Int, width: Int, height: Int) {
+        let cg = try #require(CIContext().createCGImage(image, from: image.extent))
+        let width = cg.width, height = cg.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8,
+                                             bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let i = try #require(stride(from: 0, to: pixels.count, by: 4).first { pixels[$0] > 128 && pixels[$0 + 2] < 128 }) / 4
+        return (i % width, i / width, width, height)
+    }
+
+    /// A 3 × 2 black image with only the top left pixel red
+    private func cornerImage() throws -> CIImage {
+        let context = try #require(CGContext(data: nil, width: 3, height: 2, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 3, height: 2))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 1, width: 1, height: 1))   // The origin is at the bottom left, so y = 1 is the top row
+        return CIImage(cgImage: try #require(context.makeImage()))
+    }
+
+    @Test("Rotating a flipped image turns the shown image in the chosen direction", arguments: [
+        (true, false), (false, true), (true, true)
+    ])
+    @MainActor
+    func rotatingFlippedImage(flipHorizontal: Bool, flipVertical: Bool) throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        let image = try cornerImage()
+        if flipHorizontal { session.flipHorizontally() }
+        if flipVertical { session.flipVertically() }
+        let flipped = try redPixel(in: EditRenderer.geometry(image, session.settings))
+
+        session.rotate(by: 1)
+        let rotated = try redPixel(in: EditRenderer.geometry(image, session.settings))
+        // Turning clockwise moves the pixel at (x, y) to (height - 1 - y, x)
+        #expect(rotated.width == flipped.height && rotated.height == flipped.width)
+        #expect(rotated.x == flipped.height - 1 - flipped.y)
+        #expect(rotated.y == flipped.x)
+    }
+
+    @Test("Flipping a straightened image turns its angle the other way")
+    @MainActor
+    func flippingMirrorsStraighten() throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        session.settings.straighten = 5
+        session.flipHorizontally()
+        #expect(session.settings.straighten == -5)
+        session.flipVertically()
+        #expect(session.settings.straighten == 5)
+        // An angle of 0 stays 0 (not -0, which would show as "-0.0°")
+        session.settings.straighten = 0
+        session.flipHorizontally()
+        #expect(session.settings.straighten.sign == .plus)
+    }
+
     @Test("Undo removes the last stroke, and Clear All removes them all")
     @MainActor
     func undoAndClearMarkup() throws {
