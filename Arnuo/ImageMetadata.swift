@@ -110,13 +110,16 @@ struct ExifRow: @unchecked Sendable {
         return date.formatted(date: .long, time: .standard)
     }
 
-    /// Below 1 second, shown as a fraction such as "1/250 s"
+    /// Below 1 second, shown as a fraction such as "1/250 s" when it's close to 1/n.
+    /// Other times, such as 0.8 or 0.6 seconds, are shown as decimals (as a fraction they'd round to "1/1 s" or "1/2 s")
     static func exposure(_ seconds: Double) -> String {
         guard seconds > 0 else { return "" }
         if seconds < 1 {
             // For extremely small values (e.g. broken EXIF), the denominator doesn't fit in an integer, so don't show it
-            guard let denominator = Int(exactly: (1 / seconds).rounded()) else { return "" }
-            return "1/\(denominator) s"
+            guard let denominator = Int(exactly: (1 / seconds).rounded()), denominator > 0 else { return "" }
+            if abs(1 / Double(denominator) - seconds) <= seconds * 0.05 {
+                return "1/\(denominator) s"
+            }
         }
         return number(seconds, digits: 1) + " s"
     }

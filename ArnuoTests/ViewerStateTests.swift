@@ -35,6 +35,22 @@ struct ViewerStateTests {
         }
     }
 
+    @Test("Saving over the shown image resets its on-screen rotation (the saved file is already rotated)")
+    func savingOverImageResetsRotation() throws {
+        model.open(url: folder.file("a.png"))
+        model.rotateRight()
+        let a = try #require(model.currentURL)
+        let b = try #require(model.files.first { $0.lastPathComponent == "b.png" })
+        model.rotations[b] = 2
+
+        model.didSave(to: folder.file("a.png"))
+        #expect(model.rotation(of: a) == 0)
+        #expect(model.rotation(of: b) == 2)   // Other images keep their rotation
+
+        model.didSave(to: folder.file("other.png"))
+        #expect(model.rotation(of: b) == 2)
+    }
+
     @Test("Rotating left goes from 0 to 3")
     func rotateLeftWraps() {
         model.open(url: folder.file("a.png"))
