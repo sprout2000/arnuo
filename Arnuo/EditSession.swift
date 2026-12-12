@@ -199,8 +199,12 @@ final class EditSession: ObservableObject {
         return settings.quarterTurns % 2 == 0 ? w / h : h / w
     }
 
+    /// Rotates the image as shown by quarter turns (positive is clockwise)
     func rotate(by delta: Int) {
-        settings.quarterTurns = ((settings.quarterTurns + delta) % 4 + 4) % 4
+        // The rotation is applied before the flips. With exactly one flip, turning the unflipped image clockwise
+        // turns the shown (flipped) image counterclockwise, so turn it the other way
+        let turns = settings.flipHorizontal != settings.flipVertical ? -delta : delta
+        settings.quarterTurns = ((settings.quarterTurns + turns) % 4 + 4) % 4
         // Rotate the markup strokes with the image
         transformStrokes { EditRenderer.rotatedPoint($0, clockwiseTurns: delta) }
         resetCropToAspect()
@@ -208,6 +212,7 @@ final class EditSession: ObservableObject {
 
     func flipHorizontally() {
         settings.flipHorizontal.toggle()
+        mirrorStraighten()
         // Flip the crop rectangle and the markup strokes with the image
         settings.crop.origin.x = 1 - settings.crop.maxX
         transformStrokes { CGPoint(x: 1 - $0.x, y: $0.y) }
@@ -215,8 +220,15 @@ final class EditSession: ObservableObject {
 
     func flipVertically() {
         settings.flipVertical.toggle()
+        mirrorStraighten()
         settings.crop.origin.y = 1 - settings.crop.maxY
         transformStrokes { CGPoint(x: $0.x, y: 1 - $0.y) }
+    }
+
+    /// The straightening is applied after the flips, so flipping the shown image turns its angle the other way
+    /// (without this, the tilt would be reversed and the markup and crop wouldn't line up with the image)
+    private func mirrorStraighten() {
+        if settings.straighten != 0 { settings.straighten = -settings.straighten }
     }
 
     func setAspect(_ aspect: CropAspect) {
