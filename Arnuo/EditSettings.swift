@@ -19,6 +19,17 @@ enum EditTab: String, CaseIterable, Identifiable {
         case .background: "Background"
         }
     }
+
+    /// The icon shown instead of the name when the window is too narrow
+    var systemImage: String {
+        switch self {
+        case .crop: "crop.rotate"
+        case .adjust: "slider.horizontal.3"
+        case .filter: "camera.filters"
+        case .markup: "pencil.tip"
+        case .background: "person.and.background.dotted"
+        }
+    }
 }
 
 /// Markup tools
