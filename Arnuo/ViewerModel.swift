@@ -464,6 +464,8 @@ final class ViewerModel: ObservableObject {
         // Also available in full screen (the thumbnail strip is overlaid on the image)
         guard !files.isEmpty, !isSlideshowRunning else { return }
         showThumbnails.toggle()
+        // When the thumbnails appear, close the Exif popover
+        if showThumbnails, isExifShown { exifCloseRequest += 1 }
     }
 
     // MARK: - Trash
