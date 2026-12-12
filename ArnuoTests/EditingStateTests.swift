@@ -148,4 +148,19 @@ struct EditingStateTests {
         model.finishSavingEditedCopy(old, saved: true)
         #expect(model.editSession === newer)
     }
+
+    @Test("The edited copy is saved next to the original, or in Pictures when it was opened from the Trash")
+    func editedCopyDirectory() {
+        let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+        let photos = URL(fileURLWithPath: "/Users/someone/Photos/a.jpg")
+        let trashed = URL(fileURLWithPath: "/Users/someone/.Trash/a.jpg")
+        let moved = URL(fileURLWithPath: "/Users/someone/Other/b.jpg")
+
+        #expect(ViewerModel.editedCopyDirectory(current: photos, opened: photos) == photos.deletingLastPathComponent())
+        #expect(ViewerModel.editedCopyDirectory(current: moved, opened: photos) == moved.deletingLastPathComponent())
+        // Moved to the Trash while editing: the folder it was opened from
+        #expect(ViewerModel.editedCopyDirectory(current: nil, opened: photos) == photos.deletingLastPathComponent())
+        // Opened from the Trash
+        #expect(ViewerModel.editedCopyDirectory(current: nil, opened: trashed) == pictures)
+    }
 }
