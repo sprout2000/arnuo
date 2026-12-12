@@ -1,0 +1,524 @@
+# Arnuo Specification
+
+- Version: v0.10.0 (build 20261212.3)
+- Repository: https://github.com/sprout2000/arnuo
+- This document describes how Arnuo behaves, as taken from the source code of v0.10.0. For a user guide, see the [README](../README.md).
+
+---
+
+## 1. Overview
+
+Arnuo is a simple image viewer for macOS.
+
+- It shows the images in the same folder as the opened image, one after another.
+- It can zoom, pan, compare up to four images side by side, run a slideshow and show images in full screen.
+- It can edit images: crop, adjustments, filters, markup and background. Edits are always saved as a copy; the original file is never changed.
+- The on-screen rotation is for display only; it doesn't change the file.
+- It watches the open folder and updates the list when images are added, removed, overwritten, renamed or moved, for example in Finder.
+
+## 2. Requirements and Distribution
+
+| Item | Details |
+| :-- | :-- |
+| macOS | macOS 14 Sonoma or later (Liquid Glass design on macOS 26) |
+| Architectures | Apple silicon (arm64) and Intel (x86_64), distributed as separate zip files |
+| Distribution | GitHub Releases (`Arnuo-<version>-arm64.zip` / `Arnuo-<version>-x86_64.zip`) |
+| Signing | Signed with Developer ID and notarized by Apple |
+| Bundle ID | `jp.sprout2000.Arnuo` |
+| Languages | 30 languages (section 17) |
+| Development | Swift 6, SwiftUI and AppKit; tests use Swift Testing |
+
+## 3. Window and Layout
+
+### 3.1 Window
+
+- **Number of windows:** There is only one window. Opening another image replaces what it shows.
+- **Size:**
+  - The size on first launch (content area) is 1100 × 760.
+  - The minimum size is 960 × 640.
+  - The position and size are remembered and restored at the next launch.
+- **Restoring the frame:** The saved position and size are adjusted before they're restored:
+  - They are fitted to the screen the window overlaps most.
+  - If the frame is larger than the screen, it's shrunk to fit; if it's smaller than the minimum size, it's enlarged to the minimum.
+  - If it's partly off the screen, it's moved onto the screen.
+  - If it was on a display that is no longer connected, it isn't restored.
+- **Launch state:** macOS window restoration isn't used, so the app never launches in full screen.
+- **Closing:** Closing the window quits the app.
+
+### 3.2 Top Toolbar
+
+From left to right:
+
+- **Open:** Opens an image (⌘O).
+- **Rotate Right:** Rotates the display 90° clockwise.
+- **Share**
+- **Print**
+- **Edit:** Opens the editor (⌘E).
+- **More (…):** Save As, Resize Image, Copy Image, Recognize Text, Set as Desktop Picture and Open With.
+- **Move to Trash**
+
+The window title shows the name of the current file.
+
+### 3.3 Bottom Toolbar
+
+- **Left:**
+  - Show or hide the thumbnails
+  - Slideshow
+  - Image information (format, pixel size and file size)
+- **Center:** Exif information (ⓘ)
+- **Right:**
+  - Zoom level (presets 10, 25, 50, 75, 100, 150, 200, 300 and 400%)
+  - Zoom out and zoom in buttons, and a zoom slider
+  - Full Screen
+- **Narrow window:** When the window is narrow, the image information is left out.
+
+### 3.4 Previous and Next Buttons (‹ ›)
+
+- **When they appear:** They appear when the folder has two or more images and the images aren't being compared.
+- **Showing:** Moving the pointer over the image shows them on the left and right.
+- **Hiding:** They hide 1.5 seconds after the pointer stops or leaves the image. They stay while the pointer is over one of them.
+- **Right-to-left languages:** In Arabic and Hebrew, left and right are swapped.
+
+## 4. Opening Images
+
+### 4.1 How to Open
+
+- **Ways to open:** ⌘O (or Open in the toolbar), double-clicking in Finder, dropping on the Dock icon, and dropping on the window.
+- **Recent Items:** Opened files are added to Recent Items.
+- **Duplicates:** If a request to open the same file arrives again within 1 second, the second one is ignored.
+- **Files that can't be opened:** These files aren't opened, and a warning is shown:
+  - Files with an unsupported extension
+  - Hidden files
+  - Files in iCloud Drive that aren't downloaded to the Mac
+  - Files whose content can't be read
+
+### 4.2 What Happens When an Image Is Opened
+
+- **While editing:**
+  - The file to open is checked first, and editing ends only if it can be opened.
+  - If there are edits, Arnuo asks "Discard your edits?". Choosing Keep Editing opens nothing.
+  - If there are no edits, editing ends without asking.
+- **While comparing:** The comparison ends and the opened image is shown.
+
+### 4.3 The Folder's Image List
+
+The list includes the files in the opened image's folder that:
+
+- Have a supported extension (not case-sensitive)
+- Are regular files (a folder named like "photos.png" isn't included)
+- Aren't hidden
+- Are on the Mac (files in iCloud Drive that aren't downloaded aren't included)
+- Subfolders aren't searched.
+
+The list is sorted by name in the same order as Finder (natural order, where numbers are compared as numbers).
+
+### 4.4 Folders on Network Volumes
+
+For a folder on a volume outside the Mac, such as a file server:
+
+1. The opened image is shown alone right away.
+2. The folder is listed in the background.
+3. When the listing is done, the other images are added to the list.
+
+A rotation set while the folder is being listed is kept. If another image is opened meanwhile, the earlier listing isn't used.
+
+### 4.5 Checking the Content
+
+- **Listed images:** After opening, Arnuo checks in the background, 20 files at a time, whether each listed file can be read as an image.
+  - A file with an image extension whose content can't be read is removed from the list silently.
+  - A removed file isn't listed again when the folder is reread. It's listed again only when it's overwritten and its modification date changes.
+- **The image to show:** Before an image is shown, Arnuo checks that it can be read. If it can't, a warning is shown and it's removed from the list.
+- **SVG:** An SVG file is identified by `<svg` near the beginning of the file, in UTF-8 or UTF-16.
+
+## 5. Display
+
+### 5.1 Zooming
+
+- **Initial size:** The image is fitted to the window, but never larger than actual size (100%). Small images are shown at actual size.
+- **Zoom range:** From fitted to the window up to 400% of actual size.
+- **Controls:**
+  - Each key press zooms by a factor of 1.15.
+  - The scroll wheel, a two-finger scroll and pinching on a trackpad also zoom.
+  - Zooming moves smoothly.
+- **Fit to Window:** The 0 key, or a double-click.
+- **Actual Size:** The 1 key.
+- **Panning:** Drag, use the arrow keys (hold Shift to pan faster), or use the trackpad. The image can't be moved too far outside the view.
+
+### 5.2 Loading
+
+- **Loaded size:** Images are loaded scaled down to the screen size. The full resolution is loaded only when zooming in. The longest side is limited to 16384 pixels.
+- **Prefetching:** The images before and after the current one are loaded in the background. Only the current image and its two neighbors (three images) are kept in memory.
+- **Camera RAW:** The preview embedded by the camera (if its long side is 1024 pixels or more) is shown first and replaced when the RAW development finishes. The zoom level and position are kept.
+- **SVG, ICO and ICNS:**
+  - SVG images are redrawn for the current zoom level.
+  - ICO and ICNS files use the largest image they contain.
+- **Exif orientation:** Photos are shown in the orientation recorded in them.
+
+### 5.3 Animated Images
+
+- **Formats:** Animated GIF, APNG and animated WebP are played.
+- **GIF:** Each frame is shown for at least 0.02 seconds.
+- **APNG and WebP:** Frame compositing, frame durations and the loop count follow the file.
+- **Pausing:** Playback stops in these cases and resumes when they end:
+  - While hidden under the editor
+  - While the window can't be seen (minimized to the Dock, hidden with ⌘H, fully covered by other windows, or on another Space)
+
+### 5.4 On-Screen Rotation
+
+- **Rotating:** Rotate Right turns the display 90° at a time.
+- **Remembering:** The rotation is remembered for each image and kept after moving to another image and back. The file isn't changed.
+- **Output:**
+  - Share, Copy Image, Save As, Resize Image, Print, Set as Desktop Picture and Recognize Text use the rotated orientation.
+  - After saving over an image with the same name, the saved file is already rotated, so its on-screen rotation is reset.
+
+### 5.5 Moving Between Images
+
+- **Moving:** Moves to the previous or next image. It doesn't wrap from the last image to the first (except in a slideshow).
+- **Transition:** Chosen in Settings:
+  - None
+  - Slide: 0.25 seconds. A two-finger swipe on a trackpad also moves between images.
+  - Crossfade: the default.
+- **Holding a key:** When a held key repeats, images are switched without the transition.
+- **Missing images:** If the image to move to is missing, it's removed from the list and the next image in the same direction (forward or backward) is shown.
+
+## 6. Folder Watching
+
+Arnuo watches the open folder and updates the list when it changes. While changes keep coming, it waits, then rereads the folder once, 0.3 seconds after things settle.
+
+| Event | Behavior |
+| :-- | :-- |
+| An image is added | It's added at its place in name order |
+| An image that isn't shown disappears | It's removed from the list silently |
+| The shown image disappears | The next image (or the previous one, if it was the last) is shown |
+| An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again |
+| An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display, rotation and comparison |
+| The folder is moved | Arnuo follows it to its new location and keeps showing it |
+| The folder is moved to the Trash | Treated as deleted, and the list is emptied. Both the home folder's `.Trash` and an external disk's `.Trashes` are recognized |
+| The folder is gone or its disk is ejected | The list is emptied at once, without a warning for each image |
+
+## 7. Thumbnails
+
+- **Location and toggling:** A horizontally scrolling strip at the bottom. Shown and hidden with the H key, ⌃G or the button in the bottom toolbar.
+- **When it can't be toggled:** During a slideshow, and when there's no image.
+- **Making thumbnails:** Thumbnails are made with a long side of 200 pixels. Up to 200 MB of them are kept in memory; beyond that, older ones are dropped automatically.
+- **Remaking:** When a file is overwritten and its modification date changes, its thumbnail is made again.
+- **Controls:**
+  - Clicking a thumbnail shows that image.
+  - While comparing, clicking a thumbnail adds it to or removes it from the comparison.
+  - The checkbox at the top right of a thumbnail selects the image for comparison.
+  - The scroll wheel scrolls the strip sideways.
+
+## 8. Comparing
+
+- **Starting:** Selecting another image with the checkbox on its thumbnail starts a comparison. The current image is selected as well.
+- **Number and layout:**
+  - Two to four images can be compared.
+  - Four images are shown 2 × 2; otherwise they're shown in one row.
+  - The images are in the same order as the thumbnails.
+  - There's a 4 pt gap between the images.
+- **Zooming and panning:** Zooming or panning one image zooms or pans the others the same way. When the compared images change, all of them are fitted to the window again.
+- **Ending:**
+  - Deselecting images until only one is left ends the comparison and shows that image.
+  - Pressing Esc ends the comparison and returns to the image that was shown.
+  - If compared images disappear until only one is left, the remaining image is shown.
+  - Opening another image also ends the comparison.
+- **Not available while comparing:** Moving to the previous or next image, rotating, sharing, printing, Move to Trash, the slideshow, the Exif information, editing and the commands in the More menu.
+
+## 9. Slideshow
+
+- **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first.
+- **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen.
+- **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
+- **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade.
+- **Stopping:** Press the button again or press Esc. It also stops when only one image is left.
+- **Not available during a slideshow:** Zooming, moving to the previous or next image, the thumbnails, Move to Trash, editing and the commands in the More menu.
+
+## 10. Full Screen
+
+- **Entering and exiting:** ⌃⌘F or the button in the bottom toolbar. Esc exits.
+- **On entering:** "Press Esc to exit full screen" is shown for 3 seconds.
+- **Toolbars:**
+  - The bottom toolbar appears when the pointer reaches the bottom edge of the screen, and hides 2 seconds after the pointer leaves it.
+  - The top toolbar and the menu bar appear when the pointer reaches the top edge of the screen.
+- **Dock:** The Dock isn't shown in full screen, so it doesn't cover the bottom toolbar or the thumbnails.
+- **Image size:** When the thumbnails are shown, the image is resized so it isn't hidden behind them.
+
+## 11. Information
+
+### 11.1 Bottom Toolbar
+
+Shows the format (determined from the content), the pixel size (with the Exif orientation applied) and the file size.
+
+### 11.2 Exif Information (ⓘ)
+
+- **Items:** A popover shows these items, if they're recorded:
+  - Camera maker, camera model and lens
+  - Date taken (formatted for the system language)
+  - Exposure time
+    - Shown as a fraction such as "1/250 s" when it's close to 1/n.
+    - Otherwise shown as a decimal such as "0.8 s".
+  - F-number, ISO and focal length
+  - Flash (whether it fired)
+  - Software
+  - Location (latitude and longitude) and altitude
+- **Keys while the popover is open:**
+  - Esc closes only the popover.
+  - Keys for moving between images and zooming are ignored.
+
+## 12. File Operations and Export
+
+### 12.1 Save As (⇧⌘S)
+
+- **Formats:** JPEG, PNG, HEIC or TIFF. The JPEG quality is 0.9.
+- **Orientation:** The image is saved with the on-screen rotation applied, and the saved file's orientation is set to "up".
+- **Metadata:** Exif and GPS information is kept.
+- **Transparency:** JPEG can't store transparency, so transparent areas are filled with white.
+- **Overwriting:** The image is written to a temporary file and then replaces the destination, so the original isn't damaged if saving fails.
+
+### 12.2 Resize Image
+
+- **Size:** Enter the width or height, or choose 25%, 50% or 75%. The aspect ratio is kept, and the image can't be made larger than the original.
+- **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open.
+- **Typed values:** A value typed without pressing Return is used when Save… is clicked.
+- **File name:** `name-WIDTHxHEIGHT.ext` is suggested.
+
+### 12.3 Copy Image (⌘C)
+
+- **What's copied:** The image in the rotated orientation is put on the clipboard.
+- **When not rotated:** A reference to the file is put on the clipboard as well.
+- **Keyboard layouts:** ⌘C is recognized by the position of the C key, so it works with any keyboard layout.
+
+### 12.4 Share
+
+- **What's shared:** If the image isn't rotated, the original file is shared.
+- **When rotated:**
+  - A rotated copy is made in the background and shared instead. Making it starts 0.4 seconds after rotating.
+  - The copy is removed when moving to another image, and at the next launch.
+  - When the image is overwritten, the copy is made again.
+
+### 12.5 Set as Desktop Picture
+
+- **Displays:** The picture is set on all displays.
+- **File used:** A copy with a new name is made each time in the app's own folder.
+  - JPEG, PNG, HEIC, HEIF and TIFF images that aren't rotated are copied as they are.
+  - Other images (including rotated ones) are converted to HEIC.
+  - Only the five newest copies are kept.
+
+### 12.6 Recognize Text (⇧⌘T)
+
+- **Recognition:** Text is recognized on the Mac with macOS's Vision framework (the same technology as Live Text), in the rotated orientation.
+- **Languages:** The system languages are combined with automatic language detection.
+- **Result:** The recognized text is shown in a sheet, where it can be selected and copied.
+
+### 12.7 Open With
+
+- **Apps:** Lists the apps that can open the current image, with the default app first and Arnuo itself left out.
+- **Finder:** Choosing Finder shows the file in Finder.
+- **Updating:** The list of apps is kept for only 5 seconds, so installing apps or changing the default app is reflected right away.
+
+### 12.8 Print (⌘P)
+
+Prints the image in the rotated orientation. Not available while comparing or editing.
+
+### 12.9 Move to Trash (⌘Delete)
+
+- **Confirmation:** By default, Arnuo asks before moving a file to the Trash. This can be turned off in Settings.
+- **Holding the key:** Holding ⌘Delete moves only one image per press; key repeats are ignored.
+- **After moving:** A sound plays and the next image is shown.
+- **Not available:** During a slideshow, while comparing and while editing.
+
+## 13. Editing
+
+Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no image, while comparing or during a slideshow.
+
+### 13.1 Editor Layout
+
+- **Top bar:**
+  - Reset on the left.
+  - The tabs in the center. When the window is narrow, the tabs show icons only, and the tab's name appears when the pointer is over its icon.
+  - Cancel and Save as Copy… on the right.
+- **Preview:** Made with a long side of 2048 pixels.
+  - While a slider keeps moving, a new render doesn't start until the previous one finishes.
+  - Transparent areas are shown with a checkerboard.
+- **Side panel:** 300 pt wide, and scrolls.
+
+### 13.2 Crop & Rotate
+
+- **Crop frame:** Drag the corners, edges or inside of the frame to resize or move it.
+  - When an aspect ratio is chosen, only the corners can be dragged.
+  - The smallest frame is 5% of the image.
+- **Aspect ratio:** Free, Original, Square, 4:3, 3:2 or 16:9. Portrait and landscape can be switched.
+- **Rotating and flipping:**
+  - Rotate left or right by 90°.
+  - Flip horizontally or vertically. Even when the image is flipped, it turns in the direction of the button pressed.
+- **Straightening:**
+  - From −45° to 45°. The image is enlarged and cropped so no empty corners show.
+  - Flipping negates the straightening angle (5° becomes −5°).
+- **After rotating:** The crop frame returns to the whole image. Markup strokes rotate and flip with the image.
+
+### 13.3 Adjustment
+
+- **Auto Enhance:** Analyzes the image and adjusts it automatically.
+- **Sliders:** Double-click a slider to reset it to 0.
+  - Exposure, Brightness, Contrast, Highlights, Shadows: −100 to 100
+  - Vignette: 0 to 100
+  - Saturation, Warmth, Tint, Sharpness: −100 to 100
+
+### 13.4 Filter
+
+- **Filters:** Original, Mono, Tonal, Noir, Fade, Chrome, Process, Transfer, Instant and Sepia (nine filters besides Original).
+- **Intensity:** 0 to 100%.
+- **Thumbnails:** Each filter is shown as a thumbnail, made from the current edits (everything except the filter).
+
+### 13.5 Markup
+
+- **Tools:** Pen, Highlighter and Eraser.
+- **Size:** 10 steps from 1 to 10 (4 by default).
+- **Colors:** Nine presets (black, white, gray, red, orange, yellow, green, blue and purple). The rainbow swatch opens the Colors panel to choose any color. The Colors panel closes when drawing starts.
+- **Erasing and undoing:** The eraser removes each stroke it touches. Undo removes the last stroke, and Clear All Markup removes all of them.
+- **Pointer and interruptions:**
+  - The pointer is a crosshair over the image, and returns to normal when the editor closes.
+  - If a drag is interrupted, the stroke ends there and isn't joined to the next one.
+
+### 13.6 Background
+
+- **Options:** As Is, Blur, Remove or Replace (with a color).
+  - The blur strength is 0 to 100.
+  - The replacement color can be a preset or any color.
+- **Finding the subject:** People and objects (the subject) are found on the Mac with macOS's Vision framework. If no subject is found, Arnuo says so.
+- **Keeping transparency:** To keep a removed background transparent, save as PNG, HEIC or TIFF.
+
+### 13.7 Order of Processing
+
+1. Background
+2. Rotation
+3. Flipping
+4. Straightening
+5. Cropping
+6. Color adjustments
+7. Sharpness
+8. Filter
+9. Vignette
+10. Markup
+
+### 13.8 Saving
+
+- **Saving:** Save as Copy… applies the same edits to the full-resolution image and saves it. As with Save As, the formats are JPEG, PNG, HEIC and TIFF, and Exif information is kept.
+- **Auto Enhance analysis:** When saving, the image is analyzed again at full resolution.
+- **Destination:** The original file's folder is suggested, unless the original is in the Trash.
+- **The original file:**
+  - When editing starts, the original file is kept open.
+  - A copy can still be saved if the original is renamed, moved or deleted while editing.
+  - Before the disk with the original is ejected, its content is saved aside and the disk is released.
+- **Ending:**
+  - Cancel and Esc ask "Discard your edits?" if there are edits.
+  - Reset undoes all edits.
+
+## 14. Settings (⌘,)
+
+Shown as a sheet on the image window.
+
+| Setting | Details | Default |
+| :-- | :-- | :-- |
+| Appearance | Auto (follows the system), Dark or Light. Also in the View menu | Auto |
+| Animation when switching images | None, Slide or Crossfade | Crossfade |
+| Slideshow interval | 1–30 seconds | 3 seconds |
+| Trash | Ask before moving files to the Trash | On |
+
+## 15. Keyboard and Mouse
+
+### 15.1 Keyboard
+
+| Key | Function |
+| :-- | :-- |
+| J, ⌃N, ⌘→ | Next image |
+| K, ⌃P, ⌘← | Previous image |
+| ←, → | Previous or next image when fitted to the window; pan when zoomed in |
+| ↑, ↓ | Pan when zoomed in (hold Shift to pan faster) |
+| +, I | Zoom in |
+| −, O | Zoom out |
+| 0 | Fit to window |
+| 1 | Actual size |
+| H, ⌃G | Show or hide the thumbnails |
+| ⌘O | Open |
+| ⌘E | Edit |
+| ⌘C | Copy Image |
+| ⇧⌘S | Save As |
+| ⇧⌘T | Recognize Text |
+| ⌘P | Print |
+| ⌘Delete | Move to Trash |
+| ⌘, | Settings |
+| ⌃⌘F | Enter or exit full screen |
+| Esc | End the comparison, stop the slideshow, or exit full screen (in this order) |
+
+- **Keyboard layouts:** Letter shortcuts are also recognized by key position, so they work with layouts such as Russian and Arabic.
+- **Right-to-left languages:** ← and → are swapped.
+- **When keys are ignored:** The image keys don't work:
+  - While typing text
+  - While a panel or sheet, such as Settings, is open
+  - While editing (the editor's keys take priority)
+
+### 15.2 Mouse and Trackpad
+
+| Action | Function |
+| :-- | :-- |
+| Drag | Pan |
+| Scroll wheel, two-finger scroll, pinch | Zoom in or out |
+| Two-finger swipe left or right | Previous or next image (when the transition is Slide) |
+| Double-click | Fit to window |
+| Scroll wheel over the thumbnails | Scroll the thumbnails sideways |
+
+## 16. Supported Formats
+
+Images are read with the decoders built into macOS (ImageIO and NSImage).
+
+| Format | Extensions | Notes |
+| :-- | :-- | :-- |
+| AVIF | `avif`, `avifs` | |
+| BMP | `bmp` | |
+| Camera RAW | `dng`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `arw`, `srf`, `sr2`, `raf`, `orf`, `rw2`, `rwl`, `pef`, `srw`, `3fr`, `fff`, `iiq` | The embedded preview is shown first |
+| GIF | `gif` | Animation |
+| HEIC / HEIF | `heic`, `heics`, `heif` | |
+| ICNS | `icns` | The largest image is used |
+| ICO | `ico` | The largest image is used |
+| JPEG | `jpg`, `jpeg`, `jfif`, `jpe` | |
+| JPEG 2000 | `jp2`, `j2k`, `jpf`, `jpx` | |
+| JPEG XL | `jxl` | |
+| Photoshop | `psd` | |
+| PNG | `png`, `apng` | Animation (APNG) |
+| SVG | `svg` | Redrawn for the zoom level |
+| TGA | `tga` | |
+| TIFF | `tif`, `tiff` | |
+| WebP | `webp` | Animation |
+
+Images can be saved as JPEG, PNG, HEIC and TIFF.
+
+## 17. Languages
+
+- **Choosing the language:** Arnuo follows the language set in macOS. To use a different language for Arnuo only, choose it in System Settings > General > Language & Region > Applications.
+- **Languages (30):** English, Arabic, Chinese (Simplified), Chinese (Traditional), Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Malay, Norwegian Bokmål, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese.
+- **Right-to-left languages:** In Arabic and Hebrew, left and right on the screen and the arrow keys are swapped.
+
+## 18. Key Values
+
+| Item | Value |
+| :-- | :-- |
+| Window size on first launch / minimum size | 1100 × 760 / 960 × 640 |
+| Maximum zoom | 400% of actual size |
+| Zoom step for keys | × 1.15 |
+| Longest side for display | 16384 pixels |
+| Images kept loaded | The current image and its neighbors (3 in total) |
+| Thumbnail long side / memory limit | 200 pixels / 200 MB |
+| Smallest long side of a RAW embedded preview that is used | 1024 pixels |
+| Editor preview long side | 2048 pixels |
+| Smallest crop frame | 5% of the image |
+| JPEG quality | 0.9 |
+| Images to compare | 2–4 |
+| Slideshow interval | 1–30 seconds (3 by default), with a 0.5-second crossfade |
+| Slide transition | 0.25 seconds |
+| Wait before rereading the folder | 0.3 seconds |
+| Wait before making the rotated copy for sharing | 0.4 seconds |
+| Previous and next buttons hide after | 1.5 seconds |
+| Full screen bottom toolbar hides after | 2 seconds |
+| Desktop picture copies kept | 5 |
+| Open With app list kept for | 5 seconds |
