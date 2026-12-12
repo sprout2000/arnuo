@@ -66,8 +66,8 @@ struct FolderValidationTests {
         // b.png and c.png are deleted at once (e.g. in Finder)
         try FileManager.default.removeItem(at: folder.file("b.png"))
         try FileManager.default.removeItem(at: folder.file("c.png"))
-        let listing = try #require(ViewerModel.listFolder(folder.url))
-        model.applyFolderListing(listing)
+        // (applyFolderListing takes an optional listing; a failed listing shows up in the expectations below)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
         #expect(names == ["a.png", "d.png", "e.png"])
         #expect(model.currentURL?.lastPathComponent == "d.png")
     }
