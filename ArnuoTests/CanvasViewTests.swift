@@ -187,6 +187,33 @@ struct CanvasViewTests {
         #expect(isClose(canvas.displayOffset.x, 200))
     }
 
+    @Test("An image limited by its size passes on the other images' zoom and position, not its limits, when panned")
+    func syncedLimitsAreNotReportedBack() async throws {
+        var reported: (zoomFactor: CGFloat, relativeOffset: CGPoint)?
+        // 1000 × 800 fits at 100%, so it can be zoomed only 4× (to 400%)
+        let canvas = try await makeCanvas(width: 1000, height: 800) { canvas in
+            canvas.onViewChange = { reported = ($0, $1) }
+        }.canvas
+        // Another image is zoomed 10× and moved far right, beyond this image's right edge
+        canvas.applySyncedView(zoomFactor: 10, relativeOffset: CGPoint(x: 0.45, y: 0.2))
+        #expect(isClose(canvas.zoomLevel, 4))
+        canvas.reportViewChangeIfNeeded()
+        #expect(reported == nil)   // Matching isn't reported back
+
+        // Panning this image up and down passes on the other image's zoom and horizontal position
+        canvas.pan(dx: 0, dy: -50)
+        canvas.reportViewChangeIfNeeded()
+        let panned = try #require(reported)
+        #expect(isClose(panned.zoomFactor, 10))
+        #expect(isClose(panned.relativeOffset.x, 0.45))
+        #expect(!isClose(panned.relativeOffset.y, 0.2))
+
+        // Once zoomed here, this image's own values are reported
+        canvas.zoom(by: 0.5, animated: false)
+        canvas.reportViewChangeIfNeeded()
+        #expect(isClose(try #require(reported).zoomFactor, 2))
+    }
+
     @Test("An image that finishes loading later also matches the other images' zoom factor and position")
     func adoptsSyncedViewOnLoad() async throws {
         let canvas = try await makeCanvas { canvas in

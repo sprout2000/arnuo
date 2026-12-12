@@ -109,6 +109,25 @@ struct FolderWatchingTests {
         #expect(names == ["a.png", "b.png", "c.png"])   // The list is unchanged
     }
 
+    @Test("An image overwritten in place (which doesn't change the folder) is noticed when the folder is reread on activation")
+    func inPlaceOverwriteIsNoticedOnRefresh() async throws {
+        model.open(url: folder.file("a.png"))
+        let url = try #require(model.files.first { $0.lastPathComponent == "b.png" })
+        let before = try #require(model.modificationDates[url])
+
+        // Write into the same file (not a new file swapped in), and move its modification date forward
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([0]))
+        try handle.close()
+        let later = before.addingTimeInterval(60)
+        try FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: url.path)
+
+        model.refreshFolder()   // What Arnuo does when it becomes the active app
+        try await waitUntil { (model.modificationDates[url] ?? before) > before }
+        #expect((model.modificationDates[url] ?? before) > before)
+    }
+
     // MARK: - When the whole folder is gone (e.g. its disk is ejected)
 
     /// Makes a folder named album with a.png to e.png, and opens c.png

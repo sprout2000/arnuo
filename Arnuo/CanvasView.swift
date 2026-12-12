@@ -1346,8 +1346,8 @@ final class CanvasView: NSView {
         return CGPoint(x: offset.x / w, y: offset.y / h)
     }
 
-    /// Reports the zoom factor and position if they changed since last reported (called on every draw)
-    private func reportViewChangeIfNeeded() {
+    /// Reports the zoom factor and position if they changed since last reported (called on every draw; internal so tests can call it)
+    func reportViewChangeIfNeeded() {
         guard let onViewChange, image != nil else { return }
         let relative = relativeOffset
         if let last = lastReportedView, last.zoomFactor == zoomFactor, last.relativeOffset == relative { return }
