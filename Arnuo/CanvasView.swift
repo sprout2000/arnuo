@@ -66,6 +66,17 @@ final class CanvasView: NSView {
             if isAnimationPaused { stopAnimation() } else { startAnimationIfNeeded() }
         }
     }
+
+    /// Whether the window can't be seen (minimized, hidden, fully covered by other windows or on another Space).
+    /// Animated images don't play then, so they don't keep using the CPU
+    private(set) var isWindowHidden = false
+
+    /// Called when the window's visibility changes (from the occlusion notification; tests call it directly)
+    func windowVisibilityChanged(isVisible: Bool) {
+        guard isWindowHidden == isVisible else { return }
+        isWindowHidden = !isVisible
+        if isWindowHidden { stopAnimation() } else { startAnimationIfNeeded() }
+    }
     nonisolated(unsafe) private var resetTimer: Timer?
     nonisolated(unsafe) private var zoomTimer: Timer?
     private var targetZoom: CGFloat = 1
@@ -528,7 +539,7 @@ final class CanvasView: NSView {
 
     private func startAnimationIfNeeded() {
         stopAnimation()
-        guard !isAnimationPaused else { return }
+        guard !isAnimationPaused, !isWindowHidden else { return }
         // GIF is read with NSImage, so step through NSBitmapImageRep's frames
         if let rep = image?.representations.first as? NSBitmapImageRep,
            let count = rep.value(forProperty: .frameCount) as? Int, count > 1 {
@@ -1483,7 +1494,7 @@ final class CanvasView: NSView {
     private var isChangingFullScreen = false
     nonisolated(unsafe) private var fullScreenObservers: [any NSObjectProtocol] = []
 
-    /// Gets notified when entering or leaving full screen starts and finishes
+    /// Gets notified when entering or leaving full screen starts and finishes, and when the window is hidden or shown
     private func observeFullScreenChanges() {
         fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
         fullScreenObservers = []
@@ -1498,12 +1509,21 @@ final class CanvasView: NSView {
                 MainActor.assumeIsolated { self?.isChangingFullScreen = changing }
             })
         }
+        // Pause animated images while the window can't be seen
+        fullScreenObservers.append(center.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                      object: window, queue: .main) { [weak self, weak window] _ in
+            MainActor.assumeIsolated {
+                guard let window else { return }
+                self?.windowVisibilityChanged(isVisible: window.occlusionState.contains(.visible))
+            }
+        })
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         observeFullScreenChanges()
         if window == nil {
+            isWindowHidden = false   // Decided again by the next window's notifications
             stopAnimation()
             cancelResetAnimation()
             cancelZoomAnimation()
