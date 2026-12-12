@@ -105,6 +105,9 @@
 				<string>jfif</string>
 				<string>jpe</string>
 				<string>apng</string>
+				<string>j2k</string>
+				<string>jpf</string>
+				<string>jpx</string>
 			</array>
 		</dict>
 	</array>

@@ -57,7 +57,7 @@ From left to right:
 - **More (…):** Save As, Resize Image, Copy Image, Recognize Text, Set as Desktop Picture and Open With.
 - **Move to Trash**
 
-The window title shows the name of the current file.
+The window title shows the name of the current file. While comparing, it shows the number of selected images ("3 Images Selected"); with no image, it shows "Arnuo".
 
 ### 3.3 Bottom Toolbar
 
@@ -67,16 +67,18 @@ The window title shows the name of the current file.
   - Image information (format, pixel size and file size)
 - **Center:** Exif information (ⓘ)
 - **Right:**
-  - Zoom level (presets 10, 25, 50, 75, 100, 150, 200, 300 and 400%)
-  - Zoom out and zoom in buttons, and a zoom slider
+  - A button that switches between Actual Size and Fit to Window
+  - Zoom level (presets 10, 25, 50, 75, 100, 150, 200, 300 and 400%, and Fit to Window)
+  - A zoom slider
   - Full Screen
-- **Narrow window:** When the window is narrow, the image information is left out.
+- **Narrow window:** When the window is narrow, the format in the image information is shortened.
 
 ### 3.4 Previous and Next Buttons (‹ ›)
 
 - **When they appear:** They appear when the folder has two or more images and the images aren't being compared.
 - **Showing:** Moving the pointer over the image shows them on the left and right.
 - **Hiding:** They hide 1.5 seconds after the pointer stops or leaves the image. They stay while the pointer is over one of them.
+- **Ends and slideshow:** The previous button isn't shown at the first image, nor the next button at the last. Neither is shown during a slideshow.
 - **Right-to-left languages:** In Arabic and Hebrew, left and right are swapped.
 
 ## 4. Opening Images
@@ -126,7 +128,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 
 - **Listed images:** After opening, Arnuo checks in the background, 20 files at a time, whether each listed file can be read as an image.
   - A file with an image extension whose content can't be read is removed from the list silently.
-  - A removed file isn't listed again when the folder is reread. It's listed again only when it's overwritten and its modification date changes.
+  - A removed file isn't listed again when the folder is reread. It's listed again when it's overwritten and its modification date changes, or when it's opened again.
 - **The image to show:** Before an image is shown, Arnuo checks that it can be read. If it can't, a warning is shown and it's removed from the list.
 - **SVG:** An SVG file is identified by `<svg` near the beginning of the file, in UTF-8 or UTF-16.
 
@@ -142,11 +144,11 @@ A rotation set while the folder is being listed is kept. If another image is ope
   - Zooming moves smoothly.
 - **Fit to Window:** The 0 key, or a double-click.
 - **Actual Size:** The 1 key.
-- **Panning:** Drag, use the arrow keys (hold Shift to pan faster), or use the trackpad. The image can't be moved too far outside the view.
+- **Panning:** Drag, or use the arrow keys (hold Shift to pan faster). The image can't be moved too far outside the view.
 
 ### 5.2 Loading
 
-- **Loaded size:** Images are loaded scaled down to the screen size. The full resolution is loaded only when zooming in. The longest side is limited to 16384 pixels.
+- **Loaded size:** Images are loaded scaled down to the screen size. The full resolution is loaded only when zooming in. The longest side is limited to 16384 pixels. GIF, SVG, ICO and ICNS are read with NSImage at their own size.
 - **Prefetching:** The images before and after the current one are loaded in the background. Only the current image and its two neighbors (three images) are kept in memory.
 - **Camera RAW:** The preview embedded by the camera (if its long side is 1024 pixels or more) is shown first and replaced when the RAW development finishes. The zoom level and position are kept.
 - **SVG, ICO and ICNS:**
@@ -167,6 +169,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 
 - **Rotating:** Rotate Right turns the display 90° at a time.
 - **Remembering:** The rotation is remembered for each image and kept after moving to another image and back. The file isn't changed.
+- **Zoom:** Rotating fits the image to the window again.
 - **Output:**
   - Share, Copy Image, Save As, Resize Image, Print, Set as Desktop Picture and Recognize Text use the rotated orientation.
   - After saving over an image with the same name, the saved file is already rotated, so its on-screen rotation is reset.
@@ -189,7 +192,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 | :-- | :-- |
 | An image is added | It's added at its place in name order |
 | An image that isn't shown disappears | It's removed from the list silently |
-| The shown image disappears | The next image (or the previous one, if it was the last) is shown |
+| The shown image disappears | The next image still in the folder (or the last one, if none is left after it) is shown |
 | An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again |
 | An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display, rotation and comparison |
 | The folder is moved | Arnuo follows it to its new location and keeps showing it |
@@ -219,15 +222,15 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Zooming and panning:** Zooming or panning one image zooms or pans the others the same way. When the compared images change, all of them are fitted to the window again.
 - **Ending:**
   - Deselecting images until only one is left ends the comparison and shows that image.
-  - Pressing Esc ends the comparison and returns to the image that was shown.
+  - Pressing Esc ends the comparison and returns to the image that was shown (or the first compared image, if that one was deselected).
   - If compared images disappear until only one is left, the remaining image is shown.
   - Opening another image also ends the comparison.
 - **Not available while comparing:** Moving to the previous or next image, rotating, sharing, printing, Move to Trash, the slideshow, the Exif information, editing and the commands in the More menu.
 
 ## 9. Slideshow
 
-- **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first.
-- **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen.
+- **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first. The button can't be used with fewer than two images, while comparing or while editing.
+- **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen. Exiting full screen also stops the slideshow.
 - **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
 - **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade.
 - **Stopping:** Press the button again or press Esc. It also stops when only one image is left.
@@ -237,6 +240,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 
 - **Entering and exiting:** ⌃⌘F or the button in the bottom toolbar. Esc exits.
 - **On entering:** "Press Esc to exit full screen" is shown for 3 seconds.
+- **Zoom level:** When zooming, the zoom level is shown at the bottom center for 1.2 seconds.
 - **Toolbars:**
   - The bottom toolbar appears when the pointer reaches the bottom edge of the screen, and hides 2 seconds after the pointer leaves it.
   - The top toolbar and the menu bar appear when the pointer reaches the top edge of the screen.
@@ -253,7 +257,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 
 - **Items:** A popover shows these items, if they're recorded:
   - Camera maker, camera model and lens
-  - Date taken (formatted for the system language)
+  - Date taken (formatted for the system language; the original date, or the digitized date if there's none)
   - Exposure time
     - Shown as a fraction such as "1/250 s" when it's close to 1/n.
     - Otherwise shown as a decimal such as "0.8 s".
@@ -286,7 +290,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 
 ### 12.3 Copy Image (⌘C)
 
-- **What's copied:** The image in the rotated orientation is put on the clipboard.
+- **What's copied:** The image in the rotated orientation is put on the clipboard, with its long side limited to 8192 pixels.
 - **When not rotated:** A reference to the file is put on the clipboard as well.
 - **Keyboard layouts:** ⌘C is recognized by the position of the C key, so it works with any keyboard layout.
 
@@ -309,24 +313,26 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 ### 12.6 Recognize Text (⇧⌘T)
 
 - **Recognition:** Text is recognized on the Mac with macOS's Vision framework (the same technology as Live Text), in the rotated orientation.
-- **Languages:** The system languages are combined with automatic language detection.
+- **Image size:** The long side is limited to 4096 pixels.
+- **Languages:** The system languages, plus Japanese, English, Chinese (Simplified and Traditional) and Korean, are combined with automatic language detection.
 - **Result:** The recognized text is shown in a sheet, where it can be selected and copied.
 
 ### 12.7 Open With
 
 - **Apps:** Lists the apps that can open the current image, with the default app first and Arnuo itself left out.
 - **Finder:** Choosing Finder shows the file in Finder.
+- **Other…:** Chooses any app to open the image with.
 - **Updating:** The list of apps is kept for only 5 seconds, so installing apps or changing the default app is reflected right away.
 
 ### 12.8 Print (⌘P)
 
-Prints the image in the rotated orientation. Not available while comparing or editing.
+Prints the image in the rotated orientation, with its long side limited to 8192 pixels. Not available while comparing or editing.
 
 ### 12.9 Move to Trash (⌘Delete)
 
 - **Confirmation:** By default, Arnuo asks before moving a file to the Trash. This can be turned off in Settings.
 - **Holding the key:** Holding ⌘Delete moves only one image per press; key repeats are ignored.
-- **After moving:** A sound plays and the next image is shown.
+- **After moving:** A sound plays (if "Play user interface sound effects" is on in System Settings) and the next image is shown (or the previous one, if it was the last).
 - **Not available:** During a slideshow, while comparing and while editing.
 
 ## 13. Editing
@@ -357,7 +363,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
   - From −45° to 45°. The image is enlarged and cropped so no empty corners show.
   - Flipping negates the straightening angle (5° becomes −5°).
   - Markup strokes turn with the image when the angle changes, so they stay on the same part of it.
-- **After rotating:** The crop frame returns to the whole image. Markup strokes rotate and flip with the image.
+- **After rotating:** The crop frame returns to the whole image (fitted to the aspect ratio, if one is chosen). Markup strokes rotate and flip with the image.
 
 ### 13.3 Adjustment
 
@@ -397,12 +403,13 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 2. Rotation
 3. Flipping
 4. Straightening
-5. Cropping
-6. Color adjustments
-7. Sharpness
-8. Filter
-9. Vignette
-10. Markup
+5. Auto Enhance
+6. Cropping
+7. Color adjustments
+8. Sharpness
+9. Filter
+10. Vignette
+11. Markup
 
 ### 13.8 Saving
 
