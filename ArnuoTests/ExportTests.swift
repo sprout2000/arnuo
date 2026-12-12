@@ -21,9 +21,9 @@ struct ExportTests {
 
     /// Writes a 16-bit-per-channel PNG
     private func write16BitPNG(_ name: String, in folder: TemporaryFolder, width: Int, height: Int) throws -> URL {
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 16, bytesPerRow: 0,
-                                             space: try #require(CGColorSpace(name: CGColorSpace.sRGB)),
-                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                                             space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let image = try #require(context.makeImage())
@@ -44,7 +44,8 @@ struct ExportTests {
     func keepsDeepColor() throws {
         let folder = try TemporaryFolder()
         let source = try write16BitPNG("deep.png", in: folder, width: 40, height: 20)
-        try #require(try depth(of: source) == 16)
+        let sourceDepth = try depth(of: source)
+        try #require(sourceDepth == 16)
 
         let rotated = folder.file("rotated.png")
         #expect(ViewerModel.exportImage(from: source, quarterTurns: 1, maxPixel: nil, to: rotated, format: .png))
