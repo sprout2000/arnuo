@@ -78,6 +78,8 @@ struct ResizeView: View {
     @ObservedObject var model: ViewerModel
     @Environment(\.dismiss) private var dismiss
 
+    /// The image to resize (the image shown when the panel opened)
+    @State private var url: URL?
     /// The original size (pixels, with the EXIF orientation and the on-screen rotation applied)
     @State private var original: (width: Int, height: Int) = (0, 0)
     @State private var width = 0
@@ -148,10 +150,13 @@ struct ResizeView: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save…") {
+                    // Finish editing a number that was typed but not yet confirmed with Return (so it's used)
+                    NSApp.keyWindow?.makeFirstResponder(nil)
+                    guard let url else { return }
                     let size = (width, height)
                     dismiss()
                     // Close the panel before showing the save dialog
-                    DispatchQueue.main.async { model.saveResized(width: size.0, height: size.1) }
+                    DispatchQueue.main.async { model.saveResized(url, width: size.0, height: size.1) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(width < 1 || height < 1)
@@ -160,6 +165,7 @@ struct ResizeView: View {
         .padding(20)
         .frame(width: 360)
         .onAppear {
+            url = model.currentURL
             guard let size = model.currentExportSize else { return }
             original = size
             width = size.width

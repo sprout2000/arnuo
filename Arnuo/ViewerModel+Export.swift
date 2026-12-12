@@ -69,10 +69,11 @@ extension ViewerModel {
         })
     }
 
-    /// Saves the current image scaled down to the given size (the original file isn't changed)
-    func saveResized(width: Int, height: Int) {
-        guard canExport, let url = currentURL else { return }
-        let quarterTurns = currentRotation
+    /// Saves an image scaled down to the given size (the original file isn't changed).
+    /// The image is the one the Resize Image panel was opened for (even if the shown image changed meanwhile)
+    func saveResized(_ url: URL, width: Int, height: Int) {
+        guard canExport else { return }
+        let quarterTurns = rotation(of: url)
         let maxPixel = max(width, height)
         presentSavePanel(for: url, size: (width, height), export: { destination, format in
             ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: maxPixel,
@@ -112,8 +113,18 @@ extension ViewerModel {
         started?()
         Task { [weak self] in
             let saved = await Task.detached(priority: .userInitiated) { export(destination, format) }.value
+            if saved { self?.didSave(to: destination) }
             completion?(saved)
             if !saved { self?.showSaveFailedAlert(for: destination) }
+        }
+    }
+
+    /// After saving over a listed image (e.g. Save As with the same name), the saved file already has the on-screen rotation,
+    /// so its on-screen rotation is reset (otherwise it would be shown rotated twice)
+    func didSave(to destination: URL) {
+        let path = destination.resolvingSymlinksInPath().path
+        for url in rotations.keys where url.resolvingSymlinksInPath().path == path {
+            rotations[url] = nil
         }
     }
 

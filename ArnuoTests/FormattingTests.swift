@@ -50,6 +50,16 @@ struct FormattingTests {
         #expect(ExifRow.exposure(seconds) == expected)
     }
 
+    @Test("Exposure times under 1 second that aren't close to 1/n are shown as decimals", arguments: [0.8, 0.6, 0.3])
+    func shortExposureIsDecimal(seconds: Double) {
+        #expect(ExifRow.exposure(seconds) == ExifRow.number(seconds, digits: 1) + " s")
+    }
+
+    @Test("An exposure time of 1/3 second is shown as a fraction")
+    func thirdOfASecondIsFraction() {
+        #expect(ExifRow.exposure(1.0 / 3) == "1/3 s")
+    }
+
     @Test("Exposure times of 1 second or more are shown in seconds")
     func longExposureIsSeconds() {
         #expect(ExifRow.exposure(2) == ExifRow.number(2, digits: 1) + " s")
