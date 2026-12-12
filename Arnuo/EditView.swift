@@ -54,12 +54,11 @@ struct EditView: View {
             Button("Reset") { session.reset() }
                 .disabled(!session.hasChanges || session.isSaving)
             Spacer()
-            Picker("Edit", selection: $selectedTab) {
-                ForEach(EditTab.allCases) { Text($0.title).tag($0) }
+            // Show the tab names, or only icons when the window is too narrow for them (long languages in a small window)
+            ViewThatFits(in: .horizontal) {
+                tabPicker(iconsOnly: false)
+                tabPicker(iconsOnly: true)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
             .disabled(session.isSaving)
             Spacer()
             Button("Cancel") {
@@ -88,6 +87,27 @@ struct EditView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(.bar)
+    }
+
+    /// The picker for the editor's tabs, with names or with icons only (the name is then shown as a tooltip)
+    private func tabPicker(iconsOnly: Bool) -> some View {
+        Picker("Edit", selection: $selectedTab) {
+            ForEach(EditTab.allCases) { tab in
+                Group {
+                    if iconsOnly {
+                        Label(tab.title, systemImage: tab.systemImage)
+                            .labelStyle(.iconOnly)
+                            .help(tab.title)
+                    } else {
+                        Text(tab.title)
+                    }
+                }
+                .tag(tab)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
     }
 
     @ViewBuilder

@@ -4,8 +4,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
-    /// The window's minimum size (content area). Also used as the default size at launch
-    nonisolated static let minimumWindowSize = CGSize(width: 1100, height: 760)
+    /// The window's size (content area) on first launch
+    nonisolated static let defaultWindowSize = CGSize(width: 1100, height: 760)
+    /// The window's minimum size (content area). Small enough to fit screens with larger text (e.g. 1024 × 640)
+    nonisolated static let minimumWindowSize = CGSize(width: 960, height: 640)
 
     @ObservedObject var model: ViewerModel
 
