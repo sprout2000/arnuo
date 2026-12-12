@@ -270,6 +270,8 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
                   let documentView = scrollView.documentView else { return event }
             let point = scrollView.convert(event.locationInWindow, from: nil)
             guard scrollView.bounds.contains(point) else { return event }
+            // The editor is overlaid on the strip; leave its scrolling (such as the side panel) to it
+            guard !ViewerModel.shared.isEditing else { return event }
             // Leave horizontal input, such as trackpad swipes and Shift+wheel, as it is
             guard abs(event.scrollingDeltaY) > abs(event.scrollingDeltaX) else { return event }
 

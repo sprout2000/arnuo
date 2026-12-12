@@ -15,14 +15,18 @@ extension ViewerModel {
 
     private func handle(_ event: NSEvent) -> Bool {
         // While the Exif popover is open, Esc closes only the popover
-        // (it doesn't end full screen or the slideshow). Keys for switching images and zooming are ignored
-        // (so the image behind the popover doesn't change, leaving it showing another image's information)
+        // (it doesn't end full screen or the slideshow). J and K switch images (the popover follows the shown image);
+        // the other unmodified keys, such as zooming and the arrow keys, are ignored
         if isExifShown, let window = event.window,
            window === viewerWindow || window.className.contains("Popover") {
             let modifiers = event.modifierFlags.intersection([.command, .control, .option])
             if event.keyCode == 53, modifiers.isEmpty {
                 exifCloseRequest += 1
                 return true
+            }
+            let press = KeyPress(event)
+            if modifiers.isEmpty, press.shortcutKey == "j" || press.shortcutKey == "k" {
+                return handleKey(press, in: viewerWindow)
             }
             let isCommandArrow = modifiers == .command && (event.keyCode == 123 || event.keyCode == 124)
             return modifiers.isEmpty || isCommandArrow

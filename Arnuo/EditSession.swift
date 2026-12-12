@@ -133,6 +133,8 @@ final class EditSession: ObservableObject {
                 return
             }
             self.source = loaded
+            // An aspect ratio chosen before the image loaded was fitted to a square; fit it to the image now
+            self.applyAspect()
             self.scheduleRender()
             self.scheduleFilterThumbnails()
             if self.wantsBackgroundThumbnails { self.prepareBackgroundThumbnails() }

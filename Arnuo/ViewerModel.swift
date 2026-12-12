@@ -602,6 +602,9 @@ final class ViewerModel: ObservableObject {
         return url
     }()
 
+    /// Whether removing stale files for sharing is waiting to run
+    private var isShareCleanupScheduled = false
+
     private var currentShareKey: ShareKey? {
         guard let url = currentURL else { return nil }
         return ShareKey(url: url, quarterTurns: rotations[url] ?? 0, modified: modificationDates[url])
@@ -621,7 +624,17 @@ final class ViewerModel: ObservableObject {
     /// Waits a little first, so nothing is made when rotating several times in a row or moving to another image right away.
     /// Removes the ones for other images (so they don't pile up in the temporary folder)
     private func prepareShareFile() {
-        removeStaleShareFiles()
+        // Remove stale copies once the current change is done: the list, the index and the rotations are updated
+        // one after another, and in between the current image can look like another one (its copy would be removed)
+        if !isShareCleanupScheduled {
+            isShareCleanupScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    self?.isShareCleanupScheduled = false
+                    self?.removeStaleShareFiles()
+                }
+            }
+        }
         shareWork?.cancel()
         shareWork = nil
         guard let key = currentShareKey, key.quarterTurns != 0,
@@ -818,7 +831,8 @@ final class ViewerModel: ObservableObject {
         // Load it the same way as for display (with the EXIF orientation applied)
         // Don't print while comparing (it's unclear which image to print)
         guard !isComparing, !isEditing, let url = currentURL,
-              let source = CanvasView.decodeImage(at: url)?.image else { return }
+              // Capped like Copy Image, so a huge photo doesn't hold up the app and use a lot of memory
+              let source = CanvasView.decodeImage(at: url, maxPixel: 8192)?.image else { return }
         let image = Self.rotated(source, quarterTurns: currentRotation)
 
         let view = NSImageView(frame: NSRect(origin: .zero, size: image.size))

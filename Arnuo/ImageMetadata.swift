@@ -81,8 +81,9 @@ struct ExifRow: @unchecked Sendable {
         add("Camera Maker", tiff[kCGImagePropertyTIFFMake] as? String)
         add("Camera Model", tiff[kCGImagePropertyTIFFModel] as? String)
         add("Lens", (exif[kCGImagePropertyExifLensModel] as? String) ?? (aux[kCGImagePropertyExifAuxLensModel] as? String))
+        // TIFF DateTime is when the file was last changed (e.g. saved by an editing app), so it isn't used as the date taken
         add("Date Taken", dateTaken(exif[kCGImagePropertyExifDateTimeOriginal] as? String
-                                    ?? tiff[kCGImagePropertyTIFFDateTime] as? String))
+                                    ?? exif[kCGImagePropertyExifDateTimeDigitized] as? String))
         add("Exposure Time", (exif[kCGImagePropertyExifExposureTime] as? Double).map(exposure))
         add("F-Number", (exif[kCGImagePropertyExifFNumber] as? Double).map { "f/" + number($0, digits: 1) })
         add("ISO", (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first.map { "ISO \($0)" })
