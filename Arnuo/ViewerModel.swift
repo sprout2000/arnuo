@@ -375,7 +375,7 @@ final class ViewerModel: ObservableObject {
 
     /// During a slideshow, moving to the previous or next image isn't possible from keys, buttons or menus.
     /// Not while comparing either (so the compared images don't change)
-    /// Moving from keys, menus or the thumbnail strip closes the Exif popover
+    /// Moving from keys, menus, swipes or the thumbnail strip closes the Exif popover
     func next() {
         guard !isSlideshowRunning, !isComparing, !isEditing else { return }
         if step(1) { closeExif() }
@@ -444,7 +444,9 @@ final class ViewerModel: ObservableObject {
     /// Moves to the previous or next image with a trackpad swipe. true if it moved
     func swipe(_ direction: Int) -> Bool {
         guard !isSlideshowRunning, !isComparing else { return false }
-        return step(direction < 0 ? -1 : 1, slides: false)
+        guard step(direction < 0 ? -1 : 1, slides: false) else { return false }
+        closeExif()
+        return true
     }
 
     /// The direction of the last move (1 = next, -1 = previous). Used to keep going the same way when skipping missing files

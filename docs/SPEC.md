@@ -270,7 +270,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
   - The other keys work as usual, such as moving between images (J, K, ←, →) and zooming.
   - In the popover, ⌘C copies the selected values.
   - Showing the thumbnails (H or ⌃G) closes the popover.
-- **Moving to another image:** Moving with keys, menu commands or the thumbnail strip closes the popover.
+- **Moving to another image:** Moving with keys, menu commands, swipes or the thumbnail strip closes the popover.
 
 ## 12. File Operations and Export
 

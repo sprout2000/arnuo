@@ -78,6 +78,10 @@ struct NavigationTests {
         requests = model.exifCloseRequest
         model.select(0)
         #expect(model.exifCloseRequest == requests + 1)
+        requests = model.exifCloseRequest
+        #expect(model.swipe(1))
+        #expect(model.exifCloseRequest == requests + 1)
+        model.select(0)
 
         // Not when the image stays the same (at the ends, or choosing the shown image)
         requests = model.exifCloseRequest
