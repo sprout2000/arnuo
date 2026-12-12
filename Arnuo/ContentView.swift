@@ -273,6 +273,8 @@ struct ContentView: View {
         }
         // In full screen, hide the top toolbar normally, and show it with the menu bar when the pointer moves to the top edge
         .hidesToolbarInFullScreen()
+        // In full screen, let the image show through the top toolbar, like Preview
+        .hidesToolbarBackground(isFullScreen)
         // Use the full screen layout as soon as entering full screen starts.
         // Waiting until it finishes fits the image to the size without the toolbars first, then stretches it to fill the screen
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
@@ -552,6 +554,16 @@ private extension View {
     func hidesToolbarInFullScreen() -> some View {
         if #available(macOS 15, *) {
             self.windowToolbarFullScreenVisibility(.onHover)
+        } else {
+            self
+        }
+    }
+
+    /// Hides the background of the title bar's toolbar so the image shows through it (macOS 15 and later)
+    @ViewBuilder
+    func hidesToolbarBackground(_ hidden: Bool) -> some View {
+        if #available(macOS 15, *) {
+            self.toolbarBackgroundVisibility(hidden ? .hidden : .automatic, for: .windowToolbar)
         } else {
             self
         }
