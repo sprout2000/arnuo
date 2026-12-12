@@ -218,6 +218,29 @@ struct CanvasViewTests {
         #expect(canvas.isAnimating)
     }
 
+    @Test("An animated image stops playing while the window can't be seen, and plays again when it can")
+    func hiddenWindowPausesAnimation() async throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        canvas.source = .init(url: url, modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(canvas.hasImage)
+        #expect(canvas.isAnimating)
+
+        canvas.windowVisibilityChanged(isVisible: false)
+        #expect(!canvas.isAnimating)
+        // Resuming from the editor doesn't start it while the window is still hidden
+        canvas.isAnimationPaused = true
+        canvas.isAnimationPaused = false
+        #expect(!canvas.isAnimating)
+
+        canvas.windowVisibilityChanged(isVisible: true)
+        #expect(canvas.isAnimating)
+    }
+
     @Test("An animated image loaded while paused doesn't start playing")
     func pausedCanvasDoesNotStartAnimation() async throws {
         let folder = try TemporaryFolder()
