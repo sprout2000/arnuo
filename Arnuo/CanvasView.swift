@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
@@ -50,6 +51,8 @@ final class CanvasView: NSView {
     private var animatedFrame: CGImage?
     /// Whether the current image is an animated image whose frames ImageIO steps through (APNG, animated WebP)
     private var isFrameAnimated = false
+    /// The EXIF orientation applied to each APNG and animated WebP frame
+    private var frameOrientation = 1
     /// The frame animation number. Stopping or switching images ends the previous animation at its next frame
     private var frameAnimationGeneration = 0
     /// Whether APNG or animated WebP frames are being stepped through
@@ -365,6 +368,7 @@ final class CanvasView: NSView {
         zoomFactor = 1
         offset = .zero
         isFrameAnimated = decoded?.isAnimated ?? false
+        frameOrientation = decoded?.frameOrientation ?? 1
         image = decoded?.image
         bitmapContents = decoded?.cgImage   // Put an image read with ImageIO on the layer as is
         baseSize = decoded?.size ?? .zero
@@ -402,6 +406,8 @@ final class CanvasView: NSView {
         /// Whether it's an animated image whose frames ImageIO steps through (APNG, animated WebP).
         /// false for GIF, whose frames NSImage steps through
         var isAnimated = false
+        /// The EXIF orientation (1 to 8). ImageIO delivers animation frames without it, so it's applied to each frame
+        var frameOrientation = 1
     }
 
     /// Loads an image and returns the image for display and its actual size (pixels)
@@ -432,14 +438,15 @@ final class CanvasView: NSView {
             if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
                 let loaded = CGSize(width: cg.width, height: cg.height)
                 let reduced = length < fullLength
-                // Images rotated by EXIF and images too large for the GPU aren't animated (the first frame is shown)
-                let animated = orientation == 1 && fullLength <= maxTextureLength && hasAnimationFrames(source)
+                // Frames of images rotated by EXIF or too large for the GPU are oriented and scaled down as they arrive
+                let animated = hasAnimationFrames(source)
                 return DecodedImage(image: NSImage(cgImage: cg, size: loaded),
                                     cgImage: cg,
                                     size: reduced ? fullSize : loaded,
                                     isReduced: reduced,
                                     loadedPixelLength: max(loaded.width, loaded.height),
-                                    isAnimated: animated)
+                                    isAnimated: animated,
+                                    frameOrientation: (1...8).contains(orientation) ? orientation : 1)
             }
         }
         guard let img = NSImage(contentsOf: url) else { return nil }
@@ -567,7 +574,7 @@ final class CanvasView: NSView {
             let keepsGoing = MainActor.assumeIsolated { () -> Bool in
                 // Don't use frames after stopping, switching images or closing the view; end the animation
                 guard let self, generation == self.frameAnimationGeneration else { return false }
-                self.animatedFrame = frame
+                self.animatedFrame = Self.displayFrame(frame, orientation: self.frameOrientation)
                 self.needsDisplay = true
                 return true
             }
@@ -578,6 +585,32 @@ final class CanvasView: NSView {
             isFrameAnimationRunning = false
         }
     }
+
+    /// Makes an APNG or animated WebP frame ready to show: applies the EXIF orientation (ImageIO delivers frames without it)
+    /// and scales it down so its long side fits the GPU's limit. Returns the frame as is when neither is needed
+    static func displayFrame(_ frame: CGImage, orientation: Int) -> CGImage {
+        let longest = max(frame.width, frame.height)
+        guard orientation != 1 || longest > maxTextureLength else { return frame }
+        var image = CIImage(cgImage: frame)
+        if (2...8).contains(orientation) {
+            image = image.oriented(forExifOrientation: Int32(orientation))
+        }
+        if longest > maxTextureLength {
+            let scale = CGFloat(maxTextureLength) / CGFloat(longest)
+            image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        }
+        // Keep the frame's colors (RGBA8 needs an RGB color space; others, such as gray, are drawn in sRGB)
+        let colorSpace = frame.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
+            ?? CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        // Round (not integral, which can add a pixel from floating-point error) so the scaled frame stays within the limit
+        let e = image.extent
+        let rect = CGRect(x: e.minX.rounded(), y: e.minY.rounded(), width: e.width.rounded(), height: e.height.rounded())
+        return frameContext.createCGImage(image, from: rect, format: .RGBA8, colorSpace: colorSpace)
+            ?? frame
+    }
+
+    /// The context for orienting and scaling animation frames (reused for every frame)
+    private static let frameContext = CIContext(options: [.cacheIntermediates: false])
 
     private func scheduleNextFrame(_ rep: NSBitmapImageRep, count: Int) {
         let duration = (rep.value(forProperty: .currentFrameDuration) as? Double) ?? 0.1

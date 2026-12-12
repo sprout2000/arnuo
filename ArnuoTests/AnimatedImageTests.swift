@@ -19,6 +19,26 @@ struct AnimatedImageTests {
         #expect(decoded.size == CGSize(width: 40, height: 20))
     }
 
+    @Test("Animation frames are turned to the EXIF orientation, and frames already upright are used as they are")
+    @MainActor
+    func framesFollowOrientation() throws {
+        let frame = try TestImage.make(width: 40, height: 20)
+        #expect(CanvasView.displayFrame(frame, orientation: 1) === frame)
+        let turned = CanvasView.displayFrame(frame, orientation: 6)   // 90° clockwise
+        #expect(turned.width == 20 && turned.height == 40)
+        let mirrored = CanvasView.displayFrame(frame, orientation: 2)   // Flipped horizontally
+        #expect(mirrored.width == 40 && mirrored.height == 20)
+        #expect(mirrored !== frame)
+    }
+
+    @Test("Animation frames too large for the GPU are scaled down to 16384 pixels")
+    @MainActor
+    func largeFramesAreScaledDown() throws {
+        let frame = try TestImage.make(width: 16400, height: 10)
+        let scaled = CanvasView.displayFrame(frame, orientation: 1)
+        #expect(scaled.width == 16384)
+    }
+
     @Test("A single-frame PNG isn't animated")
     func stillPNGIsNotAnimated() throws {
         let folder = try TemporaryFolder()
