@@ -19,6 +19,49 @@ struct ExportTests {
 
     // MARK: - Writing
 
+    /// Writes a 16-bit-per-channel PNG
+    private func write16BitPNG(_ name: String, in folder: TemporaryFolder, width: Int, height: Int) throws -> URL {
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 16, bytesPerRow: 0,
+                                             space: try #require(CGColorSpace(name: CGColorSpace.sRGB)),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let image = try #require(context.makeImage())
+        let url = folder.file(name)
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return url
+    }
+
+    private func depth(of url: URL) throws -> Int {
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let props = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        return try #require(props[kCGImagePropertyDepth] as? Int)
+    }
+
+    @Test("A 16-bit image stays 16-bit when saved as PNG or TIFF, rotated or edited")
+    func keepsDeepColor() throws {
+        let folder = try TemporaryFolder()
+        let source = try write16BitPNG("deep.png", in: folder, width: 40, height: 20)
+        try #require(try depth(of: source) == 16)
+
+        let rotated = folder.file("rotated.png")
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 1, maxPixel: nil, to: rotated, format: .png))
+        #expect(try depth(of: rotated) == 16)
+        #expect(try info(of: rotated).width == 20)
+
+        let tiff = folder.file("copy.tiff")
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 0, maxPixel: nil, to: tiff, format: .tiff))
+        #expect(try depth(of: tiff) == 16)
+
+        var settings = EditSettings()
+        settings.exposure = 10
+        let edited = folder.file("edited.png")
+        #expect(EditRenderer.export(from: source, settings: settings, to: edited, format: .png))
+        #expect(try depth(of: edited) == 16)
+    }
+
     @Test("Can save in another format (PNG → JPEG)")
     func convertsFormat() throws {
         let folder = try TemporaryFolder()

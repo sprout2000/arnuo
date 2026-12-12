@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
@@ -288,8 +289,9 @@ extension ViewerModel {
     /// Loads an image as a CGImage with the on-screen rotation applied (and the EXIF orientation).
     /// If maxPixel is given, scales the long side down to it. Used for saving, copying, text recognition and sharing copies
     nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
-        guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel),
-              let cgImage = decoded.processingImage else { return nil }
+        // At full size, keep more than 8 bits per channel (16-bit PNG and TIFF) when the file has them
+        let deep = maxPixel == nil ? deepColorImage(at: url) : nil
+        guard let cgImage = deep ?? CanvasView.decodeImage(at: url, maxPixel: maxPixel)?.processingImage else { return nil }
         // Formats ImageIO can't read (SVG, GIF and so on) aren't scaled down when loaded, so scale them here
         var image = cgImage
         if let maxPixel, max(image.width, image.height) > maxPixel {
@@ -297,6 +299,24 @@ extension ViewerModel {
             image = scaled
         }
         return rotate(image, quarterTurns: quarterTurns)
+    }
+
+    /// The full-size image with more than 8 bits per channel and the EXIF orientation applied.
+    /// nil for images with 8 bits or fewer, RAW and formats read with NSImage (they're read the usual way).
+    /// The usual loading (ImageIO's thumbnail functions) gives 8 bits per channel, which would cause banding when saving
+    nonisolated static func deepColorImage(at url: URL) -> CGImage? {
+        guard !ImageFormat.decodedWithNSImage.contains(url.pathExtension.lowercased()),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
+              !type.conforms(to: .rawImage),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let depth = props[kCGImagePropertyDepth] as? Int, depth > 8,
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil), image.hasDeepColor else { return nil }
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        guard (2...8).contains(orientation) else { return image }
+        let oriented = CIImage(cgImage: image).oriented(forExifOrientation: Int32(orientation))
+        return EditRenderer.context.createCGImage(oriented, from: oriented.extent, format: .RGBA16,
+                                                  colorSpace: image.drawingColorSpace)
     }
 
     /// Encodes an image as file data

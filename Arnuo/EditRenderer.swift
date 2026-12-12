@@ -28,7 +28,8 @@ enum EditRenderer {
         image = sharpened(image, settings, longestSide: max(geometrySize.width, geometrySize.height))
         image = filtered(image, settings)
         image = vignetted(image, settings)
-        guard let rendered = context.createCGImage(image, from: image.extent, format: .RGBA8,
+        // Keep more than 8 bits per channel (16-bit PNG and TIFF) when the source has them
+        guard let rendered = context.createCGImage(image, from: image.extent, format: source.hasDeepColor ? .RGBA16 : .RGBA8,
                                                    colorSpace: source.drawingColorSpace)
         else { return nil }
         guard drawsMarkup, !settings.strokes.isEmpty else { return rendered }
@@ -263,11 +264,14 @@ enum EditRenderer {
     }
 
     /// Applies the edits to the full-size image and saves it (the original file isn't changed)
-    static func export(from url: URL, settings: EditSettings, to destination: URL, format: ExportFormat) -> Bool {
-        guard let decoded = CanvasView.decodeImage(at: url),
-              let source = decoded.processingImage else { return false }
-        // When changing the background, find the people and objects again in the full-size image
-        let mask = settings.background == .none ? nil : SubjectMask.make(for: source)
+    /// - Parameter previewMask: The people and objects found in the preview. Used if none are found in the full-size image,
+    ///   so the copy isn't saved with the background unchanged when the preview showed it changed
+    static func export(from url: URL, settings: EditSettings, to destination: URL, format: ExportFormat,
+                       previewMask: CGImage? = nil) -> Bool {
+        guard let source = ViewerModel.deepColorImage(at: url)
+                ?? CanvasView.decodeImage(at: url)?.processingImage else { return false }
+        // When changing the background, find the people and objects again in the full-size image (sharper edges)
+        let mask = settings.background == .none ? nil : (SubjectMask.make(for: source) ?? previewMask)
         // Analyze Auto Enhance once on the full-size image (some filter values depend on the pixel count)
         guard let edited = render(source, settings, mask: mask) else { return false }
         return ViewerModel.writeImage(edited, metadataFrom: url, to: destination, format: format)

@@ -106,6 +106,73 @@ struct EditCropTests {
         #expect(session.currentCropRatio == nil)
     }
 
+    @Test("Original crops a portrait image in portrait, and follows the image when it's rotated")
+    @MainActor
+    func originalAspectFollowsImage() async throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("tall.png", width: 200, height: 400), quarterTurns: 0)
+        try await waitForPreview(session)
+
+        session.setAspect(.original)
+        #expect(isClose(session.settings.crop, CGRect(x: 0, y: 0, width: 1, height: 1)))
+        #expect(isClose(CGRect(x: 0, y: 0, width: session.currentCropRatio ?? 0, height: 1),
+                        CGRect(x: 0, y: 0, width: 0.5, height: 1)))
+
+        // Rotated to landscape: still the whole image, now with the landscape ratio
+        session.rotate(by: 1)
+        #expect(isClose(session.settings.crop, CGRect(x: 0, y: 0, width: 1, height: 1)))
+        #expect(isClose(CGRect(x: 0, y: 0, width: session.currentCropRatio ?? 0, height: 1),
+                        CGRect(x: 0, y: 0, width: 2, height: 1)))
+    }
+
+    /// The middle of the red pixels, relative to the image (origin at the top left)
+    private func redCenter(in image: CIImage) throws -> CGPoint {
+        let cg = try #require(CIContext().createCGImage(image, from: image.extent))
+        let width = cg.width, height = cg.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8,
+                                             bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var sum = CGPoint.zero
+        var count = 0
+        for i in stride(from: 0, to: pixels.count, by: 4) where pixels[i] > 128 && pixels[i + 1] < 64 {
+            sum.x += CGFloat((i / 4) % width) + 0.5
+            sum.y += CGFloat((i / 4) / width) + 0.5   // Rows in memory start at the top
+            count += 1
+        }
+        try #require(count > 0)
+        return CGPoint(x: sum.x / CGFloat(count) / CGFloat(width), y: sum.y / CGFloat(count) / CGFloat(height))
+    }
+
+    @Test("Markup strokes stay on the same part of the image when the straightening changes")
+    @MainActor
+    func strokesFollowStraightening() async throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("wide.png", width: 400, height: 200), quarterTurns: 0)
+        try await waitForPreview(session)
+        // An image of the same shape, with a red square away from the middle
+        let context = try #require(CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 400, height: 200))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 110, y: 120, width: 12, height: 12))
+        let image = CIImage(cgImage: try #require(context.makeImage()))
+
+        session.setStraighten(5)
+        let before = try redCenter(in: EditRenderer.geometry(image, session.settings))
+        session.settings.strokes = [MarkupStroke(tool: .pen, color: RGBColor(red: 1, green: 0, blue: 0),
+                                                 width: 0.01, points: [before])]
+        for angle in [20.0, -12.5, 0] {
+            session.setStraighten(angle)
+            let expected = try redCenter(in: EditRenderer.geometry(image, session.settings))
+            let point = try #require(session.settings.strokes.first?.points.first)
+            #expect(abs(point.x - expected.x) < 0.01 && abs(point.y - expected.y) < 0.02, "at \(angle)°")
+        }
+    }
+
     // MARK: - Background thumbnails
 
     @Test("Preparing background thumbnails makes at least As Is (and the others if people or objects are found)")

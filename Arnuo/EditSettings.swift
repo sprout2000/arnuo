@@ -160,12 +160,12 @@ enum CropAspect: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Width ÷ height in landscape. nil if free
+    /// Width ÷ height in landscape (for Original, the image's own: portrait for a portrait image). nil if free
     /// - Parameter original: Width ÷ height of the original image (rotated, flipped and straightened)
     func ratio(original: CGFloat) -> CGFloat? {
         switch self {
         case .free: nil
-        case .original: original >= 1 ? original : 1 / original
+        case .original: original
         case .square: 1
         case .fourThree: 4.0 / 3.0
         case .threeTwo: 3.0 / 2.0

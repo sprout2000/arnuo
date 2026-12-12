@@ -188,10 +188,10 @@ struct EditTests {
         #expect(edge.maxX <= 1.0001)
     }
 
-    @Test("The Original ratio is returned as landscape even for portrait images")
+    @Test("The Original ratio is the image's own, portrait for portrait images")
     func originalAspectRatio() {
         #expect(CropAspect.original.ratio(original: 2) == 2)
-        #expect(CropAspect.original.ratio(original: 0.5) == 2)
+        #expect(CropAspect.original.ratio(original: 0.5) == 0.5)
         #expect(CropAspect.free.ratio(original: 2) == nil)
     }
 

@@ -52,10 +52,11 @@ extension ViewerModel {
         ColorPanel.shared.close()
         let original = session.original
         let settings = session.settings
+        let previewMask = session.previewSubjectMask
         // If it was renamed or moved while editing, suggest the current name and folder (the original folder if it was moved to the Trash)
         let current = original.currentURL.flatMap { Self.isInTrash($0) ? nil : $0 }
-        // When the background is removed, choose PNG first, which keeps transparency
-        let preferred: ExportFormat? = settings.background == .remove ? .png : nil
+        // When the background is removed, choose PNG first, which keeps transparency; otherwise the original's format
+        let preferred: ExportFormat = settings.background == .remove ? .png : session.originalFormat
         presentSavePanel(for: current ?? session.url,
                          directory: Self.editedCopyDirectory(current: current, opened: session.url),
                          size: nil, suffix: "-edited", preferredFormat: preferred, started: {
@@ -65,7 +66,8 @@ extension ViewerModel {
             // Read the original from its open contents, even if it was renamed or deleted while editing
             guard let source = original.readableURL() else { return false }
             defer { if source.isTemporary { try? FileManager.default.removeItem(at: source.url.deletingLastPathComponent()) } }
-            return EditRenderer.export(from: source.url, settings: settings, to: destination, format: format)
+            return EditRenderer.export(from: source.url, settings: settings, to: destination, format: format,
+                                       previewMask: previewMask?.cgImage)
         }, completion: { [weak self, weak session] saved in
             guard let self, let session else { return }
             self.finishSavingEditedCopy(session, saved: saved)

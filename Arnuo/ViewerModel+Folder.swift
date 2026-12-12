@@ -79,6 +79,15 @@ extension ViewerModel {
         folderWatcher = source
     }
 
+    /// Whether the watcher still watches this folder. false after the folder's disk was ejected (and inserted again),
+    /// or after the folder was deleted and made again: the watcher then points to a folder that's gone
+    func isWatchingFolder(_ folder: URL) -> Bool {
+        guard let source = folderWatcher, !source.isCancelled, let fd = watchedFolderFD else { return false }
+        var watched = stat(), current = stat()
+        guard fstat(fd, &watched) == 0, stat(folder.path, &current) == 0 else { return false }
+        return watched.st_dev == current.st_dev && watched.st_ino == current.st_ino
+    }
+
     /// The new location of the watched folder if it was renamed or moved. nil if it hasn't changed.
     /// Moving it to the Trash is treated like a deletion (nil)
     func movedFolderLocation() -> URL? {
@@ -104,8 +113,25 @@ extension ViewerModel {
     /// Updates the URLs of the listed images and each image's records (rotation, modification date and so on) to the folder's new location.
     /// The shown image and its rotation are kept
     func relocateFolder(to folder: URL) {
-        // Use the URLs listed in the new location (so they're treated as the same images when the list is reread later)
-        let listed = Self.imageFiles(in: folder) ?? []
+        // List the new location in the background, so the screen doesn't freeze on network folders
+        guard !isRelocatingFolder else { return }
+        isRelocatingFolder = true
+        let old = watchedFolder
+        Task { [weak self] in
+            let listed = await Task.detached(priority: .userInitiated) { ViewerModel.imageFiles(in: folder) }.value
+            guard let self else { return }
+            self.isRelocatingFolder = false
+            // If another folder was opened meanwhile, don't switch
+            guard self.watchedFolder == old else { return }
+            self.relocateFolder(to: folder, listed: listed ?? [])
+            // Reread the new location (the watcher's events during the move may have been skipped)
+            self.refreshFolder()
+        }
+    }
+
+    /// Switches to the new location using the URLs listed there
+    /// (so they're treated as the same images when the list is reread later)
+    private func relocateFolder(to folder: URL, listed: [URL]) {
         var byName: [String: URL] = [:]
         for url in listed { byName[url.lastPathComponent] = url }
         func moved(_ url: URL) -> URL {
@@ -139,9 +165,10 @@ extension ViewerModel {
     func refreshFolder() {
         // If the folder was renamed or moved elsewhere, switch to the new location
         if let moved = movedFolderLocation() {
-            relocateFolder(to: moved)
+            relocateFolder(to: moved)   // Rereads once it's switched
+            return
         }
-        guard let folder = watchedFolder else { return }
+        guard let folder = watchedFolder, !isRelocatingFolder else { return }
         // While the opened image's folder is being listed, reread once that's done
         guard !isListingOpenedFolder else {
             refreshSkippedWhileListing = true
