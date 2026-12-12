@@ -15,8 +15,8 @@ extension ViewerModel {
 
     private func handle(_ event: NSEvent) -> Bool {
         // While the Exif popover is open, Esc closes only the popover
-        // (it doesn't end full screen or the slideshow). J and K switch images (the popover follows the shown image);
-        // the other unmodified keys, such as zooming and the arrow keys, are ignored
+        // (it doesn't end full screen or the slideshow). The other keys work as usual, such as switching images
+        // and zooming (the popover follows the shown image)
         if isExifShown, let window = event.window,
            window === viewerWindow || window.className.contains("Popover") {
             let modifiers = event.modifierFlags.intersection([.command, .control, .option])
@@ -25,11 +25,9 @@ extension ViewerModel {
                 return true
             }
             let press = KeyPress(event)
-            if modifiers.isEmpty, press.shortcutKey == "j" || press.shortcutKey == "k" {
-                return handleKey(press, in: viewerWindow)
-            }
-            let isCommandArrow = modifiers == .command && (event.keyCode == 123 || event.keyCode == 124)
-            return modifiers.isEmpty || isCommandArrow
+            // In the popover, ⌘C copies the selected values (not the image)
+            if window !== viewerWindow, modifiers == .command, press.shortcutKey == "c" { return false }
+            return handleKey(press, in: viewerWindow)
         }
         // Ignore while an open dialog or text input is active
         // Ignore outside the image window, such as the Settings panel
