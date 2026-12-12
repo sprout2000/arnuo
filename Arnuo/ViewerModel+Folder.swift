@@ -88,11 +88,17 @@ extension ViewerModel {
         // Read up to the terminating 0 as a UTF-8 string
         let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
         let path = String(decoding: bytes, as: UTF8.self)
-        guard !path.isEmpty, !path.contains("/.Trash/") else { return nil }
+        guard !path.isEmpty, !Self.isInTrash(URL(fileURLWithPath: path)) else { return nil }
         let moved = URL(fileURLWithPath: path, isDirectory: true)
         guard moved.resolvingSymlinksInPath().path != old.resolvingSymlinksInPath().path,
               FileManager.default.fileExists(atPath: moved.path) else { return nil }
         return moved
+    }
+
+    /// Whether the location is inside a Trash: the home folder's (.Trash) or an external disk's (.Trashes)
+    nonisolated static func isInTrash(_ url: URL) -> Bool {
+        let components = url.standardizedFileURL.pathComponents
+        return components.contains(".Trash") || components.contains(".Trashes")
     }
 
     /// Updates the URLs of the listed images and each image's records (rotation, modification date and so on) to the folder's new location.

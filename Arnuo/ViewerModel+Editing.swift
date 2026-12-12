@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 // Editing: edit the current image in the editor and save it as a copy
 extension ViewerModel {
@@ -22,6 +22,29 @@ extension ViewerModel {
         editSession = nil
     }
 
+    /// Ends editing before another image is opened. If there are edits, asks first whether to discard them.
+    /// - Returns: false if the user chose to keep editing (then nothing is opened)
+    func endEditingBeforeOpening() -> Bool {
+        guard let session = editSession else { return true }
+        if session.hasChanges {
+            // Close the Colors panel for the background color before showing the confirmation dialog
+            ColorPanel.shared.close()
+            guard (discardEditsConfirmation ?? Self.askToDiscardEdits)() else { return false }
+        }
+        endEditing()
+        return true
+    }
+
+    /// Asks whether to discard the edits (the same question as the editor's Cancel button). true if Discard was chosen
+    private static func askToDiscardEdits() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Discard your edits?")
+        alert.addButton(withTitle: String(localized: "Discard")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Keep Editing"))   // Esc also chooses it
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     /// Saves the edited image as a copy, choosing the name and format. Ends editing once saved (the original file isn't changed)
     func saveEditedCopy() {
         guard let session = editSession, !session.isSaving else { return }
@@ -30,7 +53,7 @@ extension ViewerModel {
         let original = session.original
         let settings = session.settings
         // If it was renamed or moved while editing, suggest the current name and folder (the original folder if it was moved to the Trash)
-        let current = original.currentURL.flatMap { $0.path.contains("/.Trash/") ? nil : $0 }
+        let current = original.currentURL.flatMap { Self.isInTrash($0) ? nil : $0 }
         // When the background is removed, choose PNG first, which keeps transparency
         let preferred: ExportFormat? = settings.background == .remove ? .png : nil
         presentSavePanel(for: current ?? session.url, directory: current?.deletingLastPathComponent(),

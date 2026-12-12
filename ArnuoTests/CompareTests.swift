@@ -146,6 +146,16 @@ struct CompareTests {
         #expect(model.shareURL == url("b.png"))
     }
 
+    @Test("Opening an image in the same folder while comparing ends the comparison and shows it")
+    func openingEndsComparison() {
+        model.toggleCompare(url("a.png"))
+        model.toggleCompare(url("c.png"))
+        model.open(url: folder.file("d.png"))
+        #expect(!model.isComparing)
+        #expect(model.compareSelection.isEmpty)
+        #expect(model.currentURL?.lastPathComponent == "d.png")
+    }
+
     // MARK: - List changes
 
     @Test("An image removed from the list is also removed from the comparison")
