@@ -604,6 +604,9 @@ final class ViewerModel: ObservableObject {
         return url
     }()
 
+    /// Whether the image to print is being loaded (so pressing ⌘P again doesn't open a second print panel)
+    private var isPreparingPrint = false
+
     /// Whether removing stale files for sharing is waiting to run
     private var isShareCleanupScheduled = false
 
@@ -830,11 +833,27 @@ final class ViewerModel: ObservableObject {
 
     /// Prints the current image, with its on-screen rotation, scaled down to fit the paper
     func printCurrent() {
-        // Load it the same way as for display (with the EXIF orientation applied)
         // Don't print while comparing (it's unclear which image to print)
-        guard !isComparing, !isEditing, let url = currentURL,
-              // Capped like Copy Image, so a huge photo doesn't hold up the app and use a lot of memory
-              let source = CanvasView.decodeImage(at: url, maxPixel: 8192)?.image else { return }
+        guard !isComparing, !isEditing, !isPreparingPrint, let url = currentURL else { return }
+        let modified = modificationDates[url]
+        isPreparingPrint = true
+        Task { [weak self] in
+            // Load it the same way as for display (with the EXIF orientation applied), in the background
+            // so RAW and huge images don't hold up the app. Capped like Copy Image, so it doesn't use a lot of memory
+            let decoded = await Task.detached(priority: .userInitiated) {
+                CanvasView.decodeImage(at: url, maxPixel: 8192)
+            }.value
+            guard let self else { return }
+            self.isPreparingPrint = false
+            // If the image changed meanwhile (moved to another image, started editing or comparing), don't print
+            guard let source = decoded?.image, !self.isComparing, !self.isEditing,
+                  self.currentURL == url, self.modificationDates[url] == modified else { return }
+            self.runPrint(source, url: url)
+        }
+    }
+
+    /// Shows the print panel for the loaded image, with the current on-screen rotation
+    private func runPrint(_ source: NSImage, url: URL) {
         let image = Self.rotated(source, quarterTurns: currentRotation)
 
         let view = NSImageView(frame: NSRect(origin: .zero, size: image.size))
