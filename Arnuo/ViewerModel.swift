@@ -23,8 +23,10 @@ final class ViewerModel: ObservableObject {
     ]).union(alternateExtensions).union(rawExtensions)
 
     /// Other extensions of supported formats. The content is JPEG (jfif, jpe), APNG (apng),
-    /// or HEIC and AVIF image sequences (heics, avifs), which the current loading and playback handle as they are
-    nonisolated static let alternateExtensions: Set<String> = ["jfif", "jpe", "apng", "heics", "avifs"]
+    /// HEIC and AVIF image sequences (heics, avifs), or JPEG 2000 (j2k, jpf, jpx), which the current loading and playback
+    /// handle as they are. They're also listed by extension in Info.plist and the Open dialog, in case macOS doesn't
+    /// map them to the formats' types
+    nonisolated static let alternateExtensions: Set<String> = ["jfif", "jpe", "apng", "heics", "avifs", "j2k", "jpf", "jpx"]
 
     /// Camera RAW extensions from major camera makers, readable with macOS's built-in RAW processing
     nonisolated static let rawExtensions: Set<String> = [

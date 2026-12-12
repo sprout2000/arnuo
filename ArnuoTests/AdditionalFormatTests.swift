@@ -30,8 +30,8 @@ struct AdditionalFormatTests {
         #expect(type.conforms(to: .rawImage))
     }
 
-    @Test("The other extensions (jfif, jpe, apng, heics, avifs) are accepted by the Open dialog too",
-          arguments: ["jfif", "jpe", "apng", "heics", "avifs"])
+    @Test("The other extensions (jfif, jpe, apng, heics, avifs and JPEG 2000's) are accepted by the Open dialog too",
+          arguments: ["jfif", "jpe", "apng", "heics", "avifs", "jp2", "j2k", "jpf", "jpx"])
     func alternateExtensionsAreSelectable(ext: String) throws {
         let type = try #require(UTType(filenameExtension: ext))
         #expect(ViewerModel.supportedTypes.contains { type.conforms(to: $0) })
