@@ -62,7 +62,10 @@ final class ViewerModel: ObservableObject {
         }
     }
     /// Each image's modification date, used to notice overwrites with the same name and remake thumbnails
-    @Published var modificationDates: [URL: Date] = [:]
+    @Published var modificationDates: [URL: Date] = [:] {
+        // The file for sharing is made for each modification date, so make it again when the image is overwritten
+        didSet { prepareShareFile() }
+    }
     @Published var index: Int? {
         // When the image to show changes, check its file still exists (after the change has been handled)
         didSet {
@@ -154,6 +157,10 @@ final class ViewerModel: ObservableObject {
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
     }
 
+    /// Asks whether to discard the edits when another image is opened while editing (nil shows the dialog).
+    /// Tests set it to answer without a dialog
+    var discardEditsConfirmation: (() -> Bool)?
+
     /// Whether to add opened files to Recent Items (false in tests,
     /// so temporary test files don't appear in Recent Items)
     var addsToRecentDocuments = true
@@ -164,8 +171,6 @@ final class ViewerModel: ObservableObject {
     @discardableResult
     func open(url: URL) -> Bool {
         let url = url.standardizedFileURL
-        // Opening another image while editing ends the editing
-        editSession = nil
         // When opened from Finder, it may arrive at both the AppDelegate and SwiftUI (onOpenURL)
         let now = ProcessInfo.processInfo.systemUptime
         if let last = lastOpened, last.url == url, now - last.time < 1 { return true }
@@ -189,6 +194,10 @@ final class ViewerModel: ObservableObject {
             showUnreadableAlert(for: url, removedFromList: false)
             return false
         }
+        // Opening another image while editing ends the editing (asking first if there are edits)
+        guard endEditingBeforeOpening() else { return false }
+        // Opening an image while comparing ends the comparison, so the opened image is shown
+        compareSelection = []
         let name = url.lastPathComponent
         let folder = url.deletingLastPathComponent()
         let isSameFolder = watchedFolder?.standardizedFileURL.path == folder.standardizedFileURL.path

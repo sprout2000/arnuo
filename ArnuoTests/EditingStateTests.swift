@@ -80,6 +80,41 @@ struct EditingStateTests {
         #expect(model.currentURL?.lastPathComponent == "c.png")
     }
 
+    @Test("Opening another image with edits asks first; choosing Keep Editing keeps the editing and the image")
+    func openingWithEditsCanKeepEditing() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.flipHorizontally()
+        var asked = false
+        model.discardEditsConfirmation = { asked = true; return false }
+        #expect(!model.open(url: folder.file("c.png")))
+        #expect(asked)
+        #expect(model.editSession === session)
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+    }
+
+    @Test("Opening another image with edits asks first; choosing Discard ends the editing and opens it")
+    func openingWithEditsCanDiscard() throws {
+        model.startEditing()
+        try #require(model.editSession).flipHorizontally()
+        var asked = false
+        model.discardEditsConfirmation = { asked = true; return true }
+        #expect(model.open(url: folder.file("c.png")))
+        #expect(asked)
+        #expect(!model.isEditing)
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+    }
+
+    @Test("Without edits, opening another image doesn't ask")
+    func openingWithoutEditsDoesNotAsk() {
+        model.startEditing()
+        var asked = false
+        model.discardEditsConfirmation = { asked = true; return false }
+        model.open(url: folder.file("c.png"))
+        #expect(!asked)
+        #expect(!model.isEditing)
+    }
+
     // MARK: - Saving the edited image
 
     @Test("Once saved, that editing ends")

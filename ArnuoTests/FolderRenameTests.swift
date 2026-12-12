@@ -129,6 +129,18 @@ struct FolderRenameTests {
         #expect(model.compareURLs.map(\.lastPathComponent) == ["0.png", "b.png"])   // In thumbnail order
     }
 
+    @Test("Trash folders are recognized, both the home folder's and an external disk's", arguments: [
+        ("/Users/me/.Trash/photos", true),
+        ("/Volumes/Disk/.Trashes/501/photos", true),
+        ("/Volumes/Disk/.Trashes/501/photos/a.png", true),
+        ("/Users/me/Pictures/photos", false),
+        ("/Users/me/Pictures/.Trash photos", false),
+        ("/Volumes/Disk/Trashes/photos", false),
+    ])
+    func recognizesTrash(path: String, inTrash: Bool) {
+        #expect(ViewerModel.isInTrash(URL(fileURLWithPath: path)) == inTrash)
+    }
+
     @Test("Renamed files are matched by file identifier (files only added or removed aren't matched)")
     func renamedFilesMatchByIdentifier() {
         let folder = URL(fileURLWithPath: "/tmp/album", isDirectory: true)

@@ -137,4 +137,26 @@ struct ShareTests {
         model.rotateRight()
         #expect(model.shareURL == model.currentURL)
     }
+
+    @Test("When the rotated image is overwritten, a new rotated copy is made")
+    func shareRotatedCopyAfterOverwrite() async throws {
+        let folder = try TemporaryFolder()
+        folder.closesBeforeRemoval(model)
+        model.open(url: try folder.writeImage("a.jpg", width: 40, height: 20, type: .jpeg))
+        model.rotateRight()
+        for _ in 0..<100 where model.shareURL == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let first = try #require(model.shareURL)
+
+        // Overwritten by another app (the folder reread finds a new modification date)
+        let url = try #require(model.currentURL)
+        model.modificationDates[url] = Date().addingTimeInterval(60)
+        for _ in 0..<100 where model.shareURL == nil || model.shareURL == first {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let second = try #require(model.shareURL)
+        #expect(second != first)
+        #expect(second != url)
+    }
 }
