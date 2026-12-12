@@ -56,7 +56,8 @@ extension ViewerModel {
         let current = original.currentURL.flatMap { Self.isInTrash($0) ? nil : $0 }
         // When the background is removed, choose PNG first, which keeps transparency
         let preferred: ExportFormat? = settings.background == .remove ? .png : nil
-        presentSavePanel(for: current ?? session.url, directory: current?.deletingLastPathComponent(),
+        presentSavePanel(for: current ?? session.url,
+                         directory: Self.editedCopyDirectory(current: current, opened: session.url),
                          size: nil, suffix: "-edited", preferredFormat: preferred, started: {
             // Writing a large image takes a few seconds. Disable editing so changes made meanwhile aren't lost when it closes
             session.isSaving = true
@@ -69,6 +70,16 @@ extension ViewerModel {
             guard let self, let session else { return }
             self.finishSavingEditedCopy(session, saved: saved)
         })
+    }
+
+    /// The folder suggested for saving the edited copy: the original's current folder; if it was moved to the Trash,
+    /// the folder it was opened from; and if it was opened from the Trash, Pictures (internal so tests can use it)
+    nonisolated static func editedCopyDirectory(current: URL?, opened: URL) -> URL? {
+        if let current { return current.deletingLastPathComponent() }
+        if isInTrash(opened) {
+            return FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
+        }
+        return opened.deletingLastPathComponent()
     }
 
     /// When saving the edited image finishes. If saved, ends that editing.

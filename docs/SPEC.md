@@ -407,7 +407,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 
 - **Saving:** Save as Copy… applies the same edits to the full-resolution image and saves it. As with Save As, the formats are JPEG, PNG, HEIC and TIFF, and Exif information is kept.
 - **Auto Enhance analysis:** When saving, the image is analyzed again at full resolution.
-- **Destination:** The original file's folder is suggested, unless the original is in the Trash.
+- **Destination:** The original file's folder is suggested. If the original was moved to the Trash while editing, the folder it was opened from is suggested; if it was opened from the Trash, Pictures (`~/Pictures`) is suggested.
 - **The original file:**
   - When editing starts, the original file is kept open.
   - A copy can still be saved if the original is renamed, moved or deleted while editing.
