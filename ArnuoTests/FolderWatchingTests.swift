@@ -44,7 +44,8 @@ struct FolderWatchingTests {
         try folder.writeImage("b.png")
         #expect(!model.isWatchingFolder(folder.url))
 
-        model.open(url: folder.file("a.png"))
+        // b.png, since opening the same file again within 1 second is ignored
+        model.open(url: folder.file("b.png"))
         #expect(model.isWatchingFolder(folder.url))
         // Changes in the new folder are noticed
         try folder.writeImage("c.png")
