@@ -65,6 +65,36 @@ struct NavigationTests {
         #expect(currentName == "c.png")
     }
 
+    @Test("Moving to another image closes the Exif popover")
+    func movingClosesExif() {
+        model.open(url: folder.file("b.png"))
+        model.exifShownChanged(true)
+        var requests = model.exifCloseRequest
+        model.next()
+        #expect(model.exifCloseRequest == requests + 1)
+        requests = model.exifCloseRequest
+        model.previous()
+        #expect(model.exifCloseRequest == requests + 1)
+        requests = model.exifCloseRequest
+        model.select(0)
+        #expect(model.exifCloseRequest == requests + 1)
+        requests = model.exifCloseRequest
+        #expect(model.swipe(1))
+        #expect(model.exifCloseRequest == requests + 1)
+        model.select(0)
+
+        // Not when the image stays the same (at the ends, or choosing the shown image)
+        requests = model.exifCloseRequest
+        model.previous()
+        model.select(0)
+        #expect(model.exifCloseRequest == requests)
+
+        // Not when the popover is closed
+        model.exifShownChanged(false)
+        model.next()
+        #expect(model.exifCloseRequest == requests)
+    }
+
     @Test("During a slideshow, Next, Previous and choosing thumbnails don't work")
     func navigationIsDisabledDuringSlideshow() {
         model.open(url: folder.file("b.png"))
