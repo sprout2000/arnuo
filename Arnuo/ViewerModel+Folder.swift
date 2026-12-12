@@ -142,6 +142,11 @@ extension ViewerModel {
             relocateFolder(to: moved)
         }
         guard let folder = watchedFolder else { return }
+        // While the opened image's folder is being listed, reread once that's done
+        guard !isListingOpenedFolder else {
+            refreshSkippedWhileListing = true
+            return
+        }
         refreshGeneration += 1
         let generation = refreshGeneration
         Task { [weak self] in
