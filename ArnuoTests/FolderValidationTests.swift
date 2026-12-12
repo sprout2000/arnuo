@@ -55,6 +55,22 @@ struct FolderValidationTests {
         #expect(names == ["a.png", "b.png", "c.png"])
     }
 
+    @Test("When the shown image and the one before it disappear together, the image after them is shown")
+    func showsNextImageAfterBatchRemoval() throws {
+        try folder.writeImage("b.png")   // Make b.png an image so all files are listed
+        try folder.writeImage("d.png")
+        try folder.writeImage("e.png")
+        model.open(url: folder.file("c.png"))
+        #expect(names == ["a.png", "b.png", "c.png", "d.png", "e.png"])
+
+        // b.png and c.png are deleted at once (e.g. in Finder)
+        try FileManager.default.removeItem(at: folder.file("b.png"))
+        try FileManager.default.removeItem(at: folder.file("c.png"))
+        model.applyFolderListing(try #require(ViewerModel.listFolder(folder.url)))
+        #expect(names == ["a.png", "d.png", "e.png"])
+        #expect(model.currentURL?.lastPathComponent == "d.png")
+    }
+
     @Test("A missing image reached with Previous is skipped to the image before it")
     func skippingMissingImageBackwards() throws {
         try folder.writeImage("b.png")   // Make b.png an image so all three are listed

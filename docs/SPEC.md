@@ -263,7 +263,9 @@ Shows the format (determined from the content), the pixel size (with the Exif or
   - Location (latitude and longitude) and altitude
 - **Keys while the popover is open:**
   - Esc closes only the popover.
-  - Keys for moving between images and zooming are ignored.
+  - The other keys work as usual, such as moving between images (J, K, ←, →) and zooming. The popover shows the information of the image that's shown.
+  - In the popover, ⌘C copies the selected values.
+  - Showing the thumbnails (H or ⌃G) closes the popover.
 
 ## 12. File Operations and Export
 

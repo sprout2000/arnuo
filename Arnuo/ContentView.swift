@@ -544,7 +544,12 @@ private struct ExifPanel: View {
         .font(.system(size: 12))
         .padding(16)
         .frame(minWidth: 280, alignment: .leading)
-        .task(id: ThumbnailKey(url: url, modified: modified)) { rows = await ExifRow.load(url) }
+        .task(id: ThumbnailKey(url: url, modified: modified)) {
+            // Loading isn't cancelled with the task, so don't let a slow earlier image overwrite a newer one
+            let loaded = await ExifRow.load(url)
+            guard !Task.isCancelled else { return }
+            rows = loaded
+        }
     }
 }
 
@@ -792,7 +797,12 @@ private struct ImageInfoLabel: View {
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.tail)
-        .task(id: ThumbnailKey(url: url, modified: modified)) { info = await ImageInfo.load(url) }
+        .task(id: ThumbnailKey(url: url, modified: modified)) {
+            // Loading isn't cancelled with the task, so don't let a slow earlier image overwrite a newer one
+            let loaded = await ImageInfo.load(url)
+            guard !Task.isCancelled else { return }
+            info = loaded
+        }
     }
 }
 

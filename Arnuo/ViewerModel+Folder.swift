@@ -200,6 +200,7 @@ extension ViewerModel {
         }
         // If only one compared image is left, end the comparison and show it
         let current = lastComparedImage(remainingIn: list) ?? currentURL.map(renamedURL)
+        let oldFiles = files
         files = list
         let remaining = Set(list)
         rotations = rotations.filter { remaining.contains($0.key) }
@@ -209,9 +210,13 @@ extension ViewerModel {
             showThumbnails = false
         } else if let current, let i = list.firstIndex(of: current) {
             index = i
+        } else if let oldIndex {
+            // If the shown image is gone, show the first image after it that's still listed (or the last one).
+            // Going by position alone would skip images when several before it disappear or are added at once
+            let next = oldFiles.dropFirst(oldIndex + 1).map(renamedURL).first(where: remaining.contains)
+            index = next.flatMap { list.firstIndex(of: $0) } ?? list.count - 1
         } else {
-            // If the shown image is gone, show the image at the same position (or the last one)
-            index = min(oldIndex ?? 0, list.count - 1)
+            index = 0
         }
     }
 
@@ -384,8 +389,11 @@ extension ViewerModel {
                         // A renamed file is kept as the same image, so don't remove it here; leave it to the folder reread
                         continue
                     } else if url != self.currentURL {
-                        // The shown image is left to the check before showing it (with a warning)
                         self.reject(url)
+                    } else if !self.isEditing {
+                        // The shown image became unreadable (e.g. overwritten by another app): check it again,
+                        // which warns and removes it. While editing, the original is kept open, so leave it
+                        self.checkCurrentFile()
                     }
                 }
             }
