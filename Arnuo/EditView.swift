@@ -205,8 +205,10 @@ private struct CropOverlay: View {
     /// The position and size of the image on screen
     let imageRect: CGRect
 
-    /// The crop rectangle when the drag began
-    @State private var dragStart: CGRect?
+    /// Where the drag began and the crop rectangle at that time.
+    /// A new drag is told apart by its start location, so a drag that was cancelled without ending
+    /// (e.g. by switching to another app) doesn't leave an old rectangle behind for the next drag
+    @State private var dragStart: (location: CGPoint, crop: CGRect)?
 
     /// What is being dragged (which of the left, right, top and bottom edges move)
     private struct Handle: Hashable {
@@ -301,8 +303,10 @@ private struct CropOverlay: View {
     private func dragGesture(_ handle: Handle?) -> some Gesture {
         DragGesture(minimumDistance: 1)
             .onChanged { value in
-                let start = dragStart ?? session.settings.crop
-                if dragStart == nil { dragStart = start }
+                if dragStart?.location != value.startLocation {
+                    dragStart = (value.startLocation, session.settings.crop)
+                }
+                let start = dragStart?.crop ?? session.settings.crop
                 guard imageRect.width > 0, imageRect.height > 0 else { return }
                 let dx = value.translation.width / imageRect.width
                 let dy = value.translation.height / imageRect.height
@@ -385,6 +389,11 @@ private struct MarkupStrokesView: View {
 private struct MarkupInputView: View {
     @ObservedObject var session: EditSession
     let imageRect: CGRect
+    /// Whether the crosshair pointer has been pushed (so it's popped exactly once)
+    @State private var showsCrosshair = false
+    /// Where the current drag began. A new drag is told apart by its start location, so a drag that was cancelled
+    /// without ending (e.g. by switching to another app) doesn't join the next stroke to it with a line
+    @State private var strokeStart: CGPoint?
 
     var body: some View {
         let mapping = MarkupMapping(imageRect: imageRect, crop: session.displayedCrop)
@@ -397,12 +406,26 @@ private struct MarkupInputView: View {
                     .onChanged { value in
                         // Close the Colors panel when drawing starts (the chosen color stays; does nothing if it isn't open)
                         ColorPanel.shared.close()
+                        if strokeStart != value.startLocation {
+                            session.endMarkup()   // Finish a stroke left over from a cancelled drag
+                            strokeStart = value.startLocation
+                        }
                         session.drawMarkup(at: mapping.imagePoint(value.location))
                     }
-                    .onEnded { _ in session.endMarkup() }
+                    .onEnded { _ in
+                        session.endMarkup()
+                        strokeStart = nil
+                    }
             )
-            .onHover { inside in
-                if inside { NSCursor.crosshair.push() } else { NSCursor.pop() }
-            }
+            .onHover { inside in setCrosshair(inside) }
+            // When the editor closes or the tab changes with the pointer over the image, no hover end arrives,
+            // so restore the pointer here (otherwise the crosshair stays over the viewer)
+            .onDisappear { setCrosshair(false) }
+    }
+
+    private func setCrosshair(_ shows: Bool) {
+        guard shows != showsCrosshair else { return }
+        showsCrosshair = shows
+        if shows { NSCursor.crosshair.push() } else { NSCursor.pop() }
     }
 }
