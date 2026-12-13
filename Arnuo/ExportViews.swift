@@ -10,7 +10,8 @@ struct ExportMenuItems: View {
     var showsShortcuts = false
 
     var body: some View {
-        let disabled = !model.canExport
+        // In the menu bar, also disabled while a sheet is shown (the toolbar is behind the sheet then)
+        let disabled = !model.canExport || (showsShortcuts && model.isSheetShown)
         Button("Save As…") { model.saveAs() }
             .keyboardShortcut(showsShortcuts ? KeyboardShortcut("s", modifiers: [.command, .shift]) : nil)
             .disabled(disabled)

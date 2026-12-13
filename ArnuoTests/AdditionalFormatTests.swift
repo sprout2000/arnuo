@@ -18,10 +18,32 @@ struct AdditionalFormatTests {
     @Test("JPEG 2000, Photoshop, TGA and RAW are among the types the Open dialog accepts")
     func newTypesAreSelectable() {
         let identifiers = Set(ViewerModel.supportedTypes.map(\.identifier))
-        let expected: Set<String> = ["public.jpeg-2000", "com.adobe.photoshop-image",
-                                     "com.truevision.tga-image", "public.camera-raw-image"]
+        let expected: Set<String> = ["public.jpeg-2000", "com.adobe.photoshop-image", "com.truevision.tga-image"]
         let missing = expected.subtracting(identifiers)
         #expect(missing.isEmpty)
+    }
+
+    @Test("The Open dialog accepts the supported RAW extensions (by extension, not the whole RAW type)")
+    func supportedRawIsSelectable() throws {
+        for ext in ViewerModel.rawExtensions {
+            let type = try #require(UTType(filenameExtension: ext))
+            #expect(ViewerModel.supportedTypes.contains { type.conforms(to: $0) }, "\(ext)")
+        }
+        #expect(!ViewerModel.supportedTypes.contains(.rawImage))
+    }
+
+    @Test("Info.plist lists the alternate and RAW extensions")
+    func infoPlistListsExtensions() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Support/Info.plist")
+        let plist = try #require(try PropertyListSerialization.propertyList(
+            from: Data(contentsOf: url), format: nil) as? [String: Any])
+        let types = try #require(plist["CFBundleDocumentTypes"] as? [[String: Any]])
+        let extensions = Set(types.flatMap { $0["CFBundleTypeExtensions"] as? [String] ?? [] })
+        let missing = ViewerModel.alternateExtensions.union(ViewerModel.rawExtensions).subtracting(extensions)
+        #expect(missing.isEmpty)
+        let contentTypes = types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }
+        #expect(!contentTypes.contains("public.camera-raw-image"))
     }
 
     @Test("Major camera RAW formats are handled together as RAW types", arguments: ["dng", "cr2", "nef", "arw"])

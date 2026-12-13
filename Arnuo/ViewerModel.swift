@@ -44,13 +44,14 @@ final class ViewerModel: ObservableObject {
     ]
 
     /// AVIF is readable from macOS 13 and JPEG XL from macOS 14, but UTType has no constants for them, so they're made from identifiers
-    nonisolated static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp,
-                                                       .rawImage]
+    /// RAW is by extension, not the whole RAW type: macOS has RAW types for formats Arnuo doesn't open (e.g. .mrw, .x3f)
+    nonisolated static let supportedTypes: [UTType] = [.gif, .jpeg, .png, .svg, .ico, .icns, .webP, .heic, .heif, .tiff, .bmp]
         + ["public.avif", "public.jpeg-xl", "public.jpeg-2000", "com.adobe.photoshop-image", "com.truevision.tga-image",
            "public.heics", "public.avis"]
             .compactMap { UTType($0) }
         // For the other extensions, macOS's type may match none of the above, so also make types from the extensions
         + alternateExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
+        + rawExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
 
     /// The listed images (by name). Only ViewerModel and its extensions write them (folder handling is in ViewerModel+Folder.swift)
     @Published var files: [URL] = [] {
@@ -83,6 +84,12 @@ final class ViewerModel: ObservableObject {
     @Published var showResize = false
     /// The image shown in the Recognize Text panel (nil if not shown)
     @Published var textRecognitionTarget: TextRecognitionTarget?
+
+    /// Whether a sheet is shown on the image window (Settings, Resize Image, Recognized Text or an alert).
+    /// Commands for the image are ignored meanwhile, as keys are (menu shortcuts would otherwise reach the image behind it)
+    var isSheetShown: Bool {
+        showSettings || showResize || textRecognitionTarget != nil || viewerWindow?.attachedSheet != nil
+    }
     /// The image being edited and its edits (nil if not editing)
     @Published var editSession: EditSession?
     /// The apps listed in Open With (per extension; remembered briefly so they aren't looked up every time the menu is drawn)
@@ -199,6 +206,9 @@ final class ViewerModel: ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         if let last = lastOpened, last.url == url, now - last.time < 1 { return true }
         lastOpened = (url, now)
+        // Measure the second from when this open finishes too: asking whether to discard edits waits for the user,
+        // and the second delivery arrives after that
+        defer { lastOpened = (url, ProcessInfo.processInfo.systemUptime) }
         guard isSupported(url) else {
             showUnsupportedAlert(for: url)
             return false
@@ -222,8 +232,9 @@ final class ViewerModel: ObservableObject {
         guard endEditingBeforeOpening() else { return false }
         // Opening an image while comparing ends the comparison, so the opened image is shown
         compareSelection = []
-        // A slideshow about to start (returning from zoom) is for the image that was shown, so don't start it
-        isSlideshowStarting = false
+        // Opening an image stops the slideshow (and leaves full screen), whether the folder is local or on the network.
+        // A slideshow about to start (returning from zoom) is for the image that was shown, so it's cancelled too
+        stopSlideshow()
         let name = url.lastPathComponent
         let folder = url.deletingLastPathComponent()
         let isSameFolder = watchedFolder?.standardizedFileURL.path == folder.standardizedFileURL.path
@@ -392,12 +403,13 @@ final class ViewerModel: ObservableObject {
     /// During a slideshow, moving to the previous or next image isn't possible from keys, buttons or menus.
     /// Not while comparing either (so the compared images don't change)
     /// Moving from keys, menus, swipes or the thumbnail strip closes the Exif popover
+    /// Not while a sheet is shown either (its menu shortcuts would otherwise switch the image behind it)
     func next() {
-        guard !isSlideshowRunning, !isComparing, !isEditing else { return }
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
         if step(1) { closeExif() }
     }
     func previous() {
-        guard !isSlideshowRunning, !isComparing, !isEditing else { return }
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
         if step(-1) { closeExif() }
     }
 
@@ -499,7 +511,7 @@ final class ViewerModel: ObservableObject {
     /// (the strip isn't shown in full screen, so it's also disabled there, so it doesn't toggle unseen)
     func toggleThumbnails() {
         // Also available in full screen (the thumbnail strip is overlaid on the image)
-        guard !files.isEmpty, !isSlideshowRunning else { return }
+        guard !files.isEmpty, !isSlideshowRunning, !isSheetShown else { return }
         showThumbnails.toggle()
         // When the thumbnails appear, close the Exif popover
         if showThumbnails { closeExif() }
@@ -534,18 +546,29 @@ final class ViewerModel: ObservableObject {
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = String(localized: "Don’t show this warning again")
 
+        // The file may be renamed (or its folder moved) while the confirmation is shown, so find it again afterwards
+        let identifier = fileIdentifiers[url]
         let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
             if alert.suppressionButton?.state == .on {
                 UserDefaults.standard.set(true, forKey: Self.skipTrashConfirmationKey)
             }
-            self?.trash(url)
+            guard let self, let target = self.listedURL(of: url, identifier: identifier) else { return }
+            self.trash(target)
         }
         if let window = alertWindow {
             alert.beginSheetModal(for: window, completionHandler: completion)
         } else {
             completion(alert.runModal())
         }
+    }
+
+    /// Where a listed image is now: the same URL, or the one it was renamed or moved to (by file identifier).
+    /// nil if it's no longer listed (internal so tests can use it)
+    func listedURL(of url: URL, identifier: UInt64?) -> URL? {
+        if files.contains(url) { return url }
+        guard let identifier else { return nil }
+        return files.first { fileIdentifiers[$0] == identifier }
     }
 
     private func trash(_ url: URL) {
@@ -881,7 +904,7 @@ final class ViewerModel: ObservableObject {
     /// Prints the current image, with its on-screen rotation, scaled down to fit the paper
     func printCurrent() {
         // Don't print while comparing (it's unclear which image to print)
-        guard !isComparing, !isEditing, !isPreparingPrint, let url = currentURL else { return }
+        guard !isComparing, !isEditing, !isPreparingPrint, !isSheetShown, let url = currentURL else { return }
         let modified = modificationDates[url]
         isPreparingPrint = true
         Task { [weak self] in

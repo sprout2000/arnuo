@@ -250,8 +250,9 @@ extension ViewerModel {
     }
 
     /// Checks the image to show. If the file is gone or can't be read, warns and removes it from the list
+    /// Not while editing: the original is kept open for editing, so it's checked when editing ends
     func checkCurrentFile() {
-        guard let url = currentURL else { return }
+        guard !isEditing, let url = currentURL else { return }
         guard FileManager.default.fileExists(atPath: url.path) else {
             // If the folder was only renamed or moved, switch to the new location
             // (this may notice it before the folder watcher rereads the folder)
@@ -298,6 +299,8 @@ extension ViewerModel {
                 self.validatedFiles[url] = modified
                 return
             }
+            // Editing started meanwhile: check it again when editing ends
+            if self.isEditing, self.currentURL == url { return }
             // If it moved to another image while checking, remove it from the list without a warning
             let isCurrent = self.currentURL == url
             if isCurrent { self.stopSlideshow() }
@@ -349,6 +352,9 @@ extension ViewerModel {
         removeFromList(url)
         if lastStepDirection < 0, !files.isEmpty {
             index = max(0, removed - 1)
+        } else if isSlideshowRunning, removed >= files.count, !files.isEmpty {
+            // In a slideshow, the image after the last is the first (not the one before the missing image again)
+            index = 0
         }
     }
 
