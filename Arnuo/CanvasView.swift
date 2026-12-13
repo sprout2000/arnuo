@@ -434,6 +434,9 @@ final class CanvasView: NSView {
         if showingRawPreview {
             loadTasks.forEach { $0.cancel() }
             loadTasks = []
+            // A full-size load for zooming in is among those stopped: let it be requested again
+            // (once the development arrives, it's requested again if still zoomed in that far)
+            fullResolutionRequested = false
             let generation = loadGeneration
             let limit = displayPixelLimit
             let key = DecodedKey(url: new, modified: source.modified, limit: limit)
