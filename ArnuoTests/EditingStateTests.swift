@@ -173,6 +173,32 @@ struct EditingStateTests {
         #expect(answers == [false, true])
     }
 
+    @Test("While the edited copy is being written, opening another image does nothing (the save isn't lost)")
+    func openingWhileSavingDoesNothing() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.isSaving = true
+        var asked = false
+        model.discardEditsConfirmation = { asked = true; return true }
+        #expect(!model.open(url: folder.file("c.png")))
+        #expect(!asked)
+        #expect(model.editSession === session)
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+    }
+
+    @Test("A stroke whose drag didn't end is flipped with the image")
+    func unfinishedStrokeFlipsWithImage() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.markupTool = .pen
+        session.drawMarkup(at: CGPoint(x: 0.2, y: 0.3))
+        session.flipHorizontally()
+        #expect(session.currentStroke == nil)
+        let point = try #require(session.settings.strokes.first?.points.first)
+        #expect(abs(point.x - 0.8) < 0.0001)
+        #expect(abs(point.y - 0.3) < 0.0001)
+    }
+
     @Test("Without editing, or without edits, quitting and closing don't ask")
     func closingWithoutEditsDoesNotAsk() {
         var asked = false

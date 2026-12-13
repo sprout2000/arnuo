@@ -31,6 +31,11 @@ extension ViewerModel {
     /// - Returns: false if the user chose to keep editing (then nothing is opened)
     func endEditingBeforeOpening() -> Bool {
         guard let session = editSession else { return true }
+        // Not while the edited copy is being written (ending the editing would lose the save, and quitting wouldn't wait for it)
+        if session.isSaving {
+            NSSound.beep()
+            return false
+        }
         if session.hasChanges {
             // Close the Colors panel for the background color before showing the confirmation dialog
             ColorPanel.shared.close()

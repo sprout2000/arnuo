@@ -253,10 +253,11 @@ struct MarkupPanel: View {
             }
 
             HStack {
+                // A stroke whose drag didn't end counts too
                 Button("Undo") { session.undoStroke() }
-                    .disabled(session.settings.strokes.isEmpty)
+                    .disabled(session.settings.strokes.isEmpty && session.currentStroke == nil)
                 Button("Clear All Markup") { session.clearMarkup() }
-                    .disabled(session.settings.strokes.isEmpty)
+                    .disabled(session.settings.strokes.isEmpty && session.currentStroke == nil)
             }
         }
     }

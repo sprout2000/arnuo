@@ -29,6 +29,11 @@ struct TextRecognitionView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     TextEditor(text: $text)
+                        // While typing in the text, Esc would go to the text (word completion), so close the sheet here
+                        .onKeyPress(.escape) {
+                            dismiss()
+                            return .handled
+                        }
                         .font(.body)
                         .scrollContentBackground(.hidden)
                         .padding(6)
