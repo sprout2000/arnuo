@@ -124,6 +124,18 @@ final class EditSession: ObservableObject {
     /// The people and objects found in the preview (used when saving if they aren't found in the full-size image)
     var previewSubjectMask: SendableImage? { subjectMask }
 
+    /// Whether saving waits for the people and objects to be found in the preview, for a background change.
+    /// Saving meanwhile would find them only in the full-size image, and could save a background the preview didn't show
+    var isWaitingForSubject: Bool {
+        settings.background != .none && subjectState == .detecting
+    }
+
+    /// Whether the preview is drawn uncropped (the crop frame is placed on it). Right after switching to the Crop & Rotate tab,
+    /// the preview can still be the cropped one for a moment
+    var isPreviewUncropped: Bool {
+        previewGeometry?.crop == CGRect(x: 0, y: 0, width: 1, height: 1)
+    }
+
     /// The edits to save. The background is saved as shown in the preview
     var settingsForSaving: EditSettings {
         Self.settingsForSaving(settings, subjectNotFound: subjectState == .notFound)

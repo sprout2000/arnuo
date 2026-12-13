@@ -167,6 +167,14 @@ final class ViewerModel: ObservableObject {
     /// The listed images' file identifiers, used to recognize renamed files when the folder is reread
     var fileIdentifiers: [URL: UInt64] = [:]
 
+    /// The names of symbolic links in the folder that images were opened through (listed, unlike other links)
+    var listedLinkNames: Set<String> = []
+
+    /// Whether the file is a symbolic link (not following it)
+    nonisolated static func isSymbolicLink(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
+    }
+
     /// A number to stop background checks that became stale, e.g. after reopening the folder
     var validationGeneration = 0
     var keyMonitor: Any?
@@ -264,7 +272,10 @@ final class ViewerModel: ObservableObject {
         if !isSameFolder {
             rejectedFiles = [:]
             validatedFiles = [:]
+            listedLinkNames = []
         }
+        // An image opened through a symbolic link is listed (other links in the folder aren't)
+        if Self.isSymbolicLink(url) { listedLinkNames.insert(name) }
         // An image the user opened is listed again, even if it had been removed from the list
         rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
 
@@ -280,7 +291,7 @@ final class ViewerModel: ObservableObject {
         } else {
             isListingOpenedFolder = false
             refreshSkippedWhileListing = false
-            applyOpenedListing(Self.listFolder(folder), opened: url)
+            applyOpenedListing(Self.listFolder(folder, includingLinks: listedLinkNames), opened: url)
         }
         // For the same folder, keep watching as is (unless the watcher no longer watches it, e.g. after an eject)
         if !isSameFolder || !isWatchingFolder(folder) {
@@ -321,7 +332,10 @@ final class ViewerModel: ObservableObject {
     private func listOpenedFolderInBackground(_ folder: URL, opened url: URL) {
         let generation = openGeneration
         Task { [weak self] in
-            let listing = await Task.detached(priority: .userInitiated) { ViewerModel.listFolder(folder) }.value
+            let links = self?.listedLinkNames ?? []
+            let listing = await Task.detached(priority: .userInitiated) {
+                ViewerModel.listFolder(folder, includingLinks: links)
+            }.value
             guard let self, generation == self.openGeneration else { return }
             self.isListingOpenedFolder = false
             if let listing, self.currentURL == url {
@@ -344,7 +358,10 @@ final class ViewerModel: ObservableObject {
         let name = url.lastPathComponent
         var list = (listing?.files ?? []).filter { rejectedFiles[$0] == nil }
         var dates = listing?.dates ?? [:]
+        // By the exact name first, then ignoring letter case and how accents are written (a path typed by hand
+        // can differ from the name on the usual case-insensitive disks, and still open the same file)
         var i = list.firstIndex { $0.lastPathComponent == name }
+            ?? list.firstIndex { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
         if i == nil {
             // If the folder can't be listed (e.g. because of the sandbox), show the image alone
             list.append(url)

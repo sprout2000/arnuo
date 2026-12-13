@@ -204,6 +204,15 @@ struct CanvasViewTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(isClose(canvas.zoomLevel, 2))
 
+        // Changing only the letter case is a rename too (on case-insensitive disks the old spelling still opens the file)
+        let recased = fixture.folder.file("RENAMED.png")
+        try FileManager.default.moveItem(at: renamed, to: recased)
+        canvas.show(.init(url: recased, modified: nil, identity: 42), quarterTurns: 0)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(isClose(canvas.zoomLevel, 2))
+        try FileManager.default.moveItem(at: recased, to: renamed)
+        canvas.show(.init(url: renamed, modified: nil, identity: 42), quarterTurns: 0)
+
         // A hard link to the same file (same identifier, but the other name still exists) is another image
         let link = fixture.folder.file("link.png")
         try FileManager.default.linkItem(at: renamed, to: link)

@@ -107,7 +107,7 @@ The window title shows the name of the current file. While comparing, it shows t
 The list includes the files in the opened image's folder that:
 
 - Have a supported extension (not case-sensitive)
-- Are regular files (a folder named like "photos.png" isn't included). A symbolic link is included when it points to an image file; links to folders and broken links aren't
+- Are regular files (a folder named like "photos.png" isn't included). A symbolic link is included only when an image was opened through it and it points to an image file; other links aren't (checking where they point could stall on a sleeping or offline network disk)
 - Aren't hidden
 - Are on the Mac (files in iCloud Drive that aren't downloaded aren't included)
 - Subfolders aren't searched.
@@ -396,7 +396,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **Options:** As Is, Blur, Remove or Replace (with a color).
   - The blur strength is 0 to 100.
   - The replacement color can be a preset or any color.
-- **Finding the subject:** People and objects (the subject) are found on the Mac with macOS's Vision framework. If no subject is found, Arnuo says so, and the background is saved unchanged, as the preview shows it.
+- **Finding the subject:** People and objects (the subject) are found on the Mac with macOS's Vision framework. If no subject is found, Arnuo says so, and the background is saved unchanged, as the preview shows it. While the subject is still being found for a background change, Save as Copy is disabled.
 - **Keeping transparency:** To keep a removed background transparent, save as PNG, HEIC or TIFF.
 
 ### 13.7 Order of Processing

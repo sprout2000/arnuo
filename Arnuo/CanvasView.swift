@@ -14,13 +14,15 @@ final class CanvasView: NSView {
         var identity: UInt64?
 
         /// Whether it's the same image, also when only renamed (same file identifier and modification date,
-        /// and the other name no longer exists; hard links to the same file are separate images)
+        /// and the other name no longer exists; hard links to the same file are separate images).
+        /// A change only in letter case is a rename too (on the usual case-insensitive disks, the old spelling still opens the file)
         /// (only the file identifier changing, e.g. once the folder has been listed, is the same image too)
         func isSameImage(as other: Source) -> Bool {
             if self == other { return true }
             guard let url, let otherURL = other.url, modified == other.modified else { return false }
             if url == otherURL { return true }
             guard let identity, identity == other.identity else { return false }
+            if url.path.compare(otherURL.path, options: .caseInsensitive) == .orderedSame { return true }
             return !FileManager.default.fileExists(atPath: otherURL.path)
         }
     }
@@ -417,8 +419,8 @@ final class CanvasView: NSView {
     /// When the shown image was renamed (or its folder moved): keeps it, and moves what's loaded to the new name
     private func renameLoaded(from old: URL, to new: URL) {
         // If it's still loading, load it again from the new name (the old name may no longer open).
-        // The same for a RAW file showing its embedded preview: its development is still reading the old name
-        guard displayedGeneration == loadGeneration, !showingRawPreview else {
+        // The same if loading from the old name failed (e.g. moved to it before the folder was reread), so it isn't left blank
+        guard displayedGeneration == loadGeneration, image != nil else {
             loadImage()
             return
         }
@@ -427,6 +429,22 @@ final class CanvasView: NSView {
         }
         decodedCache = Dictionary(decodedCache.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         prefetching = Dictionary(prefetching.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        // A RAW file showing its embedded preview: its development is still reading the old name, so develop it again
+        // from the new name, keeping the preview shown (and its scale and position) until then
+        if showingRawPreview {
+            loadTasks.forEach { $0.cancel() }
+            loadTasks = []
+            let generation = loadGeneration
+            let limit = displayPixelLimit
+            let key = DecodedKey(url: new, modified: source.modified, limit: limit)
+            loadTasks.append(Task { [weak self] in
+                let decoded = await CanvasView.decodeInBackground(at: new, maxPixel: limit, priority: .medium)
+                guard let self, generation == self.loadGeneration, let decoded else { return }
+                self.decodedCache[key] = decoded
+                if self.showingRawPreview { self.replaceRawPreview(with: decoded) }
+            })
+            return
+        }
         // The original size being loaded for zooming in is read from the old name too (and wouldn't be requested again
         // if that fails), so request it again from the new name
         if fullResolutionRequested, isReducedImage {
@@ -613,9 +631,11 @@ final class CanvasView: NSView {
               loadedPixelLength < CGFloat(Self.maxTextureLength) else { return }
         fullResolutionRequested = true
         let generation = loadGeneration
+        // Only one at a time (when requested again after a rename, the one reading the old name stops)
+        fullResolutionTask?.cancel()
         // ImageIO may wait on its internal .default work while decoding.
         // A higher priority here would cause priority inversion, so use the same .medium (equivalent to .default)
-        loadTasks.append(Task { [weak self] in
+        let task = Task { [weak self] in
             // Up to the size the GPU can handle (16384 pixels on the long side)
             let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: CanvasView.maxTextureLength,
                                                               priority: .medium)
@@ -626,8 +646,12 @@ final class CanvasView: NSView {
             self.isReducedImage = false
             self.loadedPixelLength = decoded.loadedPixelLength
             self.needsDisplay = true
-        })
+        }
+        fullResolutionTask = task
+        loadTasks.append(task)
     }
+    /// The loading at the original size for zooming in (nil if none was started)
+    private var fullResolutionTask: Task<Void, Never>?
 
     /// The largest image the GPU can handle at once (long side in pixels)
     nonisolated private static let maxTextureLength = 16384
@@ -1193,6 +1217,8 @@ final class CanvasView: NSView {
     /// The previous or next image (thumbnail) shown alongside during a swipe
     private struct NeighborPreview {
         let url: URL
+        /// The modification date it was made for (a preview of an overwritten image isn't used)
+        let modified: Date?
         let image: CGImage
         /// The original image's size (pixels), so the fitted size is the same as the real image's
         let size: CGSize
@@ -1380,13 +1406,15 @@ final class CanvasView: NSView {
                 continue
             }
             if let preview = neighborPreviews[direction],
-               preview.url == neighbor.url, preview.quarterTurns == neighbor.quarterTurns { continue }
+               preview.url == neighbor.url, preview.modified == neighbor.modified,
+               preview.quarterTurns == neighbor.quarterTurns { continue }
             neighborPreviews[direction] = nil
             // If prefetched, use that image (more detailed than the thumbnail)
             if let decoded = decodedCache.first(where: { $0.key.url == neighbor.url
                                                          && $0.key.modified == neighbor.modified })?.value,
                let cg = decoded.processingImage {
-                neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: cg, size: decoded.size,
+                neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
+                                                              image: cg, size: decoded.size,
                                                               quarterTurns: neighbor.quarterTurns)
                 continue
             }
@@ -1397,7 +1425,8 @@ final class CanvasView: NSView {
                       self.swipeNeighbor?(direction)?.url == neighbor.url,
                       self.neighborPreviews[direction] == nil else { return }
                 let size = Self.pixelSize(of: neighbor.url) ?? image.size
-                self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, image: cg, size: size,
+                self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
+                                                                   image: cg, size: size,
                                                                    quarterTurns: neighbor.quarterTurns)
                 if self.swipeOffset != 0 { self.needsDisplay = true }
             }
