@@ -142,6 +142,12 @@ struct KeyHandlingTests {
         #expect(ViewerModel.KeyPress(keyCode: 29, characters: "٠").shortcutKey == "0")
         #expect(ViewerModel.KeyPress(keyCode: 18, characters: "١").shortcutKey == "1")
         #expect(ViewerModel.KeyPress(keyCode: 0, characters: "ش").shortcutKey == nil)
+        // The number row's 0 and 1 go by position, also when the layout types a symbol there (French, Czech)
+        #expect(ViewerModel.KeyPress(keyCode: 29, characters: "à").shortcutKey == "0")
+        #expect(ViewerModel.KeyPress(keyCode: 18, characters: "&").shortcutKey == "1")
+        #expect(ViewerModel.KeyPress(keyCode: 18, characters: "+").shortcutKey == "1")
+        // The keypad's keys still go by the typed character
+        #expect(ViewerModel.KeyPress(keyCode: 69, characters: "+").shortcutKey == "+")
         #expect(ViewerModel.KeyPress(keyCode: 38, characters: nil).shortcutKey == "j")
     }
 

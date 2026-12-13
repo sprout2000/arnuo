@@ -282,10 +282,14 @@ extension ViewerModel {
     func copyCurrentImage() {
         guard canExport, let url = currentURL else { return }
         let quarterTurns = currentRotation
-        Task {
+        // A large image takes a while to convert, so an earlier copy can finish after a later one: keep only the latest
+        copyGeneration += 1
+        let generation = copyGeneration
+        Task { [weak self] in
             let data = await Task.detached(priority: .userInitiated) {
                 ViewerModel.pasteboardData(for: url, quarterTurns: quarterTurns)
             }.value
+            guard let self, generation == self.copyGeneration else { return }
             guard let data else {
                 NSSound.beep()
                 return
@@ -358,12 +362,15 @@ extension ViewerModel {
     func setCurrentImageAsDesktopPicture() {
         guard canExport, let url = currentURL else { return }
         let quarterTurns = currentRotation
+        // An earlier request can finish converting after a later one: set only the latest
+        desktopPictureGeneration += 1
+        let generation = desktopPictureGeneration
         Task { [weak self] in
             let file = await Task.detached(priority: .userInitiated) {
                 ViewerModel.desktopPictureFile(for: url, quarterTurns: quarterTurns,
                                                folder: ViewerModel.desktopPictureFolder)
             }.value
-            guard let self else { return }
+            guard let self, generation == self.desktopPictureGeneration else { return }
             guard let file else {
                 self.showDesktopPictureFailedAlert()
                 return

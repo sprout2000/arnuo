@@ -61,13 +61,19 @@ extension ViewerModel {
         }
 
         /// The key to use for shortcuts (lowercase). Uses the character if it's a letter, digit or symbol;
-        /// with layouts that produce other characters, such as Arabic, Hindi or Russian, decides by the key's position
+        /// with layouts that produce other characters, such as Arabic, Hindi or Russian, decides by the key's position.
+        /// The 0 and 1 keys of the number row always go by position: some layouts type a symbol there
+        /// without Shift (French: à and &, Czech: é and +), which would make 0 work and 1 not, or 1 zoom in
         var shortcutKey: String? {
+            if Self.numberRowKeys.contains(keyCode) { return Self.keysByPosition[keyCode] }
             if let characters, !characters.isEmpty, characters.allSatisfy(\.isASCII) {
                 return characters.lowercased()
             }
             return Self.keysByPosition[keyCode]
         }
+
+        /// The key codes of the 0 and 1 keys in the number row (not the keypad)
+        static let numberRowKeys: Set<UInt16> = [29, 18]
 
         /// Key positions (key codes) and their keys on the US layout
         static let keysByPosition: [UInt16: String] = [

@@ -177,6 +177,10 @@ final class ViewerModel: ObservableObject {
 
     /// A number to stop background checks that became stale, e.g. after reopening the folder
     var validationGeneration = 0
+    /// The Copy Image request number. Only the latest request's image goes on the clipboard
+    var copyGeneration = 0
+    /// The Set as Desktop Picture request number. Only the latest request's image is set
+    var desktopPictureGeneration = 0
     var keyMonitor: Any?
     /// Whether the key being handled is a key repeat from holding it down (then switching isn't animated)
     var isNavigationKeyRepeat = false
