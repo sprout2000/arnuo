@@ -41,8 +41,13 @@ final class EditSession: ObservableObject {
 
         /// Whether the image is turned the same way (only the crop may differ)
         func isOriented(like other: PreviewGeometry) -> Bool {
+            isTurned(like: other) && straighten == other.straighten
+        }
+
+        /// Whether the image is turned and flipped the same way (the straightening may differ)
+        func isTurned(like other: PreviewGeometry) -> Bool {
             quarterTurns == other.quarterTurns && flipHorizontal == other.flipHorizontal
-                && flipVertical == other.flipVertical && straighten == other.straighten
+                && flipVertical == other.flipVertical
         }
     }
 
@@ -56,6 +61,11 @@ final class EditSession: ObservableObject {
     /// Whether the preview is turned as the current edits are (markup can be drawn on it)
     var isPreviewOriented: Bool {
         previewGeometry?.isOriented(like: currentGeometry) ?? false
+    }
+    /// Whether the preview is turned and flipped as the current edits are (the crop frame can be placed on it;
+    /// straightening turns the image within the same frame, so the frame stays while the angle changes)
+    var isPreviewTurned: Bool {
+        previewGeometry?.isTurned(like: currentGeometry) ?? false
     }
     /// The filter thumbnails (small images)
     @Published private(set) var filterThumbnails: [EditFilter: CGImage] = [:]

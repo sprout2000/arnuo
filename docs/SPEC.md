@@ -185,7 +185,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **Transition:** Chosen in Settings:
   - None
   - Slide: 0.25 seconds. A two-finger swipe on a trackpad also moves between images (not while the next image is still loading).
-  - With Reduce Motion on in System Settings, Slide is shown as a crossfade, also after a swipe.
+  - With Reduce Motion on in System Settings, Slide is shown as a crossfade. After a swipe, the slide continues from where the fingers lifted.
   - Crossfade: the default.
 - **Holding a key:** When a held key repeats, images are switched without the transition.
 - **Missing images:** If the image to move to is missing, it's removed from the list and the next image in the same direction (forward or backward) is shown.

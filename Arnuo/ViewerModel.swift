@@ -581,7 +581,11 @@ final class ViewerModel: ObservableObject {
             trash(url)
             return
         }
+        confirmTrash(url)
+    }
 
+    /// Asks whether to move the image to the Trash, then moves it
+    private func confirmTrash(_ url: URL) {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(localized: "Move “\(url.lastPathComponent)” to the Trash?")
@@ -598,7 +602,15 @@ final class ViewerModel: ObservableObject {
             if alert.suppressionButton?.state == .on {
                 UserDefaults.standard.set(true, forKey: Self.skipTrashConfirmationKey)
             }
-            guard let self, let target = self.listedURL(of: url, identifier: identifier) else { return }
+            guard let self else { return }
+            guard let target = self.listedURL(of: url, identifier: identifier) else {
+                // Another file took its name meanwhile (e.g. another app saved over it): it isn't the image that was
+                // confirmed, so ask again for the file now under that name rather than moving it without asking
+                if self.files.contains(url), self.currentURL == url {
+                    DispatchQueue.main.async { [weak self] in self?.confirmTrash(url) }
+                }
+                return
+            }
             self.trash(target)
         }
         if let window = alertWindow {
@@ -615,10 +627,10 @@ final class ViewerModel: ObservableObject {
         if isListed, identifier == nil || fileIdentifiers[url] == nil || fileIdentifiers[url] == identifier {
             return url
         }
-        // The same name holding another file: if the image moved to another name (names swapped, or another file
-        // renamed over it), that one. Otherwise it was saved over in place by another app (a new file under the same name)
-        if let identifier, let moved = files.first(where: { fileIdentifiers[$0] == identifier }) { return moved }
-        return isListed ? url : nil
+        // The same name holding another file (names swapped, another file renamed over it, or saved over by another app)
+        // isn't that image: find it under another name
+        guard let identifier else { return nil }
+        return files.first { fileIdentifiers[$0] == identifier }
     }
 
     private func trash(_ url: URL) {
