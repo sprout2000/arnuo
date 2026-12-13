@@ -136,7 +136,8 @@ final class EditSession: ObservableObject {
         previewGeometry?.crop == CGRect(x: 0, y: 0, width: 1, height: 1)
     }
 
-    /// The edits to save. The background is saved as shown in the preview
+    /// The edits to save. The background is saved as shown in the preview.
+    /// A stroke still being drawn isn't included; call endMarkup() first to add it
     var settingsForSaving: EditSettings {
         Self.settingsForSaving(settings, subjectNotFound: subjectState == .notFound)
     }
@@ -168,7 +169,9 @@ final class EditSession: ObservableObject {
     /// The long side, in pixels, of the image for display
     nonisolated static let previewPixelLength = 2048
 
-    var hasChanges: Bool { settings != initialSettings }
+    /// Whether there are edits. A stroke still being drawn counts (its drag may not have ended, e.g. when
+    /// the window lost focus, and it's added to the edits when saving)
+    var hasChanges: Bool { settings != initialSettings || currentStroke != nil }
 
     /// The format matching the original, found when editing starts
     /// (so it's still suggested if the original is moved to the Trash or deleted while editing)
@@ -259,11 +262,17 @@ final class EditSession: ObservableObject {
     // MARK: Actions
 
     func reset() {
+        // A stroke still being drawn (its drag didn't end) is dropped too
+        currentStroke = nil
+        lastEraserPoint = nil
         settings = initialSettings
     }
 
     /// Width ÷ height of the image after rotating and flipping (from the image for display)
-    var geometryAspect: CGFloat {
+    var geometryAspect: CGFloat { geometryAspect(of: settings) }
+
+    /// Width ÷ height of the image after the rotation in the given edits
+    private func geometryAspect(of settings: EditSettings) -> CGFloat {
         guard let source else { return 1 }
         let w = CGFloat(source.cgImage.width)
         let h = CGFloat(source.cgImage.height)
@@ -271,30 +280,39 @@ final class EditSession: ObservableObject {
         return settings.quarterTurns % 2 == 0 ? w / h : h / w
     }
 
+    // Rotating and flipping change several edits together (the crop, the angle and the markup with the image).
+    // They're changed on a copy and set at once, so a preview is never drawn with only some of them changed
+
     /// Rotates the image as shown by quarter turns (positive is clockwise)
     func rotate(by delta: Int) {
+        var edited = settings
         // The rotation is applied before the flips. With exactly one flip, turning the unflipped image clockwise
         // turns the shown (flipped) image counterclockwise, so turn it the other way
-        let turns = settings.flipHorizontal != settings.flipVertical ? -delta : delta
-        settings.quarterTurns = ((settings.quarterTurns + turns) % 4 + 4) % 4
+        let turns = edited.flipHorizontal != edited.flipVertical ? -delta : delta
+        edited.quarterTurns = ((edited.quarterTurns + turns) % 4 + 4) % 4
         // Rotate the markup strokes with the image
-        transformStrokes { EditRenderer.rotatedPoint($0, clockwiseTurns: delta) }
-        resetCropToAspect()
+        Self.transformStrokes(in: &edited) { EditRenderer.rotatedPoint($0, clockwiseTurns: delta) }
+        resetCropToAspect(&edited)
+        settings = edited
     }
 
     func flipHorizontally() {
-        settings.flipHorizontal.toggle()
-        mirrorStraighten()
+        var edited = settings
+        edited.flipHorizontal.toggle()
+        Self.mirrorStraighten(&edited)
         // Flip the crop rectangle and the markup strokes with the image
-        settings.crop.origin.x = 1 - settings.crop.maxX
-        transformStrokes { CGPoint(x: 1 - $0.x, y: $0.y) }
+        edited.crop.origin.x = 1 - edited.crop.maxX
+        Self.transformStrokes(in: &edited) { CGPoint(x: 1 - $0.x, y: $0.y) }
+        settings = edited
     }
 
     func flipVertically() {
-        settings.flipVertical.toggle()
-        mirrorStraighten()
-        settings.crop.origin.y = 1 - settings.crop.maxY
-        transformStrokes { CGPoint(x: $0.x, y: 1 - $0.y) }
+        var edited = settings
+        edited.flipVertical.toggle()
+        Self.mirrorStraighten(&edited)
+        edited.crop.origin.y = 1 - edited.crop.maxY
+        Self.transformStrokes(in: &edited) { CGPoint(x: $0.x, y: 1 - $0.y) }
+        settings = edited
     }
 
     /// Changes the straightening angle. The markup strokes are kept on the same part of the image:
@@ -315,51 +333,65 @@ final class EditSession: ObservableObject {
             // from where the old angle put it to where the new one does
             let theta = CGFloat(old - angle) * .pi / 180
             let cosT = cos(theta), sinT = sin(theta)
-            transformStrokes { point in
+            var edited = settings
+            Self.transformStrokes(in: &edited) { point in
                 let dx = (point.x - 0.5) * w
                 let dy = (0.5 - point.y) * h
                 let rx = (dx * cosT - dy * sinT) * scale
                 let ry = (dx * sinT + dy * cosT) * scale
                 return CGPoint(x: 0.5 + rx / w, y: 0.5 - ry / h)
             }
-            settings.strokes = settings.strokes.map { stroke in
+            edited.strokes = edited.strokes.map { stroke in
                 var stroke = stroke
                 stroke.width *= Double(scale)
                 return stroke
             }
+            edited.straighten = angle
+            settings = edited
+            return
         }
         settings.straighten = angle
     }
 
     /// The straightening is applied after the flips, so flipping the shown image turns its angle the other way
     /// (without this, the tilt would be reversed and the markup and crop wouldn't line up with the image)
-    private func mirrorStraighten() {
+    private static func mirrorStraighten(_ settings: inout EditSettings) {
         if settings.straighten != 0 { settings.straighten = -settings.straighten }
     }
 
     func setAspect(_ aspect: CropAspect) {
-        settings.aspect = aspect
-        applyAspect()
+        var edited = settings
+        edited.aspect = aspect
+        applyAspect(&edited)
+        settings = edited
     }
 
     func togglePortrait() {
-        settings.portrait.toggle()
-        applyAspect()
+        var edited = settings
+        edited.portrait.toggle()
+        applyAspect(&edited)
+        settings = edited
     }
 
     /// Sets the crop rectangle again to fit the aspect ratio (does nothing if free)
     private func applyAspect() {
-        guard let ratio = currentCropRatio else { return }
-        settings.crop = EditRenderer.cropRect(ratio: ratio, imageAspect: geometryAspect, around: settings.crop)
+        var edited = settings
+        applyAspect(&edited)
+        settings = edited
+    }
+
+    private func applyAspect(_ settings: inout EditSettings) {
+        guard let ratio = cropRatio(of: settings) else { return }
+        settings.crop = EditRenderer.cropRect(ratio: ratio, imageAspect: geometryAspect(of: settings), around: settings.crop)
     }
 
     /// Resets the crop rectangle to the whole image, e.g. after rotating (fitting the aspect ratio if one is chosen)
-    private func resetCropToAspect() {
+    private func resetCropToAspect(_ settings: inout EditSettings) {
         settings.crop = CGRect(x: 0, y: 0, width: 1, height: 1)
-        applyAspect()
+        applyAspect(&settings)
     }
 
-    private func transformStrokes(_ transform: (CGPoint) -> CGPoint) {
+    private static func transformStrokes(in settings: inout EditSettings, _ transform: (CGPoint) -> CGPoint) {
         guard !settings.strokes.isEmpty else { return }
         settings.strokes = settings.strokes.map { stroke in
             var stroke = stroke
@@ -401,11 +433,14 @@ final class EditSession: ObservableObject {
 
     /// Removes the last stroke
     func undoStroke() {
+        endMarkup()   // A stroke whose drag didn't end is the last one
         guard !settings.strokes.isEmpty else { return }
         settings.strokes.removeLast()
     }
 
     func clearMarkup() {
+        currentStroke = nil
+        lastEraserPoint = nil
         settings.strokes = []
     }
 
@@ -503,8 +538,10 @@ final class EditSession: ObservableObject {
     }
 
     /// The current aspect ratio (width ÷ height in pixels). nil if free
-    var currentCropRatio: CGFloat? {
-        guard let ratio = settings.aspect.ratio(original: geometryAspect) else { return nil }
+    var currentCropRatio: CGFloat? { cropRatio(of: settings) }
+
+    private func cropRatio(of settings: EditSettings) -> CGFloat? {
+        guard let ratio = settings.aspect.ratio(original: geometryAspect(of: settings)) else { return nil }
         // Original follows the image's own orientation (a portrait image is cropped in portrait)
         if settings.aspect == .original { return ratio }
         return settings.portrait ? 1 / ratio : ratio

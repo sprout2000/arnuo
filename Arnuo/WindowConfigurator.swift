@@ -44,6 +44,11 @@ struct WindowConfigurator: NSViewRepresentable {
             // Don't use macOS's window restoration (including full screen), so the app doesn't launch in full screen.
             // The position and size are remembered by saveFrame / restoreFrame below
             window.isRestorable = false
+            // The close button asks first while editing, the same as Close (⌘W) in the File menu
+            if let close = window.standardWindowButton(.closeButton) {
+                close.target = self
+                close.action = #selector(closeClicked)
+            }
             // If it still opens in full screen, return to a normal window right away
             DispatchQueue.main.async { [weak window] in
                 if let window, window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
@@ -69,6 +74,10 @@ struct WindowConfigurator: NSViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.restoreFrame() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.restoreFrame() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.canSave = true }
+        }
+
+        @objc private func closeClicked(_ sender: Any?) {
+            ViewerModel.shared.closeWindow(window)
         }
 
         deinit {

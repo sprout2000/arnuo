@@ -123,9 +123,19 @@ extension ViewerModel {
     /// After saving over a listed image (e.g. Save As with the same name), the saved file already has the on-screen rotation,
     /// so its on-screen rotation is reset (otherwise it would be shown rotated twice)
     func didSave(to destination: URL) {
-        let path = destination.resolvingSymlinksInPath().path
-        for url in rotations.keys where url.resolvingSymlinksInPath().path == path {
-            rotations[url] = nil
+        let saved = destination.resolvingSymlinksInPath()
+        let path = saved.path
+        // On a case-insensitive volume, saving as Photo.JPG replaces the listed photo.jpg, so compare the files themselves
+        let savedID = (try? saved.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier
+        for url in rotations.keys {
+            let listed = url.resolvingSymlinksInPath()
+            if listed.path == path {
+                rotations[url] = nil
+            } else if listed.path.lowercased() == path.lowercased(), let savedID,
+                      let id = (try? listed.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier,
+                      id.isEqual(savedID) {
+                rotations[url] = nil
+            }
         }
     }
 
@@ -391,7 +401,8 @@ extension ViewerModel {
         let destination = folder.appendingPathComponent(name)
         if copiesAsIs {
             do {
-                try fileManager.copyItem(at: url, to: destination)
+                // For a symbolic link, copy the image it points to (a copied link may point to nothing from the new folder)
+                try fileManager.copyItem(at: url.resolvingSymlinksInPath(), to: destination)
             } catch {
                 return nil
             }

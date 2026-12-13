@@ -198,4 +198,76 @@ struct FolderRenameTests {
             identifiers: [file("a.png"): 1, file("c.png"): 3, file("d.png"): 4, file("z.png"): 2])
         #expect(renamed == [file("b.png"): file("z.png")])
     }
+
+    @Test("A file renamed over another, and two files whose names were swapped, are matched too")
+    func renamedFilesMatchOverwritesAndSwaps() {
+        let folder = URL(fileURLWithPath: "/tmp/album", isDirectory: true)
+        func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
+        // a.png renamed over b.png
+        #expect(ViewerModel.renamedFiles(
+            from: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 2],
+            to: [file("b.png")], identifiers: [file("b.png"): 1]) == [file("a.png"): file("b.png")])
+        // a.png and b.png swapped
+        #expect(ViewerModel.renamedFiles(
+            from: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 2],
+            to: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 2, file("b.png"): 1])
+            == [file("a.png"): file("b.png"), file("b.png"): file("a.png")])
+        // b.png replaced by a new file (saved over it): not a rename
+        #expect(ViewerModel.renamedFiles(
+            from: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 2],
+            to: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 3]).isEmpty)
+    }
+
+    /// Renames with rename(2), which replaces a file already at the destination (FileManager's move refuses to)
+    private func rename(_ from: URL, to: URL) throws {
+        guard Darwin.rename(from.path, to.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    @Test("Renaming the shown image over another keeps showing it, with its rotation; the replaced file's rotation is dropped")
+    func keepsCurrentImageAfterRenameOverAnother() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        try root.writeImage("c.png")
+        model.open(url: root.file("a.png"))
+        model.rotateRight()
+        model.next()   // Rotate b.png twice
+        model.rotateRight()
+        model.rotateRight()
+        model.previous()
+
+        try rename(root.file("a.png"), to: root.file("b.png"))
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+
+        #expect(model.files.map(\.lastPathComponent) == ["b.png", "c.png"])
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+        #expect(model.currentRotation == 1)
+    }
+
+    @Test("Swapping the names of two images keeps showing the same image, and each keeps its rotation")
+    func keepsImagesAfterSwappingNames() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        model.open(url: root.file("a.png"))
+        model.rotateRight()
+        model.next()   // Rotate b.png twice
+        model.rotateRight()
+        model.rotateRight()
+        model.previous()
+
+        try rename(root.file("a.png"), to: root.file("swap"))
+        try rename(root.file("b.png"), to: root.file("a.png"))
+        try rename(root.file("swap"), to: root.file("b.png"))
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "b.png"])
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+        #expect(model.currentRotation == 1)
+        model.previous()
+        #expect(model.currentURL?.lastPathComponent == "a.png")
+        #expect(model.currentRotation == 2)
+    }
 }

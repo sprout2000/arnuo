@@ -64,18 +64,25 @@ extension ViewerModel {
         return FolderListing(files: entries.map(\.url), dates: dates, identifiers: identifiers)
     }
 
-    /// Files that disappeared from the old list and appeared in the new one with the same file identifier (renamed).
+    /// Files that left their old name and appeared under another with the same file identifier (renamed).
+    /// A name also counts as left and appeared when another file took it: renamed over an existing file
+    /// (the old name is then gone, or holds another file), or two files whose names were swapped.
     /// Returns a map from the old URL to the new URL
     nonisolated static func renamedFiles(from old: [URL], identifiers oldIdentifiers: [URL: UInt64],
                                          to new: [URL], identifiers newIdentifiers: [URL: UInt64]) -> [URL: URL] {
         let oldSet = Set(old), newSet = Set(new)
+        // Names that are new, or that now hold a different file
         var added: [UInt64: URL] = [:]
-        for url in new where !oldSet.contains(url) {
-            if let identifier = newIdentifiers[url] { added[identifier] = url }
+        for url in new {
+            guard let identifier = newIdentifiers[url] else { continue }
+            if !oldSet.contains(url) || oldIdentifiers[url] != identifier { added[identifier] = url }
         }
+        guard !added.isEmpty else { return [:] }
         var renamed: [URL: URL] = [:]
-        for url in old where !newSet.contains(url) {
-            if let identifier = oldIdentifiers[url], let newURL = added[identifier] { renamed[url] = newURL }
+        for url in old {
+            guard let identifier = oldIdentifiers[url], let newURL = added[identifier], newURL != url else { continue }
+            // The file left this name (the name is gone, or holds another file now)
+            if !newSet.contains(url) || newIdentifiers[url] != identifier { renamed[url] = newURL }
         }
         return renamed
     }
@@ -236,31 +243,40 @@ extension ViewerModel {
         let list = rejectedFiles.isEmpty ? listed : listed.filter { rejectedFiles[$0] == nil }
         let dates = rejectedFiles.isEmpty ? allDates : allDates.filter { rejectedFiles[$0.key] == nil }
         let isListChanged = list != files
-        guard isListChanged || dates != modificationDates else {
+        // Treat renamed files as the same images (keeping the shown image, the compared images and the rotation).
+        // A renamed file leaves the old list and joins the new one, or (renamed over another file, or names swapped)
+        // the list stays the same but the names hold other files
+        let renamed = isListChanged || listing.identifiers != fileIdentifiers
+            ? Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
+            : [:]
+        guard isListChanged || dates != modificationDates || !renamed.isEmpty else {
             fileIdentifiers = listing.identifiers
             return
         }
-        // Treat renamed files as the same images (keeping the shown image, the compared images and the rotation).
-        // Only possible when the list changed (a renamed file leaves the old list and joins the new one)
-        let renamed = isListChanged
-            ? Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
-            : [:]
         fileIdentifiers = listing.identifiers
         modificationDates = dates
         // When the list changes (including overwrites), check the new files' contents in the background
         defer { validateFilesInBackground() }
         // If only overwritten and the order hasn't changed, stop here (thumbnails are remade when the modification date changes)
-        guard isListChanged else { return }
+        guard isListChanged || !renamed.isEmpty else { return }
 
         func renamedURL(_ url: URL) -> URL { renamed[url] ?? url }
+        // For what belongs to each image (rotation and so on): moved with a renamed file. What belonged to a file
+        // another one was renamed over is dropped (that file is gone)
+        let renameTargets = Set(renamed.values)
+        func renamedOrDropped(_ url: URL) -> URL? {
+            if let newURL = renamed[url] { return newURL }
+            return renameTargets.contains(url) ? nil : url
+        }
         func renamedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] {
-            Dictionary(dictionary.map { (renamedURL($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+            Dictionary(dictionary.compactMap { key, value in renamedOrDropped(key).map { ($0, value) } },
+                       uniquingKeysWith: { first, _ in first })
         }
         let oldIndex = index
         if !renamed.isEmpty {
             // Update them before replacing the list (images not in the list drop out of the comparison)
-            moveCompareIDs(renamedURL)
-            compareSelection = compareSelection.map(renamedURL)
+            moveCompareIDs(renamedOrDropped)
+            compareSelection = compareSelection.compactMap(renamedOrDropped)
             rotations = renamedKeys(rotations)
             validatedFiles = renamedKeys(validatedFiles)
         }

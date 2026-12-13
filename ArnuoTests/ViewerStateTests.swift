@@ -53,6 +53,21 @@ struct ViewerStateTests {
         #expect(model.rotation(of: b) == 2)
     }
 
+    @Test("Saving over the shown image with its name in other letter case resets its rotation too (case-insensitive volumes)")
+    func savingOverImageInOtherCaseResetsRotation() throws {
+        // Only on a case-insensitive volume (the default on macOS), where A.PNG is the same file as a.png
+        guard FileManager.default.fileExists(atPath: folder.file("A.PNG").path) else { return }
+        model.open(url: folder.file("a.png"))
+        model.rotateRight()
+        let a = try #require(model.currentURL)
+        let b = try #require(model.files.first { $0.lastPathComponent == "b.png" })
+        model.rotations[b] = 2
+
+        model.didSave(to: folder.file("A.PNG"))
+        #expect(model.rotation(of: a) == 0)
+        #expect(model.rotation(of: b) == 2)
+    }
+
     @Test("Rotating left goes from 0 to 3")
     func rotateLeftWraps() {
         model.open(url: folder.file("a.png"))

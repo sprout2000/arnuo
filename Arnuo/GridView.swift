@@ -388,6 +388,55 @@ enum Thumbnailer {
         return fromImage.contains { utType.conforms(to: $0) }
     }
 
+    /// Makes a thumbnail with ImageIO: from the small image embedded in the photo where it's usable
+    /// (to avoid decoding the whole image), otherwise from the full image
+    static func makeThumbnail(from source: CGImageSource, index: Int, maxPixel: CGFloat) -> CGImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        // Options for making it from the full image
+        var alwaysOptions = options
+        alwaysOptions[kCGImageSourceCreateThumbnailFromImageIfAbsent] = nil
+        alwaysOptions[kCGImageSourceCreateThumbnailFromImageAlways] = true
+        // HEIF, AVIF, JPEG XL and PSD often have no usable or too small an embedded image, so make it from the full image from the start
+        if makesThumbnailFromImage(source) {
+            return CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary)
+        }
+        // Otherwise use the embedded small image, and make it from the full image if that fails or doesn't fit
+        // (too small to look sharp, or a different shape: e.g. a 4:3 one with black bars for a 3:2 photo, or one left from before cropping)
+        if let embedded = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) {
+            guard let size = orientedPixelSize(of: source, at: index),
+                  !isUsableThumbnail(width: embedded.width, height: embedded.height,
+                                     imageWidth: size.width, imageHeight: size.height, maxPixel: maxPixel)
+            else { return embedded }
+            return CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary) ?? embedded
+        }
+        return CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary)
+    }
+
+    /// The image's size in pixels as shown (width and height swapped for orientations that turn it a quarter turn)
+    static func orientedPixelSize(of source: CGImageSource, at index: Int) -> (width: Int, height: Int)? {
+        guard let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
+        return (5...8).contains(orientation) ? (h, w) : (w, h)
+    }
+
+    /// Whether a thumbnail (as shown) fits the image: the same shape (within 2%), and large enough for the strip
+    /// (the strip shows images at 74pt, 148 pixels on Retina, so three quarters of the 200-pixel size is enough;
+    /// a typical 160-pixel embedded image is used as it is). Smaller images only need their own size
+    static func isUsableThumbnail(width: Int, height: Int, imageWidth: Int, imageHeight: Int,
+                                              maxPixel: CGFloat) -> Bool {
+        guard width > 0, height > 0, imageWidth > 0, imageHeight > 0 else { return false }
+        let needed = min(CGFloat(max(imageWidth, imageHeight)), maxPixel * 0.75)
+        guard CGFloat(max(width, height)) >= needed - 2 else { return false }
+        let ratio = (CGFloat(width) / CGFloat(height)) / (CGFloat(imageWidth) / CGFloat(imageHeight))
+        return abs(ratio - 1) <= 0.02
+    }
+
     /// The modification date is part of the cache key, so an overwritten file gets a new thumbnail
     static func thumbnail(for url: URL, modified: Date? = nil,
                           maxPixel: CGFloat = Thumbnailer.defaultMaxPixel) async -> NSImage? {
@@ -399,24 +448,9 @@ enum Thumbnailer {
         let work = Task.detached(priority: .utility) { () -> (image: NSImage, cost: Int)? in
             // If cancelled while waiting its turn, finish without loading
             guard !Task.isCancelled else { return nil }
-            let options: [CFString: Any] = [
-                // Use the small image embedded in the photo if there is one, to avoid decoding the whole image
-                kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: maxPixel
-            ]
-            // Options for making it from the full image
-            var alwaysOptions = options
-            alwaysOptions[kCGImageSourceCreateThumbnailFromImageIfAbsent] = nil
-            alwaysOptions[kCGImageSourceCreateThumbnailFromImageAlways] = true
             if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               case let index = Thumbnailer.largestImageIndex(of: source, url: url),
-               let cg = Thumbnailer.makesThumbnailFromImage(source)
-                   // HEIF, AVIF, JPEG XL and PSD often have no usable or too small an embedded image, so make it from the full image from the start
-                   ? CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary)
-                   // Otherwise use the embedded small image, and make it from the full image if that fails
-                   : CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary)
-                       ?? CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary) {
+               let cg = Thumbnailer.makeThumbnail(from: source, index: Thumbnailer.largestImageIndex(of: source, url: url),
+                                                  maxPixel: maxPixel) {
                 // The size in memory (4 bytes per pixel), used for the cache limit
                 let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
                 return (image, cg.bytesPerRow * cg.height)

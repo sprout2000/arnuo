@@ -101,6 +101,19 @@ final class CanvasView: NSView {
     private var frameAnimationGeneration = 0
     /// Whether APNG or animated WebP frames are being stepped through
     private var isFrameAnimationRunning = false
+    /// The current image's number of frames and how many times it plays (nil to repeat forever)
+    private var frameAnimationInfo: (count: Int, loops: Int?) = (0, nil)
+    /// How far the APNG or animated WebP has played, so it continues from there after a pause
+    /// (rather than starting over with its full loop count). nil until it starts playing
+    private var frameProgress: FrameProgress?
+    private struct FrameProgress {
+        /// The frame to continue from
+        var nextIndex = 0
+        /// The plays left, counting the one in progress (nil to repeat forever)
+        var loopsLeft: Int?
+        /// Whether it has played as many times as the file says (it stays on its last frame)
+        var finished = false
+    }
 
     /// Whether an animated image (GIF, APNG, WebP) is playing
     var isAnimating: Bool { animationTimer != nil || isFrameAnimationRunning }
@@ -427,6 +440,10 @@ final class CanvasView: NSView {
         func renamed(_ key: DecodedKey) -> DecodedKey {
             key.url == old ? DecodedKey(url: new, modified: key.modified, limit: key.limit) : key
         }
+        // What was loaded under the new name belongs to the file it replaced (renamed over it), so drop it first
+        decodedCache = decodedCache.filter { $0.key.url != new }
+        prefetching.filter { $0.key.url == new }.forEach { $0.value.cancel() }
+        prefetching = prefetching.filter { $0.key.url != new }
         decodedCache = Dictionary(decodedCache.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         prefetching = Dictionary(prefetching.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         // A RAW file showing its embedded preview: its development is still reading the old name, so develop it again
@@ -492,6 +509,10 @@ final class CanvasView: NSView {
         }
         isFrameAnimated = decoded?.isAnimated ?? false
         frameOrientation = decoded?.frameOrientation ?? 1
+        // A new image: show its first frame and play it from the start
+        frameAnimationInfo = (decoded?.frameCount ?? 0, decoded?.loopCount)
+        frameProgress = nil
+        animatedFrame = nil
         image = decoded?.image
         bitmapContents = decoded?.cgImage   // Put an image read with ImageIO on the layer as is
         baseSize = decoded?.size ?? .zero
@@ -532,6 +553,9 @@ final class CanvasView: NSView {
         var isAnimated = false
         /// The EXIF orientation (1 to 8). ImageIO delivers animation frames without it, so it's applied to each frame
         var frameOrientation = 1
+        /// For an animated image: the number of frames and how many times the file plays (nil to repeat forever)
+        var frameCount = 0
+        var loopCount: Int?
     }
 
     /// Loads an image and returns the image for display and its actual size (pixels)
@@ -570,7 +594,9 @@ final class CanvasView: NSView {
                                     isReduced: reduced,
                                     loadedPixelLength: max(loaded.width, loaded.height),
                                     isAnimated: animated,
-                                    frameOrientation: (1...8).contains(orientation) ? orientation : 1)
+                                    frameOrientation: (1...8).contains(orientation) ? orientation : 1,
+                                    frameCount: animated ? CGImageSourceGetCount(source) : 0,
+                                    loopCount: animated ? animationLoopCount(source) : nil)
             }
         }
         guard let img = NSImage(contentsOf: url) else { return nil }
@@ -705,6 +731,20 @@ final class CanvasView: NSView {
         if isFrameAnimated { startFrameAnimation() }
     }
 
+    /// How many times an animated image plays, as the file says (nil to repeat forever).
+    /// A GIF without a loop count plays once; APNG and WebP without one, or with 0, repeat forever
+    nonisolated static func animationLoopCount(_ source: CGImageSource) -> Int? {
+        let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
+        let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
+        let webP = properties[kCGImagePropertyWebPDictionary] as? [CFString: Any]
+        let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+        let count = png?[kCGImagePropertyAPNGLoopCount] as? Int
+            ?? webP?[kCGImagePropertyWebPLoopCount] as? Int
+            ?? gif?[kCGImagePropertyGIFLoopCount] as? Int
+            ?? (gif != nil ? 1 : 0)
+        return count > 0 ? count : nil
+    }
+
     /// Whether it has two or more frames in a format whose frames ImageIO steps through (APNG, animated WebP).
     /// GIFs without a .gif extension are read with ImageIO too, so they're animated here
     nonisolated static func hasAnimationFrames(_ source: CGImageSource) -> Bool {
@@ -715,22 +755,41 @@ final class CanvasView: NSView {
     /// Frame animation for APNG and animated WebP. Frame compositing, durations and the loop count are
     /// handled by ImageIO (CGAnimateImageAtURLWithBlock) as the file specifies, and frames arrive on the main queue
     private func startFrameAnimation() {
-        guard let url else { return }
+        // Only for the image shown: while the next image loads, url is already the next one's
+        guard let url, displayedGeneration == loadGeneration else { return }
+        // Continue from where it was paused, with the plays it has left. Once it has played them all, it stays on its last frame
+        let progress = frameProgress ?? FrameProgress(loopsLeft: frameAnimationInfo.loops)
+        guard !progress.finished else { return }
+        var options: [CFString: Any] = [:]
+        if progress.nextIndex > 0 { options[kCGImageAnimationStartIndex] = progress.nextIndex }
+        if let loops = progress.loopsLeft { options[kCGImageAnimationLoopCount] = loops }
+        frameProgress = progress
+        let frameCount = frameAnimationInfo.count
         frameAnimationGeneration += 1
         let generation = frameAnimationGeneration
         isFrameAnimationRunning = true
-        let status = CGAnimateImageAtURLWithBlock(url as CFURL, nil) { [weak self] _, frame, stop in
+        let status = CGAnimateImageAtURLWithBlock(url as CFURL, options as CFDictionary) { [weak self] index, frame, stop in
             let keepsGoing = MainActor.assumeIsolated { () -> Bool in
                 // Don't use frames after stopping, switching images or closing the view; end the animation
                 guard let self, generation == self.frameAnimationGeneration else { return false }
                 self.animatedFrame = Self.displayFrame(frame, orientation: self.frameOrientation)
                 self.needsDisplay = true
-                return true
+                // Remember the position. A play ends at the last frame; after the last play, the animation is over
+                var progress = self.frameProgress ?? FrameProgress()
+                progress.nextIndex = frameCount > 0 ? (index + 1) % frameCount : 0
+                if index == frameCount - 1, let loops = progress.loopsLeft {
+                    progress.loopsLeft = loops - 1
+                    if loops <= 1 {
+                        progress.finished = true
+                        self.isFrameAnimationRunning = false
+                    }
+                }
+                self.frameProgress = progress
+                return !progress.finished   // After the last play, it stays on this frame
             }
             if !keepsGoing { stop.pointee = true }
         }
         if status != noErr {
-            animatedFrame = nil
             isFrameAnimationRunning = false
         }
     }
@@ -777,13 +836,10 @@ final class CanvasView: NSView {
     func stopAnimation() {
         animationTimer?.invalidate()
         animationTimer = nil
-        // APNG and WebP frame animation ends when the next frame arrives. Show the first frame (the loaded image) again
+        // APNG and WebP frame animation ends when the next frame arrives. The frame it stopped on stays shown
+        // (playing again continues from there; a new image resets it)
         frameAnimationGeneration += 1
         isFrameAnimationRunning = false
-        if animatedFrame != nil {
-            animatedFrame = nil
-            needsDisplay = true
-        }
     }
 
     // MARK: - Zoom and pan
