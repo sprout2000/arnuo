@@ -457,6 +457,8 @@ final class CanvasView: NSView {
         prefetching = prefetching.filter { $0.key.url != new }
         decodedCache = Dictionary(decodedCache.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         prefetching = Dictionary(prefetching.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        // The neighbors may have new names too (e.g. the folder was renamed), so prefetch them under those
+        prefetchNeighbors()
         // A RAW file showing its embedded preview: its development is still reading the old name, so develop it again
         // from the new name, keeping the preview shown (and its scale and position) until then
         if showingRawPreview {
@@ -579,6 +581,8 @@ final class CanvasView: NSView {
         let ext = url.pathExtension.lowercased()
         if !ImageFormat.decodedWithNSImage.contains(ext),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           // An animated GIF without a .gif extension is read with NSImage too, so it plays the same way as other GIFs
+           !(CGImageSourceGetType(source) as String? == UTType.gif.identifier && CGImageSourceGetCount(source) > 1),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
@@ -611,8 +615,10 @@ final class CanvasView: NSView {
             }
         }
         guard let img = NSImage(contentsOf: url) else { return nil }
-        // Use the pixel size as the actual size (the point size for vector images and the like)
-        let size = ImageSize.representationsSize(of: img).map { CGSize(width: $0.width, height: $0.height) } ?? img.size
+        // Use the pixel size as the actual size (the point size for vector images and the like).
+        // A size that can't be read (a broken SVG's infinite or zero size) can't be shown
+        guard let pixels = ImageSize.representationsSize(of: img) else { return nil }
+        let size = CGSize(width: pixels.width, height: pixels.height)
         return DecodedImage(image: img, size: size, isReduced: false,
                             loadedPixelLength: max(size.width, size.height))
     }
@@ -754,10 +760,10 @@ final class CanvasView: NSView {
     }
 
     /// Whether it has two or more frames in a format whose frames ImageIO steps through (APNG, animated WebP).
-    /// GIFs without a .gif extension are read with ImageIO too, so they're animated here
+    /// (animated GIFs are read with NSImage and step through its frames, whatever their extension)
     nonisolated static func hasAnimationFrames(_ source: CGImageSource) -> Bool {
         guard CGImageSourceGetCount(source) > 1, let type = CGImageSourceGetType(source) as String? else { return false }
-        return [UTType.png, .webP, .gif].contains { $0.identifier == type }
+        return [UTType.png, .webP].contains { $0.identifier == type }
     }
 
     /// Frame animation for APNG and animated WebP. Frame compositing, durations and the loop count are
@@ -1099,6 +1105,23 @@ final class CanvasView: NSView {
     private var bitmapContents: CGImage?
     /// A vector image such as SVG drawn at the displayed size (redrawn when the size changes)
     private var vectorContents: (image: CGImage, pixelSize: CGSize)?
+    /// Whether the size stopped changing, so the SVG is drawn at the new size
+    private var isVectorSizeSettled = false
+    private var vectorRedrawWork: DispatchWorkItem?
+
+    /// Draws the SVG at the current size once the size stops changing for a moment
+    private func scheduleVectorRedraw() {
+        vectorRedrawWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.isVectorSizeSettled = true
+                self.needsDisplay = true
+            }
+        }
+        vectorRedrawWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+    }
 
     /// Whether it's a vector image (SVG, PDF; redrawn at the zoomed size so it stays sharp)
     private var isVectorImage: Bool {
@@ -1125,7 +1148,16 @@ final class CanvasView: NSView {
                 let ratio = longest / max(size.width, size.height)
                 size = CGSize(width: (size.width * ratio).rounded(), height: (size.height * ratio).rounded())
             }
-            if let cached = vectorContents, cached.pixelSize == size { return cached.image }
+            if let cached = vectorContents {
+                if cached.pixelSize == size { return cached.image }
+                // While the size keeps changing (zooming, pinching, resizing the window), stretch the last drawing
+                // and draw it again once the size settles: drawing the whole SVG for every frame is far too slow
+                if !isVectorSizeSettled {
+                    scheduleVectorRedraw()
+                    return cached.image
+                }
+            }
+            isVectorSizeSettled = false
             var rect = CGRect(origin: .zero, size: size)
             guard let rendered = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
             vectorContents = (rendered, size)
@@ -1304,6 +1336,9 @@ final class CanvasView: NSView {
             // Not while the previous swipe waits for its image to load (the image is still moved aside,
             // so a slight touch would count as moved halfway and skip an image)
             && pendingSlide?.fromSwipe != true
+            // Nor while the next image (e.g. from a key press) is loading: the neighbors are already the next image's,
+            // so the swipe would skip it
+            && displayedGeneration == loadGeneration
             && bounds.width > 0
     }
 
@@ -1403,9 +1438,12 @@ final class CanvasView: NSView {
             return
         }
         let offset = swipeOffset
+        // With Reduce Motion on, continue with a still crossfade instead of a sideways slide (as for keys)
+        let reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         pendingSlide = PendingSlide(snapshot: snapshot, direction: CGFloat(direction),
                                     requestedAt: ProcessInfo.processInfo.systemUptime,
-                                    startProgress: min(abs(offset) / width, 1), fromSwipe: true)
+                                    startProgress: reducesMotion ? 0 : min(abs(offset) / width, 1), fromSwipe: true,
+                                    style: reducesMotion ? .crossfade : .slide)
         // Until the next image loads, wait where the fingers lifted (once loaded, continue from there with a slide)
         if onSwipeCommit?(direction) != true {
             pendingSlide = nil

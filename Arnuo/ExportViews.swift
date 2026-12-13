@@ -81,6 +81,8 @@ struct ResizeView: View {
 
     /// The image to resize (the image shown when the panel opened)
     @State private var url: URL?
+    /// Its file identifier (to find it if it's renamed while the panel is open)
+    @State private var identifier: UInt64?
     /// The original size (pixels, with the EXIF orientation and the on-screen rotation applied)
     @State private var original: (width: Int, height: Int) = (0, 0)
     @State private var width = 0
@@ -157,7 +159,10 @@ struct ResizeView: View {
                     let size = (width, height)
                     dismiss()
                     // Close the panel before showing the save dialog
-                    DispatchQueue.main.async { model.saveResized(url, width: size.0, height: size.1) }
+                    let identifier = identifier
+                    DispatchQueue.main.async {
+                        model.saveResized(url, identifier: identifier, width: size.0, height: size.1)
+                    }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(width < 1 || height < 1)
@@ -167,6 +172,7 @@ struct ResizeView: View {
         .frame(width: 360)
         .onAppear {
             url = model.currentURL
+            identifier = model.currentURL.flatMap { model.fileIdentifiers[$0] }
             guard let size = model.currentExportSize else { return }
             original = size
             width = size.width

@@ -131,7 +131,9 @@ struct ExifRow: @unchecked Sendable {
               let lon = gps[kCGImagePropertyGPSLongitude] as? Double else { return nil }
         let latRef = gps[kCGImagePropertyGPSLatitudeRef] as? String ?? "N"
         let lonRef = gps[kCGImagePropertyGPSLongitudeRef] as? String ?? "E"
-        return String(format: "%.5f° %@, %.5f° %@", lat, latRef, lon, lonRef)
+        // With the language's decimal separator, like the other numbers
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(5)).grouping(.never)
+        return "\(lat.formatted(format))° \(latRef), \(lon.formatted(format))° \(lonRef)"
     }
 
     /// A number without unnecessary trailing zeros (e.g. 2.0 → "2", 2.80 → "2.8")

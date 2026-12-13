@@ -50,6 +50,20 @@ struct AnimatedImageTests {
         #expect(scaled.width == 16384)
     }
 
+    @Test("An animated GIF without a .gif extension is read like other GIFs (NSImage steps through its frames)")
+    func gifWithOtherExtensionUsesNSImage() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.file("anim.png")
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
+        for _ in 0..<2 { CGImageDestinationAddImage(destination, try TestImage.make(width: 40, height: 20), nil) }
+        #expect(CGImageDestinationFinalize(destination))
+
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(!decoded.isAnimated)   // Not ImageIO's frame animation
+        let rep = try #require(decoded.image.representations.first as? NSBitmapImageRep)
+        #expect(rep.value(forProperty: .frameCount) as? Int == 2)
+    }
+
     @Test("A single-frame PNG isn't animated")
     func stillPNGIsNotAnimated() throws {
         let folder = try TemporaryFolder()

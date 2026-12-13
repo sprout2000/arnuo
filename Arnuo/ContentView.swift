@@ -888,6 +888,13 @@ private struct SideNavButton: View {
                 onHoverChange(false)
             }
         }
+        // The same when it's removed under the pointer (e.g. only one image is left), so the buttons fade out again when they return
+        .onDisappear {
+            if hovering {
+                hovering = false
+                onHoverChange(false)
+            }
+        }
         .help(help)
         .accessibilityLabel(help)
     }

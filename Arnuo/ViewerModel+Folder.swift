@@ -180,7 +180,10 @@ extension ViewerModel {
         }
         watchedFolder = folder
         modificationDates = movedKeys(modificationDates)
-        rotations = movedKeys(rotations)
+        // Only this folder's images move with it (rotations of images in folders opened before are dropped,
+        // so they don't land on images of the same name here)
+        let listedFiles = Set(files)
+        rotations = movedKeys(rotations.filter { listedFiles.contains($0.key) })
         rejectedFiles = movedKeys(rejectedFiles)
         validatedFiles = movedKeys(validatedFiles)
         fileIdentifiers = movedKeys(fileIdentifiers)
@@ -512,7 +515,10 @@ extension ViewerModel {
         }
         // ImageIO can't handle SVG, so identify it by <svg near the beginning
         if url.pathExtension.lowercased() == "svg" {
-            return isSVG(url)
+            // An SVG whose size can't be read (broken, or infinitely large) can't be shown
+            guard isSVG(url) else { return false }
+            guard let image = NSImage(contentsOf: url) else { return true }
+            return ImageSize.representationsSize(of: image) != nil
         }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               CGImageSourceGetType(source) != nil,
