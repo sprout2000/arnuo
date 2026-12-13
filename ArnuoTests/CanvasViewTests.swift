@@ -211,6 +211,24 @@ struct CanvasViewTests {
         #expect(canvas.isFittedToWindow)
     }
 
+    @Test("A zoom animation ends even if the area changes while it runs")
+    func zoomAnimationEndsAfterAreaChange() async throws {
+        // 4000 × 1000 in 1000 × 500 (800 minus 300 at the bottom) fits at 25%, by the width
+        let fixture = try await makeCanvas(width: 4000, height: 1000) { canvas in
+            canvas.bottomInset = 300
+        }
+        let canvas = fixture.canvas
+        // Zoom in toward the bottom edge, so the target is at the bottom limit of the area
+        canvas.zoom(by: 4, anchor: CGPoint(x: 500, y: 500))
+        // The area gets taller (e.g. the thumbnail strip is hidden), so the bottom limit moves in
+        canvas.bottomInset = 0
+        for _ in 0..<100 where canvas.isZoomAnimating {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!canvas.isZoomAnimating)
+        #expect(isClose(canvas.zoomLevel, 4))
+    }
+
     /// Waits until the animation returns to fit to window
     private func waitUntilFitted(_ canvas: CanvasView) async throws {
         for _ in 0..<100 where !canvas.isFittedToWindow {
