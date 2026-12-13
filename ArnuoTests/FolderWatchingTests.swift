@@ -128,6 +128,18 @@ struct FolderWatchingTests {
         #expect((model.modificationDates[url] ?? before) > before)
     }
 
+    @Test("When the folder can't be read, missing images are checked in the background and removed")
+    func unreadableFolderRemovesMissingInBackground() async throws {
+        model.open(url: folder.file("a.png"))
+        try FileManager.default.removeItem(at: folder.file("b.png"))
+        model.applyFolderListing(nil)
+        // Not checked on the main thread (a disconnected network folder could keep it waiting)
+        #expect(names == ["a.png", "b.png", "c.png"])
+        try await waitUntil { names == ["a.png", "c.png"] }
+        #expect(names == ["a.png", "c.png"])
+        #expect(currentName == "a.png")
+    }
+
     // MARK: - When the whole folder is gone (e.g. its disk is ejected)
 
     /// Makes a folder named album with a.png to e.png, and opens c.png

@@ -303,10 +303,14 @@ enum EditRenderer {
         guard let ratio, imageAspect > 0 else {
             return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
         }
-        // Keep the aspect ratio (relative width ÷ height). Set the height from the width, and shrink if it overflows
+        // Keep the aspect ratio (relative width ÷ height). Size it by whichever of the horizontal and vertical movement
+        // changes it more (so dragging a corner straight up or down also resizes), and shrink if it overflows
         let normalizedRatio = ratio / imageAspect
-        // Keep both the width and the height at least the minimum (the width alone was checked above)
-        var width = max(maxX - minX, minimum, minimum * normalizedRatio)
+        let widthFromX = maxX - minX
+        let widthFromY = (maxY - minY) * normalizedRatio
+        let followsY = abs(widthFromY - start.height * normalizedRatio) > abs(widthFromX - start.width)
+        // Keep both the width and the height at least the minimum (each edge alone was checked above)
+        var width = max(followsY ? widthFromY : widthFromX, minimum, minimum * normalizedRatio)
         var height = width / normalizedRatio
         let anchorX = left ? start.maxX : start.minX
         let anchorY = top ? start.maxY : start.minY

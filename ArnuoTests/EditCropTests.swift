@@ -58,6 +58,18 @@ struct EditCropTests {
         #expect(isClose(result, CGRect(x: 0, y: 0, width: 0.4, height: 0.8)))
     }
 
+    @Test("With an aspect ratio, dragging a corner straight down or up also resizes")
+    func dragWithRatioFollowsVerticalMovement() {
+        // A square crop on a square image
+        let start = CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4)
+        let down = EditRenderer.resizedCrop(start, left: false, right: true, top: false, bottom: true,
+                                            dx: 0, dy: 0.2, ratio: 1, imageAspect: 1, minimum: minimum)
+        #expect(isClose(down, CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)))
+        let up = EditRenderer.resizedCrop(start, left: true, right: false, top: true, bottom: false,
+                                          dx: 0.02, dy: 0.1, ratio: 1, imageAspect: 1, minimum: minimum)
+        #expect(isClose(up, CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.3)))
+    }
+
     @Test("With an aspect ratio, stops before extending outside the image")
     func dragWithRatioStaysInside() {
         let start = CGRect(x: 0.5, y: 0, width: 0.25, height: 0.5)

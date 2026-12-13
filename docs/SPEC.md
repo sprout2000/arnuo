@@ -476,7 +476,7 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | ⌃⌘F | Enter or exit full screen |
 | Esc | End the comparison, stop the slideshow, or exit full screen (in this order) |
 
-- **Keyboard layouts:** Letter shortcuts are also recognized by key position, so they work with layouts such as Russian and Arabic.
+- **Keyboard layouts:** Letter shortcuts are also recognized by key position, so they work with layouts such as Russian and Arabic. 0 and 1 in the number row always go by key position, so they work with layouts that type a symbol there (such as French and Czech).
 - **Right-to-left languages:** ← and → are swapped.
 - **When keys are ignored:** The image keys don't work:
   - While typing text

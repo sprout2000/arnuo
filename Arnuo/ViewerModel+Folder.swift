@@ -236,9 +236,8 @@ extension ViewerModel {
     /// Applies the reread folder listing
     func applyFolderListing(_ listing: FolderListing?) {
         guard let listing else {
-            // If the folder itself can't be read because it's gone (e.g. its disk was ejected), remove only the missing images.
-            // Removing them one by one moves the shown image to each missing neighbor in turn and tries to load it, so remove them at once
-            removeFromList(files.filter { !FileManager.default.fileExists(atPath: $0.path) })
+            // If the folder itself can't be read because it's gone (e.g. its disk was ejected), remove only the missing images
+            removeMissingFiles()
             return
         }
         let listed = listing.files
@@ -312,6 +311,23 @@ extension ViewerModel {
             index = next.flatMap { list.firstIndex(of: $0) } ?? list.count - 1
         } else {
             index = 0
+        }
+    }
+
+    /// Removes the listed images that no longer exist, all at once. Used when the folder itself can't be read.
+    /// Removing them one by one would move the shown image to each missing neighbor in turn and try to load it.
+    /// The files are checked in the background: on a disconnected network folder, each check can wait a long time
+    func removeMissingFiles() {
+        let listed = files
+        let generation = refreshGeneration
+        let folder = watchedFolder
+        Task { [weak self] in
+            let missing = await Task.detached(priority: .userInitiated) {
+                listed.filter { !FileManager.default.fileExists(atPath: $0.path) }
+            }.value
+            // Not if the folder was reread or another folder was opened meanwhile (the result may be out of date)
+            guard let self, generation == self.refreshGeneration, self.watchedFolder == folder else { return }
+            self.removeFromList(missing)
         }
     }
 
