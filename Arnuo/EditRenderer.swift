@@ -94,7 +94,10 @@ enum EditRenderer {
             let c = stroke.color
             context.saveGState()
             context.setBlendMode(stroke.tool == .highlighter ? .multiply : .normal)
-            context.setStrokeColor(red: CGFloat(c.red), green: CGFloat(c.green), blue: CGFloat(c.blue), alpha: CGFloat(stroke.opacity))
+            // The colors are sRGB. Give the color space too: the bitmap is in the image's color space (e.g. Display P3),
+            // where the same numbers would be a different color
+            context.setStrokeColor(CGColor(srgbRed: CGFloat(c.red), green: CGFloat(c.green), blue: CGFloat(c.blue),
+                                           alpha: CGFloat(stroke.opacity)))
             context.setLineWidth(max(1, CGFloat(stroke.width) * longest))
             context.beginPath()
             context.move(to: points[0])

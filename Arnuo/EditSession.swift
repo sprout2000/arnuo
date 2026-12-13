@@ -123,6 +123,20 @@ final class EditSession: ObservableObject {
     private var subjectMask: SendableImage?
     /// The people and objects found in the preview (used when saving if they aren't found in the full-size image)
     var previewSubjectMask: SendableImage? { subjectMask }
+
+    /// The edits to save. The background is saved as shown in the preview
+    var settingsForSaving: EditSettings {
+        Self.settingsForSaving(settings, subjectNotFound: subjectState == .notFound)
+    }
+
+    /// The edits to save: when no people or objects were found in the preview, the background is left unchanged,
+    /// as the preview showed it (the full-size image might find some and change a background the user never saw)
+    nonisolated static func settingsForSaving(_ settings: EditSettings, subjectNotFound: Bool) -> EditSettings {
+        guard subjectNotFound, settings.background != .none else { return settings }
+        var saved = settings
+        saved.background = .none
+        return saved
+    }
     /// The Auto Enhance analysis result, the settings it was made with (autoEnhanceAnalysisKey) and whether there was a mask.
     /// While the settings are the same, moving a slider doesn't analyze again
     private var autoEnhancement: (key: EditSettings, hasMask: Bool, value: AutoEnhancement)?

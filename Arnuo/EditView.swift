@@ -137,13 +137,8 @@ private struct EditPreview: View {
                     Checkerboard()
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
-                    Image(decorative: preview, scale: 1)
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: rect.width, height: rect.height)
-                        .position(x: rect.midX, y: rect.midY)
-                    // Markup strokes (including the one being drawn)
-                    MarkupStrokesView(session: session, imageRect: rect)
+                    // The image and the markup strokes (including the one being drawn)
+                    MarkupStrokesView(session: session, image: preview, imageRect: rect)
                     if session.tab == .crop {
                         CropOverlay(session: session, imageRect: rect)
                     } else if session.tab == .markup, session.isPreviewOriented {
@@ -360,9 +355,12 @@ extension EditSession {
     }
 }
 
-/// Draws the markup strokes over the image
+/// Draws the image and the markup strokes over it.
+/// The image is drawn in the same canvas, so the highlighter multiplies with the photo as in the saved copy
+/// (in a canvas of its own, it would blend only with the canvas's transparent background and look like a plain tint)
 private struct MarkupStrokesView: View {
     @ObservedObject var session: EditSession
+    let image: CGImage
     let imageRect: CGRect
 
     var body: some View {
@@ -370,6 +368,7 @@ private struct MarkupStrokesView: View {
         let strokes = session.settings.strokes + (session.currentStroke.map { [$0] } ?? [])
         Canvas { context, _ in
             context.clip(to: Path(imageRect))
+            context.draw(Image(decorative: image, scale: 1).interpolation(.high), in: imageRect)
             for stroke in strokes where !stroke.points.isEmpty {
                 var path = Path()
                 let points = stroke.points.map(mapping.viewPoint)

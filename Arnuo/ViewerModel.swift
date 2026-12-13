@@ -532,7 +532,8 @@ final class ViewerModel: ObservableObject {
     /// (the strip isn't shown in full screen, so it's also disabled there, so it doesn't toggle unseen)
     func toggleThumbnails() {
         // Also available in full screen (the thumbnail strip is overlaid on the image)
-        guard !files.isEmpty, !isSlideshowRunning, !isSheetShown else { return }
+        // Not while editing either (the strip is behind the editor, and would be found changed when editing ends)
+        guard !files.isEmpty, !isSlideshowRunning, !isSheetShown, !isEditing else { return }
         showThumbnails.toggle()
         // When the thumbnails appear, close the Exif popover
         if showThumbnails { closeExif() }
