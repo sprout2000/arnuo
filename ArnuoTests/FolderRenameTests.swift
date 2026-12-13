@@ -121,12 +121,39 @@ struct FolderRenameTests {
         let c = try #require(model.files.first { $0.lastPathComponent == "c.png" })
         model.toggleCompare(c)   // b.png and c.png
         #expect(model.isComparing)
+        let ids = Set(model.compareIDs.values)
 
         try FileManager.default.moveItem(at: root.file("c.png"), to: root.file("0.png"))
         try await waitUntilFile(named: "0.png")
 
         #expect(model.isComparing)
         #expect(model.compareURLs.map(\.lastPathComponent) == ["0.png", "b.png"])   // In thumbnail order
+        // The renamed image keeps its ID (so the compare view keeps its view, zoom and position, even though the order changed)
+        #expect(Set(model.compareIDs.values) == ids)
+        // (compare by name: the model's URL can differ in form from the test's, e.g. /private/var and /var)
+        let renamedHasID = model.compareIDs.keys.contains { $0.lastPathComponent == "0.png" }
+        #expect(renamedHasID)
+    }
+
+    @Test("Each compared image has an ID by URL; unchecking one drops its ID and the others keep theirs")
+    func compareIDsFollowSelection() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        try root.writeImage("c.png")
+        model.open(url: root.file("a.png"))
+        let b = try #require(model.files.first { $0.lastPathComponent == "b.png" })
+        let c = try #require(model.files.first { $0.lastPathComponent == "c.png" })
+        model.toggleCompare(b)   // a.png and b.png
+        model.toggleCompare(c)
+        let idOfB = model.compareIDs[b]
+        #expect(idOfB != nil)
+        #expect(model.compareIDs.count == 3)
+
+        model.toggleCompare(c)   // Uncheck c.png
+        #expect(model.compareIDs[c] == nil)
+        #expect(model.compareIDs[b] == idOfB)
     }
 
     @Test("Trash folders are recognized, both the home folder's and an external disk's", arguments: [

@@ -139,11 +139,6 @@ final class ViewerModel: ObservableObject {
     /// The listed images' file identifiers, used to recognize renamed files when the folder is reread
     var fileIdentifiers: [URL: UInt64] = [:]
 
-    /// Identifies an image across renames: its file identifier, or its URL if that isn't known
-    func imageIdentity(of url: URL) -> AnyHashable {
-        fileIdentifiers[url].map(AnyHashable.init) ?? AnyHashable(url)
-    }
-
     /// A number to stop background checks that became stale, e.g. after reopening the folder
     var validationGeneration = 0
     var keyMonitor: Any?
@@ -152,7 +147,22 @@ final class ViewerModel: ObservableObject {
 
     /// The images checked for comparison (thumbnail checkboxes), in the order checked (the display order is compareURLs).
     /// The current image is added automatically when another image is checked, so there are always two or more while checked
-    @Published var compareSelection: [URL] = []
+    @Published var compareSelection: [URL] = [] {
+        didSet {
+            // Give each newly checked image its own ID, and drop the IDs of unchecked ones
+            var ids = compareIDs.filter { compareSelection.contains($0.key) }
+            for url in compareSelection where ids[url] == nil { ids[url] = UUID() }
+            compareIDs = ids
+        }
+    }
+    /// An ID for each compared image that stays the same when it's renamed or overwritten
+    /// (the compare view keeps its view, zoom and position by this ID)
+    private(set) var compareIDs: [URL: UUID] = [:]
+
+    /// Moves the compared images' IDs to their new URLs (call before changing compareSelection for a rename or move)
+    func moveCompareIDs(_ newURL: (URL) -> URL) {
+        compareIDs = Dictionary(compareIDs.map { (newURL($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+    }
 
     /// The window to show warnings on as sheets (the image window, not the Settings panel or the like)
     private var alertWindow: NSWindow? { viewerWindow ?? NSApp.keyWindow ?? NSApp.mainWindow }
