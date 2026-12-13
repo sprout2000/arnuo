@@ -208,6 +208,37 @@ struct EditTests {
         #expect(isBlue(try pixel(result, x: 37, y: 10)))
     }
 
+    @Test("Markup colors are sRGB, also on images in another color space (e.g. Display P3 photos)")
+    func strokeColorIsSRGBOnDisplayP3() throws {
+        let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let context = try #require(CGContext(data: nil, width: 40, height: 40, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        let image = try #require(context.makeImage())
+        // A green that differs between sRGB and Display P3 when the same numbers are used
+        let color = RGBColor(red: 0.2, green: 0.6, blue: 0.3)
+        let stroke = MarkupStroke(tool: .pen, color: color, width: 0.3,
+                                  points: [CGPoint(x: 0.2, y: 0.5), CGPoint(x: 0.8, y: 0.5)])
+        let result = try #require(EditRenderer.drawStrokes([stroke], on: image, crop: CGRect(x: 0, y: 0, width: 1, height: 1),
+                                                           geometrySize: CGSize(width: 40, height: 40)))
+        let drawn = try pixel(result, x: 20, y: 20)
+        #expect(abs(drawn.red - 51) <= 4)
+        #expect(abs(drawn.green - 153) <= 4)
+        #expect(abs(drawn.blue - 77) <= 4)
+    }
+
+    @Test("When no people or objects were found in the preview, the background is saved unchanged")
+    func backgroundUnchangedWhenSubjectNotFound() {
+        var settings = EditSettings()
+        settings.background = .blur
+        #expect(EditSession.settingsForSaving(settings, subjectNotFound: true).background == BackgroundMode.none)
+        #expect(EditSession.settingsForSaving(settings, subjectNotFound: false).background == .blur)
+        // The other edits are kept
+        settings.quarterTurns = 1
+        #expect(EditSession.settingsForSaving(settings, subjectNotFound: true).quarterTurns == 1)
+    }
+
     @Test("The stroke is drawn over the same place in the cropped image")
     func strokeFollowsCrop() throws {
         var settings = EditSettings()

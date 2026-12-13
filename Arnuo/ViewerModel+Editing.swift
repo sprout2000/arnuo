@@ -56,7 +56,7 @@ extension ViewerModel {
         // Close the Colors panel for the background color when saving (so it doesn't get in the way of the save dialog)
         ColorPanel.shared.close()
         let original = session.original
-        let settings = session.settings
+        let settings = session.settingsForSaving
         let previewMask = session.previewSubjectMask
         // If it was renamed or moved while editing, suggest the current name and folder (the original folder if it was moved to the Trash)
         let current = original.currentURL.flatMap { Self.isInTrash($0) ? nil : $0 }

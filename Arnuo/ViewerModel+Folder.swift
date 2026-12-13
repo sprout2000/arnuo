@@ -19,7 +19,7 @@ extension ViewerModel {
     /// (so it's fast even for folders with many images or on a network)
     nonisolated static func listFolder(_ folder: URL) -> FolderListing? {
         let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .contentModificationDateKey,
-                                      .fileIdentifierKey]
+                                      .fileIdentifierKey, .isSymbolicLinkKey]
         guard let urls = try? FileManager.default.contentsOfDirectory(
             at: folder, includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
@@ -36,8 +36,17 @@ extension ViewerModel {
         dates.reserveCapacity(urls.count)
         identifiers.reserveCapacity(urls.count)
         for url in urls where supportedExtensions.contains(url.pathExtension.lowercased()) {
-            guard let values = try? url.resourceValues(forKeys: keySet),
-                  // Don't include folders with names like "photos.png" (only files)
+            guard var values = try? url.resourceValues(forKeys: keySet) else { continue }
+            // The file identifier is the listed file's own (for a symbolic link, the link's, so it's a separate image)
+            let identifier = values.fileIdentifier
+            // A symbolic link is listed when it points to an image file (an image opened through one stays listed);
+            // whether it's a file, and its modification date, are the target's
+            if values.isSymbolicLink == true {
+                guard let target = try? url.resolvingSymlinksInPath().resourceValues(forKeys: keySet),
+                      target.isSymbolicLink != true else { continue }
+                values = target
+            }
+            guard // Don't include folders with names like "photos.png" (only files)
                   values.isRegularFile == true,
                   // Don't list files that aren't on the Mac, such as in iCloud Drive
                   values.ubiquitousItemDownloadingStatus != .notDownloaded else { continue }
@@ -45,7 +54,7 @@ extension ViewerModel {
             let listed = URL(fileURLWithPath: (folderPath as NSString).appendingPathComponent(name), isDirectory: false)
             entries.append((listed, name))
             if let date = values.contentModificationDate { dates[listed] = date }
-            if let identifier = values.fileIdentifier { identifiers[listed] = identifier }
+            if let identifier { identifiers[listed] = identifier }
         }
         entries.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return FolderListing(files: entries.map(\.url), dates: dates, identifiers: identifiers)

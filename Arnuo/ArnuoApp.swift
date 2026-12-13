@@ -181,7 +181,7 @@ private struct NavigationMenuItems: View {
         Divider()
         Button("Toggle Thumbnails") { model.toggleThumbnails() }
             .keyboardShortcut("g", modifiers: .control)
-            .disabled(model.files.isEmpty || model.isSlideshowRunning || model.isSheetShown)
+            .disabled(model.files.isEmpty || model.isSlideshowRunning || model.isSheetShown || model.isEditing)
     }
 }
 

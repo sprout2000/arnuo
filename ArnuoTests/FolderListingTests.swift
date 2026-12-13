@@ -105,4 +105,45 @@ struct FolderListingTests {
         #expect(model.currentURL?.lastPathComponent == "写真 2.png")
         #expect(model.index == 1)
     }
+
+    @Test("A symbolic link to an image is listed (in name order, with its own identifier); links to folders and broken links aren't")
+    func listsSymbolicLinksToImages() throws {
+        let folder = try TemporaryFolder()
+        let target = try folder.writeImage("b.png")
+        try folder.writeImage("a.png")
+        try folder.writeImage("d.png")
+        let fm = FileManager.default
+        try fm.createSymbolicLink(at: folder.file("c.png"), withDestinationURL: target)
+        try folder.makeFolder("album")
+        try fm.createSymbolicLink(at: folder.file("folder.png"), withDestinationURL: folder.file("album"))
+        try fm.createSymbolicLink(at: folder.file("broken.png"), withDestinationURL: folder.file("missing.png"))
+
+        let listing = try #require(ViewerModel.listFolder(folder.url))
+        #expect(listing.files.map(\.lastPathComponent) == ["a.png", "b.png", "c.png", "d.png"])
+        let link = try #require(listing.files.first { $0.lastPathComponent == "c.png" })
+        let original = try #require(listing.files.first { $0.lastPathComponent == "b.png" })
+        #expect(listing.dates[link] != nil)
+        #expect(listing.identifiers[link] != nil)
+        #expect(listing.identifiers[link] != listing.identifiers[original])
+    }
+
+    @MainActor
+    @Test("An image opened through a symbolic link stays shown when the folder is reread")
+    func symbolicLinkStaysAfterReread() throws {
+        let folder = try TemporaryFolder()
+        try folder.writeImage("a.png")
+        let target = try folder.writeImage("b.png")
+        try folder.writeImage("d.png")
+        try FileManager.default.createSymbolicLink(at: folder.file("c.png"), withDestinationURL: target)
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        folder.closesBeforeRemoval(model)
+
+        #expect(model.open(url: folder.file("c.png")))
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "b.png", "c.png", "d.png"])
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+        #expect(model.files.count == 4)
+    }
 }

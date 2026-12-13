@@ -427,6 +427,12 @@ final class CanvasView: NSView {
         }
         decodedCache = Dictionary(decodedCache.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         prefetching = Dictionary(prefetching.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        // The original size being loaded for zooming in is read from the old name too (and wouldn't be requested again
+        // if that fails), so request it again from the new name
+        if fullResolutionRequested, isReducedImage {
+            fullResolutionRequested = false
+            loadFullResolutionIfNeeded()
+        }
     }
 
     /// Reports the current scale to onZoomStateChange (e.g. when this image becomes the compare view's first image)
@@ -1202,6 +1208,9 @@ final class CanvasView: NSView {
     private var canSwipe: Bool {
         allowsSwipe && TransitionStyle.current == .slide
             && image != nil && !zoomLocked && isFittedToWindow && slideSnapshot == nil
+            // Not while the previous swipe waits for its image to load (the image is still moved aside,
+            // so a slight touch would count as moved halfway and skip an image)
+            && pendingSlide?.fromSwipe != true
             && bounds.width > 0
     }
 
