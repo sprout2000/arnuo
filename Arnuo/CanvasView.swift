@@ -1438,12 +1438,11 @@ final class CanvasView: NSView {
             return
         }
         let offset = swipeOffset
-        // With Reduce Motion on, continue with a still crossfade instead of a sideways slide (as for keys)
-        let reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // The slide continues the movement of the fingers, also with Reduce Motion on (a crossfade from there would
+        // first jump the image back to the middle)
         pendingSlide = PendingSlide(snapshot: snapshot, direction: CGFloat(direction),
                                     requestedAt: ProcessInfo.processInfo.systemUptime,
-                                    startProgress: reducesMotion ? 0 : min(abs(offset) / width, 1), fromSwipe: true,
-                                    style: reducesMotion ? .crossfade : .slide)
+                                    startProgress: min(abs(offset) / width, 1), fromSwipe: true)
         // Until the next image loads, wait where the fingers lifted (once loaded, continue from there with a slide)
         if onSwipeCommit?(direction) != true {
             pendingSlide = nil

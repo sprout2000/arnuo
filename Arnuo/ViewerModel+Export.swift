@@ -77,8 +77,9 @@ extension ViewerModel {
         guard !isComparing, !isSlideshowRunning, !isEditing else { return }
         let url = listedURL(of: url, identifier: identifier) ?? url
         // If it's gone meanwhile (e.g. deleted, or its disk ejected), say so rather than doing nothing
+        // (the list isn't changed here: the folder may just not have been reread yet)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            showMissingAlert(for: url)
+            showSaveFailedAlert(for: url)
             return
         }
         let quarterTurns = rotation(of: url)

@@ -340,8 +340,8 @@ struct FolderRenameTests {
         #expect(model.listedURL(of: a, identifier: identifier)?.lastPathComponent == "b.png")
     }
 
-    @Test("An image saved over by another app (a new file under the same name) is still found by its name")
-    func listedURLKeepsImageSavedOver() throws {
+    @Test("A new file under the same name (e.g. saved over by another app) isn't taken for the image (Move to Trash asks again)")
+    func listedURLDoesNotTakeFileSavedOver() throws {
         let root = try TemporaryFolder()
         root.closesBeforeRemoval(model)
         try root.writeImage("a.png")
@@ -356,6 +356,6 @@ struct FolderRenameTests {
         model.applyFolderListing(ViewerModel.listFolder(root.url))
 
         #expect(model.fileIdentifiers[a] != identifier)
-        #expect(model.listedURL(of: a, identifier: identifier) == a)
+        #expect(model.listedURL(of: a, identifier: identifier) == nil)
     }
 }
