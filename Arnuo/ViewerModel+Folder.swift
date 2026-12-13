@@ -28,8 +28,10 @@ extension ViewerModel {
         var dates: [URL: Date] = [:]
         var identifiers: [URL: UInt64] = [:]
         // The listed URLs are made again from their paths. The ones the folder listing returns are backed by NSURL,
-        // and comparing or hashing those (done for every image whenever the folder changes) takes several times longer
-        let folderPath = folder.path
+        // and comparing or hashing those (done for every image whenever the folder changes) takes several times longer.
+        // The folder's path is taken from the returned URLs, which have symbolic links resolved (/private/var, not /var),
+        // so the listed URLs stay in the same form as before
+        let folderPath = urls.first?.deletingLastPathComponent().path ?? folder.path
         entries.reserveCapacity(urls.count)
         dates.reserveCapacity(urls.count)
         identifiers.reserveCapacity(urls.count)
