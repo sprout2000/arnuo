@@ -217,6 +217,10 @@ struct FolderRenameTests {
             from: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 2],
             to: [file("a.png"), file("a~.png"), file("b.png")],
             identifiers: [file("a.png"): 3, file("a~.png"): 1, file("b.png"): 2]).isEmpty)
+        // Saved again the same way, replacing the earlier backup: a.png still stays the shown name
+        #expect(ViewerModel.renamedFiles(
+            from: [file("a.png"), file("a~.png")], identifiers: [file("a.png"): 3, file("a~.png"): 1],
+            to: [file("a.png"), file("a~.png")], identifiers: [file("a.png"): 4, file("a~.png"): 3]).isEmpty)
         // b.png replaced by a new file (saved over it): not a rename
         #expect(ViewerModel.renamedFiles(
             from: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 2],
@@ -274,5 +278,43 @@ struct FolderRenameTests {
         model.previous()
         #expect(model.currentURL?.lastPathComponent == "a.png")
         #expect(model.currentRotation == 2)
+    }
+
+    @Test("When another image is renamed over one of two compared images, the comparison ends and shows the other")
+    func renameOverComparedImageEndsComparison() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        try root.writeImage("c.png")
+        model.open(url: root.file("b.png"))
+        let a = try #require(model.files.first { $0.lastPathComponent == "a.png" })
+        model.toggleCompare(a)
+        #expect(model.isComparing)
+
+        try rename(root.file("c.png"), to: root.file("a.png"))
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+
+        #expect(!model.isComparing)
+        #expect(model.compareSelection.isEmpty)
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+    }
+
+    @Test("After two names are swapped, an image is found by its file identifier, not by its old name")
+    func listedURLFollowsSwappedFile() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        model.open(url: root.file("a.png"))
+        let a = try #require(model.currentURL)
+        let identifier = try #require(model.fileIdentifiers[a])
+
+        try rename(root.file("a.png"), to: root.file("swap"))
+        try rename(root.file("b.png"), to: root.file("a.png"))
+        try rename(root.file("swap"), to: root.file("b.png"))
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+
+        #expect(model.listedURL(of: a, identifier: identifier)?.lastPathComponent == "b.png")
     }
 }

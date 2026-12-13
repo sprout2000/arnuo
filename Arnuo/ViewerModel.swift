@@ -611,7 +611,10 @@ final class ViewerModel: ObservableObject {
     /// Where a listed image is now: the same URL, or the one it was renamed or moved to (by file identifier).
     /// nil if it's no longer listed (internal so tests can use it)
     func listedURL(of url: URL, identifier: UInt64?) -> URL? {
-        if files.contains(url) { return url }
+        // The same name holding another file (names swapped, or another file renamed over it) isn't that image
+        if files.contains(url), identifier == nil || fileIdentifiers[url] == nil || fileIdentifiers[url] == identifier {
+            return url
+        }
         guard let identifier else { return nil }
         return files.first { fileIdentifiers[$0] == identifier }
     }
