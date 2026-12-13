@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Testing
 @testable import Arnuo
 
@@ -113,6 +114,89 @@ struct EditingStateTests {
         model.open(url: folder.file("c.png"))
         #expect(!asked)
         #expect(!model.isEditing)
+    }
+
+    @Test("Quitting or closing the window with edits asks first; Keep Editing keeps it open, Discard ends the editing")
+    func closingWithEditsAsks() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.flipHorizontally()
+        var asked = false
+        model.discardEditsConfirmation = { asked = true; return false }
+        #expect(!model.endEditingBeforeClosing())
+        #expect(asked)
+        #expect(model.editSession === session)
+
+        model.discardEditsConfirmation = { true }
+        #expect(model.endEditingBeforeClosing())
+        #expect(!model.isEditing)
+    }
+
+    @Test("Quitting or closing the window waits while the edited copy is being written (without asking)")
+    func closingWhileSavingWaits() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.flipHorizontally()
+        session.isSaving = true
+        var asked = false
+        model.discardEditsConfirmation = { asked = true; return true }
+        #expect(!model.endEditingBeforeClosing())
+        #expect(!asked)
+        #expect(model.editSession === session)
+    }
+
+    @Test("Without editing, or without edits, quitting and closing don't ask")
+    func closingWithoutEditsDoesNotAsk() {
+        var asked = false
+        model.discardEditsConfirmation = { asked = true; return false }
+        #expect(model.endEditingBeforeClosing())
+        model.startEditing()
+        #expect(model.endEditingBeforeClosing())
+        #expect(!asked)
+        #expect(!model.isEditing)
+    }
+
+    @Test("A stroke whose drag didn't end counts as an edit; undo removes it, and Reset and Clear drop it")
+    func unfinishedStrokeCountsAsEdit() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.markupTool = .pen
+        session.drawMarkup(at: CGPoint(x: 0.2, y: 0.2))
+        session.drawMarkup(at: CGPoint(x: 0.4, y: 0.4))
+        #expect(session.hasChanges)
+
+        session.undoStroke()
+        #expect(session.currentStroke == nil)
+        #expect(session.settings.strokes.isEmpty)
+        #expect(!session.hasChanges)
+
+        session.drawMarkup(at: CGPoint(x: 0.2, y: 0.2))
+        session.clearMarkup()
+        #expect(session.currentStroke == nil)
+        session.drawMarkup(at: CGPoint(x: 0.2, y: 0.2))
+        session.reset()
+        #expect(session.currentStroke == nil)
+        #expect(!session.hasChanges)
+    }
+
+    @Test("Flipping and rotating change the edits at once (the preview never sees only some of them changed)")
+    func flipAndRotateChangeSettingsAtOnce() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.drawMarkup(at: CGPoint(x: 0.2, y: 0.2))
+        session.endMarkup()
+        session.setStraighten(5)
+        var changes = 0
+        let observer = session.$settings.dropFirst().sink { _ in changes += 1 }
+        defer { observer.cancel() }
+        session.flipHorizontally()
+        #expect(changes == 1)
+        session.flipVertically()
+        #expect(changes == 2)
+        session.rotate(by: 1)
+        #expect(changes == 3)
+        session.setStraighten(-3)
+        #expect(changes == 4)
     }
 
     // MARK: - Saving the edited image

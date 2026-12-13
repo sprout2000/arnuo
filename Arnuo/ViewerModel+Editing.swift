@@ -40,6 +40,30 @@ extension ViewerModel {
         return true
     }
 
+    /// Before the window closes or the app quits. While editing with edits, asks whether to discard them
+    /// (Keep Editing keeps everything open). While the edited copy is being written, it waits for that to finish
+    /// - Returns: whether it can close
+    func endEditingBeforeClosing() -> Bool {
+        guard let session = editSession else { return true }
+        if session.isSaving {
+            NSSound.beep()
+            return false
+        }
+        return endEditingBeforeOpening()
+    }
+
+    /// Close (⌘W, and the window's close button): closes the active window. The image window asks first while editing
+    func closeWindow(_ window: NSWindow?) {
+        guard let window else { return }
+        guard window === viewerWindow else {
+            window.performClose(nil)
+            return
+        }
+        // Not while a sheet (a dialog or Settings) is open on it
+        guard window.attachedSheet == nil, endEditingBeforeClosing() else { return }
+        window.close()
+    }
+
     /// Asks whether to discard the edits (the same question as the editor's Cancel button). true if Discard was chosen
     private static func askToDiscardEdits() -> Bool {
         let alert = NSAlert()
@@ -55,6 +79,8 @@ extension ViewerModel {
         guard let session = editSession, !session.isSaving, !session.isWaitingForSubject else { return }
         // Close the Colors panel for the background color when saving (so it doesn't get in the way of the save dialog)
         ColorPanel.shared.close()
+        // A stroke whose drag didn't end (e.g. the window lost focus while drawing) is saved as drawn
+        session.endMarkup()
         let original = session.original
         let settings = session.settingsForSaving
         let previewMask = session.previewSubjectMask

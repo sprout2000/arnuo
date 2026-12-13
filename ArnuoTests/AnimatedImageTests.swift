@@ -19,6 +19,17 @@ struct AnimatedImageTests {
         #expect(decoded.size == CGSize(width: 40, height: 20))
     }
 
+    @Test("The number of frames and how many times the file plays are read (0 repeats forever)")
+    func readsFrameCountAndLoops() throws {
+        let folder = try TemporaryFolder()
+        let looping = try #require(CanvasView.decodeImage(at: try folder.writeAPNG("loop.png")))
+        #expect(looping.frameCount == 2)
+        #expect(looping.loopCount == nil)
+        let once = try #require(CanvasView.decodeImage(at: try folder.writeAPNG("once.png", loopCount: 1)))
+        #expect(once.frameCount == 2)
+        #expect(once.loopCount == 1)
+    }
+
     @Test("Animation frames are turned to the EXIF orientation, and frames already upright are used as they are")
     @MainActor
     func framesFollowOrientation() throws {

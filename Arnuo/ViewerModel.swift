@@ -195,9 +195,11 @@ final class ViewerModel: ObservableObject {
     /// (the compare view keeps its view, zoom and position by this ID)
     private(set) var compareIDs: [URL: UUID] = [:]
 
-    /// Moves the compared images' IDs to their new URLs (call before changing compareSelection for a rename or move)
-    func moveCompareIDs(_ newURL: (URL) -> URL) {
-        compareIDs = Dictionary(compareIDs.map { (newURL($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+    /// Moves the compared images' IDs to their new URLs (call before changing compareSelection for a rename or move).
+    /// An ID whose new URL is nil is dropped
+    func moveCompareIDs(_ newURL: (URL) -> URL?) {
+        compareIDs = Dictionary(compareIDs.compactMap { key, value in newURL(key).map { ($0, value) } },
+                                uniquingKeysWith: { first, _ in first })
     }
 
     /// The window to show warnings on as sheets (the image window, not the Settings panel or the like)

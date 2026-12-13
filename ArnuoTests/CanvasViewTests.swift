@@ -322,6 +322,27 @@ struct CanvasViewTests {
         #expect(canvas.isAnimating)
     }
 
+    @Test("An APNG that plays once stops at its end, and doesn't start over after a pause")
+    func playOnceAnimationDoesNotRestart() async throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("once.png", loopCount: 1)
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        canvas.source = .init(url: url, modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(canvas.hasImage)
+        // Two frames of 0.1 seconds: it ends after about 0.2 seconds
+        for _ in 0..<100 where canvas.isAnimating {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!canvas.isAnimating)
+
+        canvas.isAnimationPaused = true
+        canvas.isAnimationPaused = false
+        #expect(!canvas.isAnimating)
+    }
+
     @Test("An animated image stops playing while the window can't be seen, and plays again when it can")
     func hiddenWindowPausesAnimation() async throws {
         let folder = try TemporaryFolder()

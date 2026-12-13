@@ -9,6 +9,8 @@ struct TextRecognitionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var finished = false
+    /// Whether any text was found. Kept apart from the editable text, so deleting it all keeps the editor (rather than saying none was found)
+    @State private var foundText = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -21,7 +23,7 @@ struct TextRecognitionView: View {
                         Text("Recognizing Text…").foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if text.isEmpty {
+                } else if !foundText {
                     Text("No text was found in this image.")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -51,6 +53,7 @@ struct TextRecognitionView: View {
         }
         .padding(20)
         .frame(width: 500)
+        .onExitCommand { dismiss() }   // Esc also closes it (in the text, Return starts a new line)
         .task {
             let url = target.url
             let quarterTurns = target.quarterTurns
@@ -58,6 +61,7 @@ struct TextRecognitionView: View {
                 ViewerModel.recognizeText(in: url, quarterTurns: quarterTurns)
             }.value
             text = lines.joined(separator: "\n")
+            foundText = !text.isEmpty
             finished = true
         }
     }

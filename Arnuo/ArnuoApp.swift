@@ -15,8 +15,7 @@ struct ArnuoApp: App {
         .commands {
             // Settings… (⌘,) in the application menu, shown as a sheet rather than a separate window
             CommandGroup(replacing: .appSettings) {
-                Button("Settings…") { model.showSettings = true }
-                    .keyboardShortcut(",", modifiers: .command)
+                SettingsMenuItem(model: model)
             }
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { model.openPanel() }
@@ -25,8 +24,12 @@ struct ArnuoApp: App {
             CommandGroup(after: .newItem) {
                 TrashMenuItem(model: model)
             }
-            // Save As (⇧⌘S), Resize Image and Open With
+            // Close (⌘W), Save As (⇧⌘S), Resize Image and Open With
             CommandGroup(replacing: .saveItem) {
+                // Close asks first while editing (the window's close button does the same)
+                Button("Close") { model.closeWindow(NSApp.keyWindow) }
+                    .keyboardShortcut("w", modifiers: .command)
+                Divider()
                 ExportMenuItems(model: model, showsShortcuts: true)
             }
             CommandGroup(replacing: .printItem) {
@@ -138,6 +141,21 @@ enum TransitionStyle: String, CaseIterable, Identifiable {
             return style
         }
         return defaults.bool(forKey: ViewerModel.slideTransitionKey) ? .slide : defaultStyle
+    }
+}
+
+/// Settings… (⌘,) in the application menu. Disabled while another sheet is shown
+/// (Settings is a sheet too, and a window can show only one sheet)
+private struct SettingsMenuItem: View {
+    @ObservedObject var model: ViewerModel
+
+    var body: some View {
+        Button("Settings…") {
+            guard !model.isSheetShown else { return }
+            model.showSettings = true
+        }
+        .keyboardShortcut(",", modifiers: .command)
+        .disabled(model.isSheetShown)
     }
 }
 
@@ -310,6 +328,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // Quitting while editing asks whether to discard the edits, and waits while the edited copy is being written
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        ViewerModel.shared.endEditingBeforeClosing() ? .terminateNow : .terminateCancel
+    }
 
     // The folder watcher only notices files added, removed or renamed. A file overwritten in place (or a copy that
     // finished after the folder was reread) changes nothing in the folder itself, so reread it when coming back to Arnuo

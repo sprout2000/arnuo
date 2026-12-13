@@ -46,4 +46,38 @@ struct ThumbnailSourceTests {
         #expect(longest < 1200)
         #expect(longest <= 200 * 2)
     }
+
+    @Test("An embedded thumbnail is used only if it has the image's shape and is large enough for the strip")
+    func checksEmbeddedThumbnailFits() {
+        // A typical 160 × 120 thumbnail of a 4:3 photo is used as it is
+        #expect(Thumbnailer.isUsableThumbnail(width: 160, height: 120, imageWidth: 4000, imageHeight: 3000, maxPixel: 200))
+        // A 4:3 thumbnail (with black bars) of a 3:2 photo, or one left from before cropping, isn't
+        #expect(!Thumbnailer.isUsableThumbnail(width: 160, height: 120, imageWidth: 6000, imageHeight: 4000, maxPixel: 200))
+        // Too small to look sharp in the strip
+        #expect(!Thumbnailer.isUsableThumbnail(width: 80, height: 60, imageWidth: 4000, imageHeight: 3000, maxPixel: 200))
+        // A small image only needs its own size
+        #expect(Thumbnailer.isUsableThumbnail(width: 40, height: 20, imageWidth: 40, imageHeight: 20, maxPixel: 200))
+        // A portrait photo needs a portrait thumbnail
+        #expect(!Thumbnailer.isUsableThumbnail(width: 160, height: 120, imageWidth: 3000, imageHeight: 4000, maxPixel: 200))
+    }
+
+    @Test("The image's size as shown swaps width and height for orientations that turn it a quarter turn")
+    func orientedPixelSize() throws {
+        let folder = try TemporaryFolder()
+        let upright = try folder.writeImage("a.jpg", width: 60, height: 40, type: .jpeg, orientation: 1)
+        let turned = try folder.writeImage("b.jpg", width: 60, height: 40, type: .jpeg, orientation: 6)
+        let a = try #require(Thumbnailer.orientedPixelSize(of: try source(of: upright), at: 0))
+        let b = try #require(Thumbnailer.orientedPixelSize(of: try source(of: turned), at: 0))
+        #expect(a.width == 60 && a.height == 40)
+        #expect(b.width == 40 && b.height == 60)
+    }
+
+    @Test("A JPEG thumbnail has the image's shape as shown, and is no larger than asked")
+    func jpegThumbnailFitsImage() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("photo.jpg", width: 900, height: 600, type: .jpeg, orientation: 6)
+        let thumbnail = try #require(Thumbnailer.makeThumbnail(from: try source(of: url), index: 0, maxPixel: 200))
+        #expect(thumbnail.height == 200)
+        #expect(abs(thumbnail.width - 133) <= 1)
+    }
 }

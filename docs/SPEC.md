@@ -43,7 +43,8 @@ Arnuo is a simple image viewer for macOS.
   - If it's partly off the screen, it's moved onto the screen.
   - If it was on a display that is no longer connected, it isn't restored.
 - **Launch state:** macOS window restoration isn't used, so the app never launches in full screen.
-- **Closing:** Closing the window quits the app.
+- **Closing:** Closing the window (the close button or Close, ⌘W) quits the app.
+- **While editing:** Closing the window or quitting (⌘Q) asks "Discard your edits?" if there are edits. Choosing Keep Editing keeps the window open. While the edited copy is being written, Arnuo waits for it to finish.
 
 ### 3.2 Top Toolbar
 
@@ -161,6 +162,8 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **Formats:** Animated GIF, APNG and animated WebP are played.
 - **GIF:** Each frame is shown for at least 0.02 seconds.
 - **APNG and WebP:** Frame compositing, frame durations and the loop count follow the file.
+  - After a pause, playback continues from the frame where it stopped, with the plays it has left.
+  - Once it has played as many times as the file says, it stays on its last frame and doesn't start over after a pause.
 - **Pausing:** Playback stops in these cases and resumes when they end:
   - While hidden under the editor
   - While the window can't be seen (minimized to the Dock, hidden with ⌘H, fully covered by other windows, or on another Space)
@@ -195,6 +198,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 | The shown image disappears | The next image still in the folder (or the last one, if none is left after it) is shown |
 | An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again |
 | An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display (without reloading it or resetting the zoom and position), rotation and comparison |
+| An image is renamed over another, or two names are swapped | The same: each image keeps its rotation and comparison, and the shown image stays shown. The rotation of a file that was replaced is dropped |
 | The folder is moved | Arnuo follows it to its new location and keeps showing it |
 | The folder is moved to the Trash | Treated as deleted, and the list is emptied. Both the home folder's `.Trash` and an external disk's `.Trashes` are recognized |
 | The folder is gone or its disk is ejected | The list is emptied at once, without a warning for each image |
@@ -204,6 +208,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Location and toggling:** A horizontally scrolling strip at the bottom. Shown and hidden with the H key, ⌃G or the button in the bottom toolbar.
 - **When it can't be toggled:** During a slideshow, and when there's no image.
 - **Making thumbnails:** Thumbnails are made with a long side of 200 pixels. Up to 200 MB of them are kept in memory; beyond that, older ones are dropped automatically.
+- **Embedded thumbnails:** A small image embedded in the photo is used if it has the image's shape (within 2%) and its long side is at least 150 pixels (or the image's own size, if smaller). Otherwise the thumbnail is made from the full image (e.g. a 4:3 embedded image with black bars for a 3:2 photo).
 - **Remaking:** When a file is overwritten and its modification date changes, its thumbnail is made again.
 - **Controls:**
   - Clicking a thumbnail shows that image.
@@ -316,7 +321,9 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 - **Recognition:** Text is recognized on the Mac with macOS's Vision framework (the same technology as Live Text), in the rotated orientation.
 - **Image size:** The long side is limited to 4096 pixels.
 - **Languages:** The system languages, plus Japanese, English, Chinese (Simplified and Traditional) and Korean, are combined with automatic language detection.
-- **Result:** The recognized text is shown in a sheet, where it can be selected and copied.
+- **Result:** The recognized text is shown in a sheet, where it can be selected, corrected and copied.
+  - Deleting all of the text keeps the editor; "No text was found in this image." is shown only when nothing was recognized.
+  - Return starts a new line in the text. Done and Esc close the sheet.
 
 ### 12.7 Open With
 
@@ -430,7 +437,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 
 ## 14. Settings (⌘,)
 
-Shown as a sheet on the image window.
+Shown as a sheet on the image window. Not available while another sheet is shown.
 
 | Setting | Details | Default |
 | :-- | :-- | :-- |
@@ -462,6 +469,7 @@ Shown as a sheet on the image window.
 | ⌘P | Print |
 | ⌘Delete | Move to Trash |
 | ⌘, | Settings |
+| ⌘W | Close the window (quits the app) |
 | ⌃⌘F | Enter or exit full screen |
 | Esc | End the comparison, stop the slideshow, or exit full screen (in this order) |
 
