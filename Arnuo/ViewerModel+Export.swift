@@ -175,7 +175,11 @@ extension ViewerModel {
                                        to destinationURL: URL, format: ExportFormat) -> Bool {
         // JPEG can't store transparency, so make transparent areas white (they'd be black otherwise)
         var image = image
-        if format == .jpeg, let flattened = flattenedOnWhite(image) { image = flattened }
+        if format == .jpeg {
+            // If it can't be flattened, don't save (the transparent areas would turn black)
+            guard let flattened = flattenedOnWhite(image) else { return false }
+            image = flattened
+        }
         let folder = destinationURL.deletingLastPathComponent()
         // Write to a hidden file in the same folder, then swap it in (it doesn't appear in the list)
         let temporaryURL = folder.appendingPathComponent(".arnuo-\(UUID().uuidString).\(format.fileExtension)")
@@ -226,10 +230,11 @@ extension ViewerModel {
         return properties
     }
 
-    /// An image with transparency, composited over white (nil if it has no transparent areas)
+    /// An image with transparency, composited over white. The image as it is if it has no transparency,
+    /// and nil if compositing failed
     nonisolated static func flattenedOnWhite(_ image: CGImage) -> CGImage? {
         let alphaInfos: [CGImageAlphaInfo] = [.first, .last, .premultipliedFirst, .premultipliedLast]
-        guard alphaInfos.contains(image.alphaInfo) else { return nil }
+        guard alphaInfos.contains(image.alphaInfo) else { return image }
         guard let context = image.makeBitmapContext(width: image.width, height: image.height,
                                                     alpha: .noneSkipLast) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
@@ -347,7 +352,9 @@ extension ViewerModel {
             }
             do {
                 for screen in NSScreen.screens {
-                    try NSWorkspace.shared.setDesktopImageURL(file, for: screen, options: [:])
+                    // Keep each display's own scaling and fill color (empty options would reset them)
+                    let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
+                    try NSWorkspace.shared.setDesktopImageURL(file, for: screen, options: options)
                 }
             } catch {
                 self.showDesktopPictureFailedAlert()

@@ -9,17 +9,22 @@ extension ViewerModel {
 
     /// Starts editing the current image, in its on-screen rotation
     func startEditing() {
-        guard canExport, let url = currentURL else { return }
-        if isExifShown { exifCloseRequest += 1 }
+        guard canExport, !isSheetShown, let url = currentURL else { return }
+        closeExif()
         editSession = EditSession(url: url, quarterTurns: currentRotation)
         // The original is kept open while editing, so let it be closed when its external disk is ejected
         VolumeUnmountWatcher.shared.start()
     }
 
     /// Stops editing and returns to the normal view (the edits are discarded)
-    func endEditing() {
+    /// - Parameter checksImage: Whether to check the shown image now (false when another image is about to be opened)
+    func endEditing(checksImage: Bool = true) {
         ColorPanel.shared.close()
+        guard editSession != nil else { return }
         editSession = nil
+        // The image isn't checked while editing, so check it now (if it was overwritten with something unreadable
+        // or deleted meanwhile, warn and remove it, as when moving to it)
+        if checksImage { checkCurrentFile() }
     }
 
     /// Ends editing before another image is opened. If there are edits, asks first whether to discard them.
@@ -31,7 +36,7 @@ extension ViewerModel {
             ColorPanel.shared.close()
             guard (discardEditsConfirmation ?? Self.askToDiscardEdits)() else { return false }
         }
-        endEditing()
+        endEditing(checksImage: false)   // The image being opened is checked instead
         return true
     }
 

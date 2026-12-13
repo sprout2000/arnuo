@@ -30,8 +30,7 @@ struct ArnuoApp: App {
                 ExportMenuItems(model: model, showsShortcuts: true)
             }
             CommandGroup(replacing: .printItem) {
-                Button("Print…") { model.printCurrent() }
-                    .keyboardShortcut("p", modifiers: .command)
+                PrintMenuItem(model: model)
             }
             // View menu: switch between dark and light mode
             CommandGroup(after: .toolbar) {
@@ -40,13 +39,7 @@ struct ArnuoApp: App {
             CommandMenu("Image") {
                 EditMenuItem(model: model)
                 Divider()
-                Button("Next Image") { model.next() }
-                    .keyboardShortcut("n", modifiers: .control)
-                Button("Previous Image") { model.previous() }
-                    .keyboardShortcut("p", modifiers: .control)
-                Divider()
-                Button("Toggle Thumbnails") { model.toggleThumbnails() }
-                    .keyboardShortcut("g", modifiers: .control)
+                NavigationMenuItems(model: model)
             }
         }
     }
@@ -156,7 +149,39 @@ private struct TrashMenuItem: View {
     var body: some View {
         Button("Move to Trash") { model.moveToTrash() }
             .keyboardShortcut(.delete, modifiers: .command)
-            .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing)
+            .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing
+                      || model.isSheetShown)
+    }
+}
+
+/// Print (⌘P) in the menu. Disabled when there's no image, while comparing or editing, and while a sheet is shown
+private struct PrintMenuItem: View {
+    @ObservedObject var model: ViewerModel
+
+    var body: some View {
+        Button("Print…") { model.printCurrent() }
+            .keyboardShortcut("p", modifiers: .command)
+            .disabled(model.currentURL == nil || model.isComparing || model.isEditing || model.isSheetShown)
+    }
+}
+
+/// Next Image (⌃N), Previous Image (⌃P) and Toggle Thumbnails (⌃G) in the Image menu.
+/// Disabled when they can't be used, and while a sheet is shown (so ⌃N / ⌃P move between lines in a sheet's text,
+/// rather than switching the image behind it)
+private struct NavigationMenuItems: View {
+    @ObservedObject var model: ViewerModel
+
+    var body: some View {
+        Button("Next Image") { model.next() }
+            .keyboardShortcut("n", modifiers: .control)
+            .disabled(!model.canGoNext || model.isSlideshowRunning || model.isSheetShown)
+        Button("Previous Image") { model.previous() }
+            .keyboardShortcut("p", modifiers: .control)
+            .disabled(!model.canGoPrevious || model.isSlideshowRunning || model.isSheetShown)
+        Divider()
+        Button("Toggle Thumbnails") { model.toggleThumbnails() }
+            .keyboardShortcut("g", modifiers: .control)
+            .disabled(model.files.isEmpty || model.isSlideshowRunning || model.isSheetShown)
     }
 }
 
@@ -167,7 +192,7 @@ private struct EditMenuItem: View {
     var body: some View {
         Button("Edit Image") { model.startEditing() }
             .keyboardShortcut("e", modifiers: .command)
-            .disabled(!model.canExport)
+            .disabled(!model.canExport || model.isSheetShown)
     }
 }
 

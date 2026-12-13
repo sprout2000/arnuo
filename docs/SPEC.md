@@ -233,7 +233,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen. Exiting full screen also stops the slideshow.
 - **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
 - **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade.
-- **Stopping:** Press the button again or press Esc. It also stops when only one image is left.
+- **Stopping:** Press the button again or press Esc. It also stops when only one image is left, and when another image is opened (for example from the Finder).
 - **Not available during a slideshow:** Zooming, moving to the previous or next image, the thumbnails, Move to Trash, editing and the commands in the More menu.
 
 ## 10. Full Screen
@@ -305,7 +305,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 
 ### 12.5 Set as Desktop Picture
 
-- **Displays:** The picture is set on all displays.
+- **Displays:** The picture is set on all displays, keeping each display's own scaling (such as Fit to Screen) and fill color.
 - **File used:** A copy with a new name is made each time in the app's own folder.
   - JPEG, PNG, HEIC, HEIF and TIFF images that aren't rotated are copied as they are.
   - Other images (including rotated ones) are converted to HEIC.
@@ -468,7 +468,7 @@ Shown as a sheet on the image window.
 - **Right-to-left languages:** ← and → are swapped.
 - **When keys are ignored:** The image keys don't work:
   - While typing text
-  - While a panel or sheet, such as Settings, is open
+  - While a panel or sheet, such as Settings, is open (the image commands in the menu bar, such as ⌃N and ⌘E, are disabled too)
   - While editing (the editor's keys take priority)
 
 ### 15.2 Mouse and Trackpad
@@ -489,7 +489,7 @@ Images are read with the decoders built into macOS (ImageIO and NSImage).
 | :-- | :-- | :-- |
 | AVIF | `avif`, `avifs` | |
 | BMP | `bmp` | |
-| Camera RAW | `dng`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `arw`, `srf`, `sr2`, `raf`, `orf`, `rw2`, `rwl`, `pef`, `srw`, `3fr`, `fff`, `iiq` | The embedded preview is shown first |
+| Camera RAW | `dng`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `arw`, `srf`, `sr2`, `raf`, `orf`, `rw2`, `rwl`, `pef`, `srw`, `3fr`, `fff`, `iiq` | The embedded preview is shown first. Other RAW formats aren't offered in Open With or the Open dialog |
 | GIF | `gif` | Animation |
 | HEIC / HEIF | `heic`, `heics`, `heif` | |
 | ICNS | `icns` | The largest image is used |

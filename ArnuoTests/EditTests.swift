@@ -457,6 +457,19 @@ struct EditTests {
         #expect(isRed(try pixel(flattened, x: 5, y: 10)))
     }
 
+    @Test("An image without transparency is saved as JPEG as it is")
+    func jpegKeepsOpaqueImage() throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(data: nil, width: 20, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 20, height: 10))
+        let opaque = try #require(context.makeImage())
+        // Only images with transparency are composited; one without is returned unchanged
+        let flattened = try #require(ViewerModel.flattenedOnWhite(opaque))
+        #expect(flattened === opaque)
+    }
+
     // MARK: - Saving
 
     @Test("Saves the edited image made from the full-size original (the original file isn't changed)")

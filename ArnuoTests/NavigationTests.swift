@@ -65,6 +65,19 @@ struct NavigationTests {
         #expect(currentName == "c.png")
     }
 
+    @Test("In a slideshow, a missing last image is skipped to the first image")
+    func slideshowSkipsMissingLastImageToFirst() throws {
+        try folder.writeImage("d.png")
+        model.open(url: folder.file("a.png"))
+        model.startSlideshow()
+        defer { model.stopSlideshow() }
+        let last = try #require(model.files.last)
+        model.index = model.files.count - 1   // As the slideshow's timer moves to the last image
+        model.skipMissing(last)
+        #expect(currentName == "a.png")
+        #expect(!model.files.contains(last))
+    }
+
     @Test("Choosing a thumbnail sets the direction used to skip a missing image")
     func selectSetsDirection() {
         model.open(url: folder.file("b.png"))

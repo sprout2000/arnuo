@@ -110,6 +110,25 @@ struct FolderRenameTests {
         #expect(model.currentRotation == 1)
     }
 
+    @Test("A renamed image is found again by its file identifier (e.g. to move it to the Trash after confirming)")
+    func findsRenamedImageByIdentifier() async throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        model.open(url: root.file("b.png"))
+        let url = try #require(model.currentURL)
+        let identifier = model.fileIdentifiers[url]
+        #expect(identifier != nil)
+        #expect(model.listedURL(of: url, identifier: identifier) == url)
+
+        try FileManager.default.moveItem(at: root.file("b.png"), to: root.file("z.png"))
+        try await waitUntilFile(named: "z.png")
+        #expect(model.listedURL(of: url, identifier: identifier)?.lastPathComponent == "z.png")
+        // Not found once it's no longer listed
+        #expect(model.listedURL(of: url, identifier: nil) == nil)
+    }
+
     @Test("Renaming a compared image keeps it in the comparison")
     func keepsComparedImageAfterFileRename() async throws {
         let root = try TemporaryFolder()
