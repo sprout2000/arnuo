@@ -65,6 +65,17 @@ struct NavigationTests {
         #expect(currentName == "c.png")
     }
 
+    @Test("Choosing a thumbnail sets the direction used to skip a missing image")
+    func selectSetsDirection() {
+        model.open(url: folder.file("b.png"))
+        model.previous()
+        #expect(model.lastStepDirection == -1)
+        model.select(2)
+        #expect(model.lastStepDirection == 1)
+        model.select(0)
+        #expect(model.lastStepDirection == -1)
+    }
+
     @Test("Moving to another image closes the Exif popover")
     func movingClosesExif() {
         model.open(url: folder.file("b.png"))

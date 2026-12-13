@@ -346,6 +346,34 @@ struct EditTests {
         #expect(session.settings.strokes.map(\.color) == [RGBColor(preset: .blue)])
     }
 
+    @Test("The eraser touches the lines between a stroke's points, and erases along its own path")
+    @MainActor
+    func eraserFollowsLines() throws {
+        // A quick stroke with only two points far apart
+        let line = MarkupStroke(tool: .pen, color: .red, width: 0.01,
+                                points: [CGPoint(x: 0.1, y: 0.5), CGPoint(x: 0.9, y: 0.5)])
+        let scale = CGSize(width: 1, height: 1)
+        let radius = EditSession.eraserRadius
+        let middle = CGPoint(x: 0.5, y: 0.5)
+        #expect(EditSession.eraser(from: middle, to: middle, touches: line, radius: radius, scale: scale))
+        // Sweeping across the line between two samples on either side of it
+        #expect(EditSession.eraser(from: CGPoint(x: 0.5, y: 0.3), to: CGPoint(x: 0.5, y: 0.7),
+                                   touches: line, radius: radius, scale: scale))
+        // Away from it
+        let away = CGPoint(x: 0.5, y: 0.7)
+        #expect(!EditSession.eraser(from: away, to: away, touches: line, radius: radius, scale: scale))
+
+        // In the editor, the eraser dragged quickly across the stroke erases it
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        session.settings.strokes = [line]
+        session.markupTool = .eraser
+        session.drawMarkup(at: CGPoint(x: 0.5, y: 0.2))
+        session.drawMarkup(at: CGPoint(x: 0.5, y: 0.8))
+        session.endMarkup()
+        #expect(session.settings.strokes.isEmpty)
+    }
+
     @Test("Markup can be drawn in any color, not only the presets")
     @MainActor
     func customMarkupColor() throws {

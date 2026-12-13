@@ -423,10 +423,12 @@ enum Thumbnailer {
             }
             // Formats ImageIO can't handle, such as SVG. Estimate from the size when drawn at the thumbnail size
             guard let image = NSImage(contentsOf: url) else { return nil }
-            let size = image.size
-            let scale = min(1, maxPixel / max(size.width, size.height, 1))
-            let cost = Int(size.width * scale) * Int(size.height * scale) * 4
-            return (image, max(cost, 1))
+            // A broken SVG can have an infinite or NaN size, which Int(_:) can't convert (it would crash)
+            guard let pixels = image.size.integerPixelSize else { return (image, 1) }
+            let scale = min(1, maxPixel / CGFloat(max(pixels.width, pixels.height)))
+            let width = max(1, Int((CGFloat(pixels.width) * scale).rounded()))
+            let height = max(1, Int((CGFloat(pixels.height) * scale).rounded()))
+            return (image, width * height * 4)
         }
         // If the caller (the thumbnail view) is cancelled, cancel the background loading too
         let result = await withTaskCancellationHandler {

@@ -75,6 +75,7 @@ struct ContentView: View {
                 } else {
                     ImageCanvas(url: model.currentURL,
                                 modified: model.currentURL.flatMap { model.modificationDates[$0] },
+                                identity: model.currentURL.flatMap { model.fileIdentifiers[$0] },
                                 rotation: model.currentRotation,
                                 // Fit the image to the area without the toolbars and the thumbnail strip overlaid above and below
                                 // (not counting the bottom toolbar that appears temporarily in full screen)
@@ -293,8 +294,8 @@ struct ContentView: View {
             isFullScreen = false
             hideFullScreenToolbar()
             showEscHint = false
-            // Leaving full screen also ends the slideshow
-            model.stopSlideshow()
+            // Leaving full screen also ends the slideshow (full screen is already being exited)
+            model.stopSlideshow(exitsFullScreen: false)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
             guard (note.object as? NSWindow) === model.viewerWindow else { return }

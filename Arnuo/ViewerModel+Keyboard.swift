@@ -122,7 +122,7 @@ extension ViewerModel {
         if event.keyCode == 53 {
             let isFullScreen = window?.styleMask.contains(.fullScreen) ?? false
             guard isSlideshowRunning || isSlideshowStarting || isFullScreen else { return false }
-            stopSlideshow()
+            stopSlideshow(exitsFullScreen: false)
             if isFullScreen { window?.toggleFullScreen(nil) }
             return true
         }

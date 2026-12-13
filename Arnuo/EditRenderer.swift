@@ -302,7 +302,8 @@ enum EditRenderer {
         }
         // Keep the aspect ratio (relative width ÷ height). Set the height from the width, and shrink if it overflows
         let normalizedRatio = ratio / imageAspect
-        var width = maxX - minX
+        // Keep both the width and the height at least the minimum (the width alone was checked above)
+        var width = max(maxX - minX, minimum, minimum * normalizedRatio)
         var height = width / normalizedRatio
         let anchorX = left ? start.maxX : start.minX
         let anchorY = top ? start.maxY : start.minY

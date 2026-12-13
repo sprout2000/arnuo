@@ -138,6 +138,12 @@ final class ViewerModel: ObservableObject {
     var rejectedFiles: [URL: Date] = [:]
     /// The listed images' file identifiers, used to recognize renamed files when the folder is reread
     var fileIdentifiers: [URL: UInt64] = [:]
+
+    /// Identifies an image across renames: its file identifier, or its URL if that isn't known
+    func imageIdentity(of url: URL) -> AnyHashable {
+        fileIdentifiers[url].map(AnyHashable.init) ?? AnyHashable(url)
+    }
+
     /// A number to stop background checks that became stale, e.g. after reopening the folder
     var validationGeneration = 0
     var keyMonitor: Any?
@@ -406,7 +412,10 @@ final class ViewerModel: ObservableObject {
         lastStepDirection = delta < 0 ? -1 : 1
         // Switch with a sideways slide (for a swipe, the canvas has already prepared the slide).
         // When holding a key to step through images, switch right away without animating
-        if isNavigationKeyRepeat {
+        // (⌃N / ⌃P go through the menu, so their key repeats are found from the current event)
+        let isKeyRepeat = isNavigationKeyRepeat
+            || NSApp?.currentEvent.map { $0.type == .keyDown && $0.isARepeat } == true
+        if isKeyRepeat {
             canvas?.cancelTransition()
         } else if slides {
             canvas?.prepareSlide(direction: delta)
@@ -458,6 +467,8 @@ final class ViewerModel: ObservableObject {
         // Slide in the Next direction for images later in the list, and the Previous direction for earlier ones
         if let current = index, current != i {
             canvas?.prepareSlide(direction: i > current ? 1 : -1)
+            // If the chosen image turns out to be missing, skip onward in the same direction
+            lastStepDirection = i > current ? 1 : -1
         }
         if index != i { closeExif() }
         index = i
@@ -582,7 +593,7 @@ final class ViewerModel: ObservableObject {
     /// Closes all open images and stops watching the folder and the background checks.
     /// Used to clean up after tests (so no warnings about missing images appear after the test folder is removed)
     func close() {
-        stopSlideshow()
+        stopSlideshow(exitsFullScreen: false)
         folderWatcher?.cancel()
         folderWatcher = nil
         watchedFolder = nil
@@ -782,11 +793,7 @@ final class ViewerModel: ObservableObject {
         // Don't start while comparing (stopping is always possible)
         if isComparing || isEditing, !isSlideshowRunning { return }
         if isSlideshowRunning {
-            stopSlideshow()
-            // When stopped with the bottom toolbar's button in full screen, return to the window
-            if let window = viewerWindow, window.styleMask.contains(.fullScreen) {
-                window.toggleFullScreen(nil)
-            }
+            stopSlideshow()   // Also returns from full screen to the window
             return
         }
         guard !isSlideshowStarting else { return }
@@ -825,11 +832,18 @@ final class ViewerModel: ObservableObject {
         restartSlideshowTimer()
     }
 
-    func stopSlideshow() {
+    /// Stops the slideshow. Stopping a running slideshow also exits full screen, whether it's stopped
+    /// with the button or automatically (e.g. only one image left, or a warning about a missing image)
+    /// - Parameter exitsFullScreen: false when full screen is already being exited, or is exited by the caller
+    func stopSlideshow(exitsFullScreen: Bool = true) {
+        let wasRunning = isSlideshowRunning
         isSlideshowStarting = false   // Also cancels a slideshow about to start (after returning from zoom)
         slideshowTimer?.invalidate()
         slideshowTimer = nil
         isSlideshowRunning = false
+        if exitsFullScreen, wasRunning, let window = viewerWindow, window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
+        }
     }
 
     private func restartSlideshowTimer() {

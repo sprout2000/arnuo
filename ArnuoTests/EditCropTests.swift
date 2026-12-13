@@ -68,6 +68,18 @@ struct EditCropTests {
         #expect(result.minX == 0.5 && result.minY == 0)
     }
 
+    @Test("With an aspect ratio, neither the width nor the height gets smaller than the minimum")
+    func dragWithRatioKeepsMinimum() {
+        // 16:9 on a square image: the height is the shorter side
+        let start = CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5 * 9 / 16)
+        let result = EditRenderer.resizedCrop(start, left: false, right: true, top: false, bottom: true,
+                                              dx: -1, dy: -1, ratio: 16.0 / 9.0, imageAspect: 1, minimum: minimum)
+        #expect(result.height >= minimum - 0.0001)
+        #expect(result.width >= minimum - 0.0001)
+        #expect(abs(result.width / result.height - 16.0 / 9.0) < 0.0001)
+        #expect(result.minX == 0.2 && result.minY == 0.2)
+    }
+
     // MARK: - Choosing the aspect ratio (editing state)
 
     /// Waits until the image for display is loaded (the aspect ratio calculation needs its size)
