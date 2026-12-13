@@ -40,8 +40,18 @@ extension ViewerModel {
         return true
     }
 
+    /// When the app is asked to quit. While the edited copy is being written, it quits once that finishes
+    /// (if saving fails, it doesn't quit, so the edits aren't lost). Otherwise as endEditingBeforeClosing()
+    func replyToTermination() -> NSApplication.TerminateReply {
+        if editSession?.isSaving == true {
+            quitsAfterSaving = true
+            return .terminateLater
+        }
+        return endEditingBeforeClosing() ? .terminateNow : .terminateCancel
+    }
+
     /// Before the window closes or the app quits. While editing with edits, asks whether to discard them
-    /// (Keep Editing keeps everything open). While the edited copy is being written, it waits for that to finish
+    /// (Keep Editing keeps everything open). While the edited copy is being written, the window isn't closed
     /// - Returns: whether it can close
     func endEditingBeforeClosing() -> Bool {
         guard let session = editSession else { return true }
@@ -56,7 +66,12 @@ extension ViewerModel {
     func closeWindow(_ window: NSWindow?) {
         guard let window else { return }
         guard window === viewerWindow else {
-            window.performClose(nil)
+            // A sheet (Settings, Recognized Text and so on) is closed with its own buttons
+            if window.sheetParent != nil {
+                NSSound.beep()
+            } else {
+                window.performClose(nil)
+            }
             return
         }
         // Not while a sheet (a dialog or Settings) is open on it
@@ -121,5 +136,10 @@ extension ViewerModel {
     func finishSavingEditedCopy(_ session: EditSession, saved: Bool) {
         session.isSaving = false
         if saved, editSession === session { endEditing() }
+        // Quitting was asked while writing: quit now if it was saved
+        if quitsAfterSaving {
+            quitsAfterSaving = false
+            (answerTermination ?? { NSApp.reply(toApplicationShouldTerminate: $0) })(saved)
+        }
     }
 }

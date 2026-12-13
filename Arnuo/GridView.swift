@@ -407,13 +407,19 @@ enum Thumbnailer {
         // Otherwise use the embedded small image, and make it from the full image if that fails or doesn't fit
         // (too small to look sharp, or a different shape: e.g. a 4:3 one with black bars for a 3:2 photo, or one left from before cropping)
         if let embedded = CGImageSourceCreateThumbnailAtIndex(source, index, options as CFDictionary) {
-            guard let size = orientedPixelSize(of: source, at: index),
+            // Camera RAW would have to be developed in full to make one, which is far too slow, so its embedded image is used as it is
+            guard !isCameraRaw(source), let size = orientedPixelSize(of: source, at: index),
                   !isUsableThumbnail(width: embedded.width, height: embedded.height,
                                      imageWidth: size.width, imageHeight: size.height, maxPixel: maxPixel)
             else { return embedded }
             return CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary) ?? embedded
         }
         return CGImageSourceCreateThumbnailAtIndex(source, index, alwaysOptions as CFDictionary)
+    }
+
+    static func isCameraRaw(_ source: CGImageSource) -> Bool {
+        guard let type = CGImageSourceGetType(source) as String?, let utType = UTType(type) else { return false }
+        return utType.conforms(to: .rawImage)
     }
 
     /// The image's size in pixels as shown (width and height swapped for orientations that turn it a quarter turn)
@@ -425,7 +431,8 @@ enum Thumbnailer {
         return (5...8).contains(orientation) ? (h, w) : (w, h)
     }
 
-    /// Whether a thumbnail (as shown) fits the image: the same shape (within 2%), and large enough for the strip
+    /// Whether a thumbnail (as shown) fits the image: the same shape (within 2%, or a pixel for very narrow images),
+    /// and large enough for the strip
     /// (the strip shows images at 74pt, 148 pixels on Retina, so three quarters of the 200-pixel size is enough;
     /// a typical 160-pixel embedded image is used as it is). Smaller images only need their own size
     static func isUsableThumbnail(width: Int, height: Int, imageWidth: Int, imageHeight: Int,
@@ -433,8 +440,10 @@ enum Thumbnailer {
         guard width > 0, height > 0, imageWidth > 0, imageHeight > 0 else { return false }
         let needed = min(CGFloat(max(imageWidth, imageHeight)), maxPixel * 0.75)
         guard CGFloat(max(width, height)) >= needed - 2 else { return false }
-        let ratio = (CGFloat(width) / CGFloat(height)) / (CGFloat(imageWidth) / CGFloat(imageHeight))
-        return abs(ratio - 1) <= 0.02
+        // The height expected for its width (or the width for its height), allowing for rounding to whole pixels
+        func fits(_ side: Int, expected: CGFloat) -> Bool { abs(CGFloat(side) - expected) <= max(1, expected * 0.02) }
+        return fits(height, expected: CGFloat(width) * CGFloat(imageHeight) / CGFloat(imageWidth))
+            || fits(width, expected: CGFloat(height) * CGFloat(imageWidth) / CGFloat(imageHeight))
     }
 
     /// The modification date is part of the cache key, so an overwritten file gets a new thumbnail

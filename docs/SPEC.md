@@ -44,7 +44,7 @@ Arnuo is a simple image viewer for macOS.
   - If it was on a display that is no longer connected, it isn't restored.
 - **Launch state:** macOS window restoration isn't used, so the app never launches in full screen.
 - **Closing:** Closing the window (the close button or Close, ⌘W) quits the app.
-- **While editing:** Closing the window or quitting (⌘Q) asks "Discard your edits?" if there are edits. Choosing Keep Editing keeps the window open. While the edited copy is being written, Arnuo waits for it to finish.
+- **While editing:** Closing the window or quitting (⌘Q) asks "Discard your edits?" if there are edits. Choosing Keep Editing keeps the window open. While the edited copy is being written, the window isn't closed, and quitting waits for the copy to be saved (if saving fails, Arnuo doesn't quit).
 
 ### 3.2 Top Toolbar
 
@@ -164,6 +164,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **APNG and WebP:** Frame compositing, frame durations and the loop count follow the file.
   - After a pause, playback continues from the frame where it stopped, with the plays it has left.
   - Once it has played as many times as the file says, it stays on its last frame and doesn't start over after a pause.
+  - A GIF without a `.gif` extension is played by ImageIO too; how many times it plays is left to ImageIO.
 - **Pausing:** Playback stops in these cases and resumes when they end:
   - While hidden under the editor
   - While the window can't be seen (minimized to the Dock, hidden with ⌘H, fully covered by other windows, or on another Space)
@@ -198,7 +199,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 | The shown image disappears | The next image still in the folder (or the last one, if none is left after it) is shown |
 | An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again |
 | An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display (without reloading it or resetting the zoom and position), rotation and comparison |
-| An image is renamed over another, or two names are swapped | The same: each image keeps its rotation and comparison, and the shown image stays shown. The rotation of a file that was replaced is dropped |
+| An image is renamed over another, or two names are swapped | The same: each image keeps its rotation and comparison, and the shown image stays shown. The rotation of a file that was replaced is dropped. When a file is kept under a new name and a new file is saved under its name (a backup), the shown name stays |
 | The folder is moved | Arnuo follows it to its new location and keeps showing it |
 | The folder is moved to the Trash | Treated as deleted, and the list is emptied. Both the home folder's `.Trash` and an external disk's `.Trashes` are recognized |
 | The folder is gone or its disk is ejected | The list is emptied at once, without a warning for each image |
@@ -208,7 +209,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Location and toggling:** A horizontally scrolling strip at the bottom. Shown and hidden with the H key, ⌃G or the button in the bottom toolbar.
 - **When it can't be toggled:** During a slideshow, and when there's no image.
 - **Making thumbnails:** Thumbnails are made with a long side of 200 pixels. Up to 200 MB of them are kept in memory; beyond that, older ones are dropped automatically.
-- **Embedded thumbnails:** A small image embedded in the photo is used if it has the image's shape (within 2%) and its long side is at least 150 pixels (or the image's own size, if smaller). Otherwise the thumbnail is made from the full image (e.g. a 4:3 embedded image with black bars for a 3:2 photo).
+- **Embedded thumbnails:** A small image embedded in the photo is used if it has the image's shape (within 2%) and its long side is at least 150 pixels (or the image's own size, if smaller). Otherwise the thumbnail is made from the full image (e.g. a 4:3 embedded image with black bars for a 3:2 photo). Camera RAW always uses its embedded image (developing it in full would be too slow).
 - **Remaking:** When a file is overwritten and its modification date changes, its thumbnail is made again.
 - **Controls:**
   - Clicking a thumbnail shows that image.

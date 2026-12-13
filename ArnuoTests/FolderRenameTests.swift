@@ -212,6 +212,11 @@ struct FolderRenameTests {
             from: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 2],
             to: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 2, file("b.png"): 1])
             == [file("a.png"): file("b.png"), file("b.png"): file("a.png")])
+        // a.png kept as a backup (a~.png) and saved anew: a.png stays the shown name, the backup is a new file
+        #expect(ViewerModel.renamedFiles(
+            from: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 2],
+            to: [file("a.png"), file("a~.png"), file("b.png")],
+            identifiers: [file("a.png"): 3, file("a~.png"): 1, file("b.png"): 2]).isEmpty)
         // b.png replaced by a new file (saved over it): not a rename
         #expect(ViewerModel.renamedFiles(
             from: [file("a.png"), file("b.png")], identifiers: [file("a.png"): 1, file("b.png"): 2],

@@ -331,7 +331,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // Quitting while editing asks whether to discard the edits, and waits while the edited copy is being written
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        ViewerModel.shared.endEditingBeforeClosing() ? .terminateNow : .terminateCancel
+        ViewerModel.shared.replyToTermination()
     }
 
     // The folder watcher only notices files added, removed or renamed. A file overwritten in place (or a copy that
