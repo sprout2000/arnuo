@@ -749,8 +749,7 @@ final class CanvasView: NSView {
     }
 
     /// How many times an APNG or animated WebP plays, as the file says (nil to repeat forever, also without a count).
-    /// nil for GIF (read with ImageIO when it has no .gif extension): its loop count is read differently by different apps,
-    /// so how many times it plays is left to ImageIO, as before
+    /// nil for anything else, such as GIF (all animated GIFs are played with NSImage, which repeats them)
     nonisolated static func animationLoopCount(_ source: CGImageSource) -> Int? {
         let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
         let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]

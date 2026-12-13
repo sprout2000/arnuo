@@ -83,6 +83,8 @@ struct ResizeView: View {
     @State private var url: URL?
     /// Its file identifier (to find it if it's renamed while the panel is open)
     @State private var identifier: UInt64?
+    /// The identifiers of all the images listed when the panel was opened (to tell a rename from a file saved anew)
+    @State private var listedIdentifiers: Set<UInt64> = []
     /// The original size (pixels, with the EXIF orientation and the on-screen rotation applied)
     @State private var original: (width: Int, height: Int) = (0, 0)
     @State private var width = 0
@@ -159,9 +161,10 @@ struct ResizeView: View {
                     let size = (width, height)
                     dismiss()
                     // Close the panel before showing the save dialog
-                    let identifier = identifier
+                    let identifier = identifier, listedIdentifiers = listedIdentifiers
                     DispatchQueue.main.async {
-                        model.saveResized(url, identifier: identifier, width: size.0, height: size.1)
+                        model.saveResized(url, identifier: identifier, listedIdentifiers: listedIdentifiers,
+                                          width: size.0, height: size.1)
                     }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -173,6 +176,7 @@ struct ResizeView: View {
         .onAppear {
             url = model.currentURL
             identifier = model.currentURL.flatMap { model.fileIdentifiers[$0] }
+            listedIdentifiers = Set(model.fileIdentifiers.values)
             guard let size = model.currentExportSize else { return }
             original = size
             width = size.width

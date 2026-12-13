@@ -241,7 +241,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen. Exiting full screen also stops the slideshow.
 - **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
 - **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade.
-- **Stopping:** Press the button again or press Esc. It also stops when only one image is left, and when another image is opened (for example from the Finder).
+- **Stopping:** Press the button again or press Esc. It also stops when only one image is left, and when an image is opened (for example from the Finder), also the one shown.
 - **Not available during a slideshow:** Zooming, moving to the previous or next image, the thumbnails, Move to Trash, editing and the commands in the More menu.
 
 ## 10. Full Screen
