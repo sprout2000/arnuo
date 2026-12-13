@@ -397,7 +397,7 @@ final class CanvasView: NSView {
             if let prefetched {
                 decoded = await prefetched.value
             } else {
-                decoded = await CanvasView.decodeInBackground(at: url, maxPixel: limit, priority: .medium)
+                decoded = await CanvasView.decodeInBackground(at: url, maxPixel: limit, forDisplay: true, priority: .medium)
             }
             guard let self, generation == self.loadGeneration else { return }
             if let decoded { self.decodedCache[key] = decoded }   // So it can be shown right away when coming back too
@@ -511,8 +511,14 @@ final class CanvasView: NSView {
     /// With maxPixel, an image larger than that is read scaled down so its long side is that size.
     /// Animated GIF (frame animation needs NSBitmapImageRep), SVG (ImageIO can't handle it)
     /// and ICO/ICNS (NSImage picks the best of several sizes) are read with NSImage (not scaled down)
-    nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
+    /// - Parameter forDisplay: For showing on screen (RAW is developed at the reduced size, faster but in draft quality).
+    ///   false for saving and the like, which develop RAW at full quality
+    nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil, forDisplay: Bool = false) -> DecodedImage? {
         let ext = url.pathExtension.lowercased()
+        if forDisplay, let maxPixel, ViewerModel.rawExtensions.contains(ext),
+           let developed = developRaw(at: url, maxPixel: maxPixel) {
+            return developed
+        }
         if !ImageFormat.decodedWithNSImage.contains(ext),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -551,6 +557,37 @@ final class CanvasView: NSView {
                             loadedPixelLength: max(size.width, size.height))
     }
 
+    /// Develops a RAW file scaled down to maxPixel on its long side. Core Image develops it at that size
+    /// (with draft-quality demosaicing when it's half the size or smaller, which isn't visible once scaled down),
+    /// which is much faster than developing the full size and scaling it down.
+    /// nil if it doesn't need scaling down (left to ImageIO) or can't be developed
+    nonisolated static func developRaw(at url: URL, maxPixel: Int) -> DecodedImage? {
+        guard let filter = CIRAWFilter(imageURL: url) else { return nil }
+        let native = max(filter.nativeSize.width, filter.nativeSize.height)
+        guard native > 0, maxPixel > 0 else { return nil }
+        let scale = CGFloat(maxPixel) / native
+        guard scale < 1 else { return nil }
+        filter.scaleFactor = Float(scale)
+        filter.isDraftModeEnabled = scale <= 0.5
+        guard let output = filter.outputImage else { return nil }
+        let e = output.extent
+        let rect = CGRect(x: e.minX.rounded(), y: e.minY.rounded(), width: e.width.rounded(), height: e.height.rounded())
+        guard rect.width > 0, rect.height > 0,
+              let colorSpace = CGColorSpace(name: CGColorSpace.displayP3),
+              let cg = rawContext.createCGImage(output, from: rect, format: .RGBA8, colorSpace: colorSpace) else { return nil }
+        let loaded = CGSize(width: cg.width, height: cg.height)
+        // The actual size (developed at full size, oriented)
+        let full = CGSize(width: (loaded.width / scale).rounded(), height: (loaded.height / scale).rounded())
+        return DecodedImage(image: NSImage(cgImage: cg, size: loaded),
+                            cgImage: cg,
+                            size: full,
+                            isReduced: true,
+                            loadedPixelLength: max(loaded.width, loaded.height))
+    }
+
+    /// The context for developing RAW files for display (reused)
+    private static let rawContext = CIContext(options: [.cacheIntermediates: false])
+
     /// Loads the preview embedded in a RAW file (the JPEG made by the camera). Much faster than developing.
     /// nil if it isn't RAW, the preview is too small (blurry), or its aspect ratio differs from the original (cropped).
     /// The actual size is the original RAW's, treated as loaded scaled down (zooming in reloads at the original size)
@@ -564,10 +601,10 @@ final class CanvasView: NSView {
         let oriented = ImageSize.oriented(width: w, height: h,
                                           orientation: props[kCGImagePropertyOrientation] as? Int ?? 1)
         let fullSize = CGSize(width: oriented.width, height: oriented.height)
+        // Only the embedded preview, at its own size. Asking for a size larger than the preview, or allowing one
+        // to be made when it's absent, makes ImageIO develop the RAW instead, which is what this is meant to avoid
         let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,   // Use the embedded preview without developing
             kCGImageSourceCreateThumbnailWithTransform: true,       // Apply the EXIF orientation
-            kCGImageSourceThumbnailMaxPixelSize: min(maxPixel, max(w, h)),
             kCGImageSourceShouldCacheImmediately: true
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
@@ -626,9 +663,9 @@ final class CanvasView: NSView {
 
     /// Loads an image in the background (so the main thread isn't blocked).
     /// ImageIO may wait on its internal .default work while decoding, so the priority is .medium (equivalent to .default) or lower
-    nonisolated private static func decodeInBackground(at url: URL, maxPixel: Int?,
+    nonisolated private static func decodeInBackground(at url: URL, maxPixel: Int?, forDisplay: Bool = false,
                                                        priority: TaskPriority) async -> DecodedImage? {
-        await inBackground(priority: priority) { decodeImage(at: url, maxPixel: maxPixel) }
+        await inBackground(priority: priority) { decodeImage(at: url, maxPixel: maxPixel, forDisplay: forDisplay) }
     }
 
     /// Runs work on a background thread. If the caller is cancelled before the work starts, it doesn't run (returns nil).
@@ -1528,7 +1565,7 @@ final class CanvasView: NSView {
             // After the current image's loading (lower priority; no inversion even when waiting on ImageIO's internal work).
             // If it's cancelled (no longer a neighbor) before its turn comes, it isn't decoded
             let task = Task.detached(priority: .utility) { () -> DecodedImage? in
-                Task.isCancelled ? nil : CanvasView.decodeImage(at: key.url, maxPixel: key.limit)
+                Task.isCancelled ? nil : CanvasView.decodeImage(at: key.url, maxPixel: key.limit, forDisplay: true)
             }
             prefetching[key] = task
             Task { [weak self] in
