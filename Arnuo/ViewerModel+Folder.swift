@@ -10,14 +10,16 @@ extension ViewerModel {
 
     /// The supported images in a folder (by name). nil if the folder can't be read
     /// (internal so tests can use it)
-    nonisolated static func imageFiles(in folder: URL) -> [URL]? {
-        listFolder(folder)?.files
+    nonisolated static func imageFiles(in folder: URL, includingLinks links: Set<String> = []) -> [URL]? {
+        listFolder(folder, includingLinks: links)?.files
     }
 
     /// The supported images in a folder (by name) and their modification dates. nil if the folder can't be read.
     /// Everything needed is read together while listing, rather than querying each file again
     /// (so it's fast even for folders with many images or on a network)
-    nonisolated static func listFolder(_ folder: URL) -> FolderListing? {
+    /// - Parameter links: The names of symbolic links to list (images opened through them). Other links aren't listed:
+    ///   checking where they point would reach their targets' disks, which can stall on a sleeping or offline network disk
+    nonisolated static func listFolder(_ folder: URL, includingLinks links: Set<String> = []) -> FolderListing? {
         let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .contentModificationDateKey,
                                       .fileIdentifierKey, .isSymbolicLinkKey]
         guard let urls = try? FileManager.default.contentsOfDirectory(
@@ -39,10 +41,12 @@ extension ViewerModel {
             guard var values = try? url.resourceValues(forKeys: keySet) else { continue }
             // The file identifier is the listed file's own (for a symbolic link, the link's, so it's a separate image)
             let identifier = values.fileIdentifier
-            // A symbolic link is listed when it points to an image file (an image opened through one stays listed);
-            // whether it's a file, and its modification date, are the target's
+            // A symbolic link is listed only when an image was opened through it, and it points to an image file
+            // (so the opened image stays listed). Whether it's a file, and its modification date, are the target's
             if values.isSymbolicLink == true {
-                guard let target = try? url.resolvingSymlinksInPath().resourceValues(forKeys: keySet),
+                let name = url.lastPathComponent
+                guard links.contains(where: { $0.compare(name, options: .caseInsensitive) == .orderedSame }),
+                      let target = try? url.resolvingSymlinksInPath().resourceValues(forKeys: keySet),
                       target.isSymbolicLink != true else { continue }
                 values = target
             }
@@ -137,7 +141,10 @@ extension ViewerModel {
         isRelocatingFolder = true
         let old = watchedFolder
         Task { [weak self] in
-            let listed = await Task.detached(priority: .userInitiated) { ViewerModel.imageFiles(in: folder) }.value
+            let links = self?.listedLinkNames ?? []
+            let listed = await Task.detached(priority: .userInitiated) {
+                ViewerModel.imageFiles(in: folder, includingLinks: links)
+            }.value
             guard let self else { return }
             self.isRelocatingFolder = false
             // If another folder was opened meanwhile, don't switch
@@ -197,7 +204,10 @@ extension ViewerModel {
         refreshGeneration += 1
         let generation = refreshGeneration
         Task { [weak self] in
-            let listing = await Task.detached(priority: .userInitiated) { ViewerModel.listFolder(folder) }.value
+            let links = self?.listedLinkNames ?? []
+            let listing = await Task.detached(priority: .userInitiated) {
+                ViewerModel.listFolder(folder, includingLinks: links)
+            }.value
             guard let self, generation == self.refreshGeneration else { return }
             // If the watched folder was switched while reading, read again in the new location
             guard self.watchedFolder == folder else {
@@ -361,7 +371,10 @@ extension ViewerModel {
             return
         }
         Task { [weak self] in
-            let listing = await Task.detached(priority: .userInitiated) { ViewerModel.listFolder(folder) }.value
+            let links = self?.listedLinkNames ?? []
+            let listing = await Task.detached(priority: .userInitiated) {
+                ViewerModel.listFolder(folder, includingLinks: links)
+            }.value
             // Do nothing if it moved to another image or the folder changed while checking
             guard let self, self.currentURL == url, self.watchedFolder == folder,
                   !FileManager.default.fileExists(atPath: url.path) else { return }

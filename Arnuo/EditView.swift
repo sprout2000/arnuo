@@ -81,7 +81,8 @@ struct EditView: View {
             } else {
                 Button("Save as Copy…") { model.saveEditedCopy() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(session.preview == nil)
+                    // Also while the subject is still being found for a background change
+                    .disabled(session.preview == nil || session.isWaitingForSubject)
             }
         }
         .padding(.horizontal, 12)
@@ -140,7 +141,10 @@ private struct EditPreview: View {
                     // The image and the markup strokes (including the one being drawn)
                     MarkupStrokesView(session: session, image: preview, imageRect: rect)
                     if session.tab == .crop {
-                        CropOverlay(session: session, imageRect: rect)
+                        // Not until the preview is drawn uncropped (the frame would be placed on the cropped image)
+                        if session.isPreviewUncropped {
+                            CropOverlay(session: session, imageRect: rect)
+                        }
                     } else if session.tab == .markup, session.isPreviewOriented {
                         // Not until the preview is turned as the edits are (strokes would land in the wrong place)
                         MarkupInputView(session: session, imageRect: rect)

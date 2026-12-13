@@ -52,7 +52,7 @@ extension ViewerModel {
 
     /// Saves the edited image as a copy, choosing the name and format. Ends editing once saved (the original file isn't changed)
     func saveEditedCopy() {
-        guard let session = editSession, !session.isSaving else { return }
+        guard let session = editSession, !session.isSaving, !session.isWaitingForSubject else { return }
         // Close the Colors panel for the background color when saving (so it doesn't get in the way of the save dialog)
         ColorPanel.shared.close()
         let original = session.original

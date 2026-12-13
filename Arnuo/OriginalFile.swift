@@ -7,8 +7,12 @@ import Foundation
 final class OriginalFile: @unchecked Sendable {
     /// The location when editing started
     let url: URL
-    /// The volume holding the file (decides whether to close it when a volume is ejected)
+    /// The volume holding the file (decides whether to close it when a volume is ejected).
+    /// For a symbolic link, the volume of the file it points to (the one that's open)
     private let volume: URL?
+    /// Whether it was opened through a symbolic link. Its location is then the link's: the open file's own path
+    /// is the target's, which isn't where the image was opened from
+    private let isLink: Bool
 
     // Protected by lock (saving happens on a background thread, eject notifications on the main thread)
     private let lock = NSLock()
@@ -19,7 +23,9 @@ final class OriginalFile: @unchecked Sendable {
 
     init(url: URL) {
         self.url = url
-        volume = (try? url.resourceValues(forKeys: [.volumeURLKey]))?.volume
+        isLink = ViewerModel.isSymbolicLink(url)
+        let file = isLink ? url.resolvingSymlinksInPath() : url
+        volume = (try? file.resourceValues(forKeys: [.volumeURLKey]))?.volume
         descriptor = Darwin.open(url.path, O_RDONLY | O_CLOEXEC)
     }
 
@@ -69,6 +75,9 @@ final class OriginalFile: @unchecked Sendable {
             // After closing (after an eject), use the original location if the file is still there
             return detachedCopy == nil && FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
+        // Opened through a symbolic link: the link's location while it still points to the open file
+        // (a renamed or removed link can't be followed; then the contents are read from the open file)
+        if isLink { return isOpenFile(at: url.path) ? url : nil }
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         if fcntl(descriptor, F_GETPATH, &buffer) != -1 {
             // Read up to the terminating 0 as a UTF-8 string

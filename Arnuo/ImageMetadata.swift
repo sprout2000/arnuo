@@ -18,7 +18,8 @@ struct ImageInfo {
     static func load(_ url: URL) async -> ImageInfo {
         await Task.detached(priority: .utility) {
             // URL caches the values it read, so read them again to get the size after an overwrite
-            var url = url
+            // For a symbolic link, the file it points to (the link's own size and kind would be shown otherwise)
+            var url = url.resolvingSymlinksInPath()
             url.removeAllCachedResourceValues()
             let values = try? url.resourceValues(forKeys: [.localizedTypeDescriptionKey, .fileSizeKey])
             let kind = values?.localizedTypeDescription ?? url.pathExtension.uppercased()

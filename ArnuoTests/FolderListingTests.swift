@@ -106,19 +106,27 @@ struct FolderListingTests {
         #expect(model.index == 1)
     }
 
-    @Test("A symbolic link to an image is listed (in name order, with its own identifier); links to folders and broken links aren't")
-    func listsSymbolicLinksToImages() throws {
+    @Test("Symbolic links are listed only when named (opened through), and only when they point to an image file")
+    func listsOnlyNamedSymbolicLinks() throws {
         let folder = try TemporaryFolder()
         let target = try folder.writeImage("b.png")
         try folder.writeImage("a.png")
         try folder.writeImage("d.png")
         let fm = FileManager.default
         try fm.createSymbolicLink(at: folder.file("c.png"), withDestinationURL: target)
+        try fm.createSymbolicLink(at: folder.file("e.png"), withDestinationURL: target)
         try folder.makeFolder("album")
         try fm.createSymbolicLink(at: folder.file("folder.png"), withDestinationURL: folder.file("album"))
         try fm.createSymbolicLink(at: folder.file("broken.png"), withDestinationURL: folder.file("missing.png"))
 
-        let listing = try #require(ViewerModel.listFolder(folder.url))
+        // Without names, no links are listed (their targets aren't checked)
+        let plain = try #require(ViewerModel.listFolder(folder.url))
+        #expect(plain.files.map(\.lastPathComponent) == ["a.png", "b.png", "d.png"])
+
+        // A named link is listed in name order, with its own identifier (ignoring letter case in the name);
+        // links to folders and broken links aren't, even when named
+        let listing = try #require(ViewerModel.listFolder(folder.url,
+                                                          includingLinks: ["C.png", "folder.png", "broken.png"]))
         #expect(listing.files.map(\.lastPathComponent) == ["a.png", "b.png", "c.png", "d.png"])
         let link = try #require(listing.files.first { $0.lastPathComponent == "c.png" })
         let original = try #require(listing.files.first { $0.lastPathComponent == "b.png" })
@@ -142,8 +150,27 @@ struct FolderListingTests {
         #expect(model.open(url: folder.file("c.png")))
         #expect(model.files.map(\.lastPathComponent) == ["a.png", "b.png", "c.png", "d.png"])
         #expect(model.currentURL?.lastPathComponent == "c.png")
-        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(model.listedLinkNames == ["c.png"])
+        model.applyFolderListing(ViewerModel.listFolder(folder.url, includingLinks: model.listedLinkNames))
         #expect(model.currentURL?.lastPathComponent == "c.png")
         #expect(model.files.count == 4)
+    }
+
+    @MainActor
+    @Test("An image opened with its name in different letter case is listed once, at its place")
+    func opensNameInDifferentCase() throws {
+        let folder = try TemporaryFolder()
+        try folder.writeImage("a.png")
+        try folder.writeImage("photo.png")
+        try folder.writeImage("z.png")
+        // Only on case-insensitive disks (the usual setting) does the differently written name open the file
+        guard FileManager.default.fileExists(atPath: folder.file("PHOTO.png").path) else { return }
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        folder.closesBeforeRemoval(model)
+
+        #expect(model.open(url: folder.file("PHOTO.png")))
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "photo.png", "z.png"])
+        #expect(model.index == 1)
     }
 }
