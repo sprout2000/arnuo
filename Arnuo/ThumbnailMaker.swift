@@ -26,7 +26,7 @@ final class ThumbnailMaker<Option: Hashable & Sendable> {
 
     private var isNeeded = false
     private var isMaking = false
-    private var made: (settings: EditSettings, hasMask: Bool)?
+    private var made: (settings: EditSettings, hasMask: Bool, hasEnhancement: Bool)?
 
     init(content: @escaping @MainActor () -> Content?,
          render: @escaping @Sendable (CGImage, Content) -> [Option: SendableImage],
@@ -47,7 +47,9 @@ final class ThumbnailMaker<Option: Hashable & Sendable> {
         guard isNeeded, let content = content() else { return }
         isNeeded = false
         let hasMask = content.mask != nil
-        if let made, made.settings == content.base, made.hasMask == hasMask { return }
+        // Made again once the preview's Auto Enhance analysis is known (until then they're analyzed on their own)
+        let hasEnhancement = content.enhancement != nil
+        if let made, made.settings == content.base, made.hasMask == hasMask, made.hasEnhancement == hasEnhancement { return }
         isMaking = true
         let render = render
         let maxPixel = Self.sourcePixels(crop: content.base.crop)
@@ -58,7 +60,7 @@ final class ThumbnailMaker<Option: Hashable & Sendable> {
             }.value
             guard let self else { return }
             self.isMaking = false
-            self.made = (content.base, hasMask)
+            self.made = (content.base, hasMask, hasEnhancement)
             self.publish(images.mapValues(\.cgImage))
             if self.isNeeded { self.make() }
         }

@@ -611,12 +611,14 @@ final class ViewerModel: ObservableObject {
     /// Where a listed image is now: the same URL, or the one it was renamed or moved to (by file identifier).
     /// nil if it's no longer listed (internal so tests can use it)
     func listedURL(of url: URL, identifier: UInt64?) -> URL? {
-        // The same name holding another file (names swapped, or another file renamed over it) isn't that image
-        if files.contains(url), identifier == nil || fileIdentifiers[url] == nil || fileIdentifiers[url] == identifier {
+        let isListed = files.contains(url)
+        if isListed, identifier == nil || fileIdentifiers[url] == nil || fileIdentifiers[url] == identifier {
             return url
         }
-        guard let identifier else { return nil }
-        return files.first { fileIdentifiers[$0] == identifier }
+        // The same name holding another file: if the image moved to another name (names swapped, or another file
+        // renamed over it), that one. Otherwise it was saved over in place by another app (a new file under the same name)
+        if let identifier, let moved = files.first(where: { fileIdentifiers[$0] == identifier }) { return moved }
+        return isListed ? url : nil
     }
 
     private func trash(_ url: URL) {
@@ -709,7 +711,12 @@ final class ViewerModel: ObservableObject {
     /// The wait after rotating before making the file for sharing (seconds)
     private static let shareDelay: TimeInterval = 0.4
 
-    /// The folder for files for sharing. Leftovers from the previous launch are removed on first use
+    /// Removes files for sharing left from the previous launch (called at launch)
+    nonisolated static func removeLeftoverShareFiles() {
+        _ = shareRoot
+    }
+
+    /// The folder for files for sharing. Leftovers from the previous launch are removed on first use (at launch)
     nonisolated private static let shareRoot: URL = {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ArnuoShare", isDirectory: true)
         try? FileManager.default.removeItem(at: url)

@@ -71,9 +71,16 @@ extension ViewerModel {
     }
 
     /// Saves an image scaled down to the given size (the original file isn't changed).
-    /// The image is the one the Resize Image panel was opened for (even if the shown image changed meanwhile)
-    func saveResized(_ url: URL, width: Int, height: Int) {
-        guard canExport else { return }
+    /// The image is the one the Resize Image panel was opened for (even if the shown image changed meanwhile),
+    /// followed by its file identifier if it was renamed while the panel was open
+    func saveResized(_ url: URL, identifier: UInt64?, width: Int, height: Int) {
+        guard !isComparing, !isSlideshowRunning, !isEditing else { return }
+        let url = listedURL(of: url, identifier: identifier) ?? url
+        // If it's gone meanwhile (e.g. deleted, or its disk ejected), say so rather than doing nothing
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            showMissingAlert(for: url)
+            return
+        }
         let quarterTurns = rotation(of: url)
         let maxPixel = max(width, height)
         presentSavePanel(for: url, size: (width, height), export: { destination, format in

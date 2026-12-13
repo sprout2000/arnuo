@@ -95,4 +95,14 @@ struct ImageDecodingTests {
         let thumbnail = try #require(await Thumbnailer.thumbnail(for: url))
         #expect(max(thumbnail.size.width, thumbnail.size.height) <= Thumbnailer.defaultMaxPixel)
     }
+
+    @Test("Images read with NSImage (such as GIF) are made at most the asked size for processing (the editor's preview)")
+    func processingImageIsLimited() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("big.gif", width: 3000, height: 1000, type: .gif)
+        let decoded = try #require(CanvasView.decodeImage(at: url, maxPixel: 2048))
+        let image = try #require(decoded.processingImage(maxPixel: 2048))
+        #expect(image.width == 2048)
+        #expect(abs(image.height - 683) <= 1)
+    }
 }

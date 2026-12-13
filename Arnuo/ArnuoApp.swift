@@ -325,6 +325,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Launch with the chosen mode (the first time, follow the system setting)
         AppearanceMode.current.apply()
+        // Rotated copies made for sharing aren't needed after quitting; remove those left from the previous launch
+        DispatchQueue.global(qos: .utility).async { ViewerModel.removeLeftoverShareFiles() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

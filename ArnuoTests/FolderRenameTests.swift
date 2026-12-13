@@ -92,6 +92,28 @@ struct FolderRenameTests {
         }
     }
 
+    @Test("Renaming the folder doesn't give its images the rotation of same-named images in a folder opened before")
+    func renamingFolderIgnoresOtherFoldersRotations() async throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.makeFolder("first")
+        let album = try root.makeFolder("album")
+        try root.writeImage("first/x.png")
+        try root.writeImage("album/x.png")
+        try root.writeImage("album/y.png")
+        model.open(url: root.file("first/x.png"))
+        model.rotateRight()
+        model.open(url: root.file("album/y.png"))
+
+        try FileManager.default.moveItem(at: album, to: root.file("renamed"))
+        try await waitUntilFolder(is: "renamed")
+        model.previous()
+
+        #expect(model.currentURL?.lastPathComponent == "x.png")
+        #expect(model.currentURL?.deletingLastPathComponent().lastPathComponent == "renamed")
+        #expect(model.currentRotation == 0)
+    }
+
     @Test("Renaming the shown image keeps showing the same image, with its rotation")
     func keepsCurrentImageAfterFileRename() async throws {
         let root = try TemporaryFolder()
@@ -316,5 +338,24 @@ struct FolderRenameTests {
         model.applyFolderListing(ViewerModel.listFolder(root.url))
 
         #expect(model.listedURL(of: a, identifier: identifier)?.lastPathComponent == "b.png")
+    }
+
+    @Test("An image saved over by another app (a new file under the same name) is still found by its name")
+    func listedURLKeepsImageSavedOver() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        model.open(url: root.file("a.png"))
+        let a = try #require(model.currentURL)
+        let identifier = try #require(model.fileIdentifiers[a])
+
+        // Saved the usual way: written to a new file, then renamed over the old one
+        try root.writeImage("new.tmp")
+        try rename(root.file("new.tmp"), to: root.file("a.png"))
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+
+        #expect(model.fileIdentifiers[a] != identifier)
+        #expect(model.listedURL(of: a, identifier: identifier) == a)
     }
 }

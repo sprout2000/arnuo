@@ -76,9 +76,12 @@ final class EditSession: ObservableObject {
         },
         render: { small, content in
             var result: [EditFilter: SendableImage] = [:]
+            // Until the preview's analysis is known, analyze once for all the filters (it doesn't depend on the filter)
+            let enhancement = content.enhancement ?? (content.base.autoEnhance
+                ? EditRenderer.analyzeAutoEnhancement(small, content.base, mask: content.mask?.cgImage) : nil)
             for filter in EditFilter.allCases {
                 result[filter] = EditRenderer.render(small, content.base.withFilter(filter), mask: content.mask?.cgImage,
-                                                     enhancement: content.enhancement).map(SendableImage.init)
+                                                     enhancement: enhancement).map(SendableImage.init)
             }
             return result
         },
@@ -193,7 +196,8 @@ final class EditSession: ObservableObject {
         Task { [weak self] in
             let loaded = await Task.detached(priority: .userInitiated) { () -> SendableImage? in
                 guard let decoded = CanvasView.decodeImage(at: url, maxPixel: EditSession.previewPixelLength),
-                      let cgImage = decoded.processingImage else { return nil }
+                      // GIF, SVG and ICO aren't scaled down when decoded, so make them the preview size here
+                      let cgImage = decoded.processingImage(maxPixel: EditSession.previewPixelLength) else { return nil }
                 return SendableImage(cgImage: cgImage)
             }.value
             guard let self else { return }
@@ -244,6 +248,8 @@ final class EditSession: ObservableObject {
             self.isRendering = false
             if let enhancement, cached == nil {
                 self.autoEnhancement = (settings.autoEnhanceAnalysisKey, mask != nil, enhancement)
+                // Filter thumbnails made before this was known analyzed on their own: make them with this one
+                if self.tab == .filter { self.scheduleFilterThumbnails() }
             }
             if let rendered {
                 self.preview = rendered.cgImage

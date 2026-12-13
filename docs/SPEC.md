@@ -153,7 +153,8 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **Prefetching:** The images before and after the current one are loaded in the background. Only the current image and its two neighbors (three images) are kept in memory.
 - **Camera RAW:** The preview embedded by the camera (if its long side is 1024 pixels or more) is shown first and replaced when the RAW development finishes. The zoom level and position are kept.
 - **SVG, ICO and ICNS:**
-  - SVG images are redrawn for the current zoom level.
+  - SVG images are redrawn for the current zoom level. While zooming or resizing, the last drawing is stretched, and it's redrawn once the size stops changing.
+  - An SVG whose size can't be read can't be opened.
   - ICO and ICNS files use the largest image they contain.
 - **Exif orientation:** Photos are shown in the orientation recorded in them.
 
@@ -164,7 +165,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **APNG and WebP:** Frame compositing, frame durations and the loop count follow the file.
   - After a pause, playback continues from the frame where it stopped, with the plays it has left.
   - Once it has played as many times as the file says, it stays on its last frame and doesn't start over after a pause.
-  - A GIF without a `.gif` extension is played by ImageIO too; how many times it plays is left to ImageIO.
+  - A GIF without a `.gif` extension is played the same way as other GIFs.
 - **Pausing:** Playback stops in these cases and resumes when they end:
   - While hidden under the editor
   - While the window can't be seen (minimized to the Dock, hidden with ⌘H, fully covered by other windows, or on another Space)
@@ -183,7 +184,8 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **Moving:** Moves to the previous or next image. It doesn't wrap from the last image to the first (except in a slideshow).
 - **Transition:** Chosen in Settings:
   - None
-  - Slide: 0.25 seconds. A two-finger swipe on a trackpad also moves between images.
+  - Slide: 0.25 seconds. A two-finger swipe on a trackpad also moves between images (not while the next image is still loading).
+  - With Reduce Motion on in System Settings, Slide is shown as a crossfade, also after a swipe.
   - Crossfade: the default.
 - **Holding a key:** When a held key repeats, images are switched without the transition.
 - **Missing images:** If the image to move to is missing, it's removed from the list and the next image in the same direction (forward or backward) is shown.
@@ -291,7 +293,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 ### 12.2 Resize Image
 
 - **Size:** Enter the width or height, or choose 25%, 50% or 75%. The aspect ratio is kept, and the image can't be made larger than the original.
-- **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open.
+- **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open. If it's renamed meanwhile, it's found by its file identifier; if it's gone, Arnuo says so.
 - **Typed values:** A value typed without pressing Return is used when Save… is clicked.
 - **File name:** `name-WIDTHxHEIGHT.ext` is suggested.
 
@@ -354,7 +356,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
   - Reset on the left.
   - The tabs in the center. When the window is narrow, the tabs show icons only, and the tab's name appears when the pointer is over its icon.
   - Cancel and Save as Copy… on the right.
-- **Preview:** Made with a long side of 2048 pixels.
+- **Preview:** Made with a long side of 2048 pixels (also for GIF, SVG, ICO and ICNS).
   - While a slider keeps moving, a new render doesn't start until the previous one finishes.
   - Transparent areas are shown with a checkerboard.
 - **Side panel:** 300 pt wide, and scrolls.

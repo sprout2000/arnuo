@@ -93,6 +93,13 @@ struct FileSupportTests {
         #expect(ViewerModel.isReadableImage(url))
     }
 
+    @Test("An SVG without a usable size isn't decoded for display (it would have no size to place)")
+    func svgWithoutSizeIsNotDecoded() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeText("empty.svg", #"<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"></svg>"#)
+        #expect(CanvasView.decodeImage(at: url) == nil)
+    }
+
     @Test("An .svg file without <svg can't be read")
     func svgWithoutTagIsNotReadable() throws {
         let folder = try TemporaryFolder()

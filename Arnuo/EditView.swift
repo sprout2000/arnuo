@@ -141,8 +141,9 @@ private struct EditPreview: View {
                     // The image and the markup strokes (including the one being drawn)
                     MarkupStrokesView(session: session, image: preview, imageRect: rect)
                     if session.tab == .crop {
-                        // Not until the preview is drawn uncropped (the frame would be placed on the cropped image)
-                        if session.isPreviewUncropped {
+                        // Not until the preview is drawn uncropped and turned as the edits are (right after rotating or flipping,
+                        // the frame would be placed on the previous preview, and a drag would give the wrong crop)
+                        if session.isPreviewUncropped, session.isPreviewOriented {
                             CropOverlay(session: session, imageRect: rect)
                         }
                     } else if session.tab == .markup, session.isPreviewOriented {

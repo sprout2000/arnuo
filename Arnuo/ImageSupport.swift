@@ -71,6 +71,19 @@ extension CanvasView.DecodedImage {
         var rect = CGRect(origin: .zero, size: size)
         return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
     }
+
+    /// The CGImage used for processing, with its long side at most maxPixel.
+    /// Images read with NSImage are drawn at the smaller size directly (rather than drawing them in full first)
+    func processingImage(maxPixel: Int) -> CGImage? {
+        if let cgImage { return ViewerModel.scaled(cgImage, maxPixel: maxPixel) }
+        let longest = max(size.width, size.height)
+        let ratio = longest > CGFloat(maxPixel) ? CGFloat(maxPixel) / longest : 1
+        var rect = CGRect(x: 0, y: 0, width: max(1, (size.width * ratio).rounded()),
+                          height: max(1, (size.height * ratio).rounded()))
+        // NSImage may still hand back a larger image (e.g. an icon's larger size), so scale it down if needed
+        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+            .flatMap { ViewerModel.scaled($0, maxPixel: maxPixel) }
+    }
 }
 
 extension CGImage {

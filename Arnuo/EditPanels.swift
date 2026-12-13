@@ -44,7 +44,8 @@ struct CropPanel: View {
                 HStack {
                     Text("Straighten").font(.headline)
                     Spacer()
-                    Text(verbatim: String(format: "%.1f°", session.settings.straighten))
+                    // With the language's decimal separator (e.g. 5,0° in German)
+                    Text(verbatim: session.settings.straighten.formatted(.number.precision(.fractionLength(1))) + "°")
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
@@ -174,22 +175,28 @@ private struct ThumbnailChoice: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                ZStack {
-                    if let thumbnail {
-                        if showsTransparency { Checkerboard() }
-                        Image(decorative: thumbnail, scale: 1)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Color.secondary.opacity(0.15)
-                        if isLoading { ProgressView().controlSize(.small) }
+                // The cell takes the column's width; the thumbnail fills it and is cut off
+                // (laid out as an overlay, so a wide image or crop doesn't widen the cell)
+                Color.clear
+                    .frame(height: 80)
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        ZStack {
+                            if let thumbnail {
+                                if showsTransparency { Checkerboard() }
+                                Image(decorative: thumbnail, scale: 1)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                Color.secondary.opacity(0.15)
+                                if isLoading { ProgressView().controlSize(.small) }
+                            }
+                        }
                     }
-                }
-                .frame(height: 80)
-                .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 3))
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 3))
                 Text(title)
                     .font(.caption)
                     .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
