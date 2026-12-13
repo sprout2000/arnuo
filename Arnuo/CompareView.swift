@@ -11,15 +11,22 @@ struct CompareView: View {
 
     var body: some View {
         let urls = model.compareURLs
+        // Identify the images by file identifier, so renaming one keeps its view as it is
+        // (by URL if two share one, e.g. hard links to the same file)
+        let fileIdentities = urls.map { model.imageIdentity(of: $0) }
+        let identities = Set(fileIdentities).count == urls.count ? fileIdentities : urls.map { AnyHashable($0) }
+        let ids = Dictionary(zip(urls, identities), uniquingKeysWith: { first, _ in first })
         VStack(spacing: Self.spacing) {
-            // Rows by position and images by URL, so adding or removing an image keeps the others' views
+            // Rows by position and images by identity, so adding or removing an image keeps the others' views
             // (identifying a row by its images would make every pane, and load every image, again)
             let rows = Self.rows(of: urls)
             ForEach(rows.indices, id: \.self) { index in
                 HStack(spacing: Self.spacing) {
-                    ForEach(rows[index], id: \.self) { url in
+                    ForEach(rows[index].map { ComparedImage(url: $0, id: ids[$0] ?? AnyHashable($0)) }) { image in
+                        let url = image.url
                         ComparePane(url: url,
                                     modified: model.modificationDates[url],
+                                    identity: model.fileIdentifiers[url],
                                     rotation: model.rotation(of: url),
                                     // The first image is the target of the bottom toolbar's zoom level and of keyboard actions
                                     isPrimary: url == urls.first,
@@ -30,8 +37,15 @@ struct CompareView: View {
             }
         }
         .padding(Self.spacing)
-        // When the compared images change, fit them all to the window again (to align how they look)
-        .onChange(of: urls) { sync.resetAll() }
+        // When the compared images change, fit them all to the window again (to align how they look).
+        // Not when one is only renamed
+        .onChange(of: identities) { sync.resetAll() }
+    }
+
+    /// A compared image, identified by its file identifier (or its URL if that isn't known)
+    private struct ComparedImage: Identifiable {
+        let url: URL
+        let id: AnyHashable
     }
 
     /// The space between the images and around them. Shows the images as large as possible
@@ -80,6 +94,7 @@ final class CompareZoomSync: ObservableObject {
 private struct ComparePane: NSViewRepresentable {
     let url: URL
     let modified: Date?
+    let identity: UInt64?
     let rotation: Int
     let isPrimary: Bool
     let sync: CompareZoomSync
@@ -103,15 +118,18 @@ private struct ComparePane: NSViewRepresentable {
     }
 
     private func update(_ view: CanvasView) {
-        view.quarterTurns = rotation
-        view.source = .init(url: url, modified: modified)
+        view.show(.init(url: url, modified: modified, identity: identity), quarterTurns: rotation)
         if isPrimary {
             // Show the first image's scale in the bottom toolbar's zoom level and slider.
             // Zooming with the keys or the toolbar applies to this image, and the others follow it
             view.onZoomStateChange = { [weak model] scale, minScale, maxScale in
                 model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
             }
-            model.canvas = view
+            // When it has just become the first image (the previous first one was unchecked), show its scale
+            if model.canvas !== view {
+                model.canvas = view
+                view.reportZoomState()
+            }
         } else {
             view.onZoomStateChange = nil
         }

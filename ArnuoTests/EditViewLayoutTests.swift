@@ -88,4 +88,36 @@ struct EditViewLayoutTests {
             #expect(session.displayedCrop == CGRect(x: 0.1, y: 0.2, width: 0.5, height: 0.6))
         }
     }
+
+    @Test("Markup follows the geometry the preview was drawn with, until the new preview arrives")
+    @MainActor
+    func markupFollowsPreview() async throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png", width: 400, height: 200), quarterTurns: 0)
+        session.tab = .markup
+        try await waitUntil { session.previewGeometry == session.currentGeometry }
+        #expect(session.isPreviewOriented)
+
+        // Right after cropping, the preview still shows the whole image
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let half = CGRect(x: 0, y: 0, width: 0.5, height: 1)
+        session.settings.crop = half
+        #expect(session.displayedCrop == whole)
+        try await waitUntil { session.displayedCrop == half }
+
+        // Right after rotating, markup can't be drawn until the preview is turned too
+        session.tab = .crop
+        session.rotate(by: 1)
+        #expect(!session.isPreviewOriented)
+        try await waitUntil { session.isPreviewOriented }
+    }
+
+    /// Waits until the condition holds (up to 5 seconds)
+    @MainActor
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<250 where !condition() {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(condition())
+    }
 }

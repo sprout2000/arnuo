@@ -146,7 +146,8 @@ private struct EditPreview: View {
                     MarkupStrokesView(session: session, imageRect: rect)
                     if session.tab == .crop {
                         CropOverlay(session: session, imageRect: rect)
-                    } else if session.tab == .markup {
+                    } else if session.tab == .markup, session.isPreviewOriented {
+                        // Not until the preview is turned as the edits are (strokes would land in the wrong place)
                         MarkupInputView(session: session, imageRect: rect)
                     }
                 } else if session.failedToLoad {
@@ -352,9 +353,10 @@ struct MarkupMapping {
 }
 
 extension EditSession {
-    /// Which part of the uncropped image is shown (the whole image on the Crop & Rotate tab)
+    /// Which part of the uncropped image the preview shows (the whole image on the Crop & Rotate tab).
+    /// Right after cropping, the preview may still show the previous crop, so markup follows the preview
     var displayedCrop: CGRect {
-        tab == .crop ? CGRect(x: 0, y: 0, width: 1, height: 1) : settings.crop
+        previewGeometry?.crop ?? currentGeometry.crop
     }
 }
 

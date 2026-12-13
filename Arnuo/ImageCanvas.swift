@@ -5,6 +5,8 @@ struct ImageCanvas: NSViewRepresentable {
     let url: URL?
     /// The file's modification date. Reload the image when it's overwritten
     let modified: Date?
+    /// The file identifier. When only the name changes, the image is kept as it is (not reloaded)
+    var identity: UInt64? = nil
     let rotation: Int
     /// The height of what is overlaid at the top (the top toolbar on macOS 26 and later)
     var topInset: CGFloat = 0
@@ -27,8 +29,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.prefetchCandidates = { [weak model] in model?.prefetchCandidates() ?? [] }
         view.onUserZoom = { [weak model] in model?.zoom.noteUserZoom() }
         view.onSwipeCommit = { [weak model] direction in model?.swipe(direction) ?? false }
-        view.quarterTurns = rotation
-        view.source = .init(url: url, modified: modified)
+        view.show(.init(url: url, modified: modified, identity: identity), quarterTurns: rotation)
         view.topInset = topInset
         view.bottomInset = bottomInset
         view.zoomLocked = zoomLocked
@@ -38,8 +39,7 @@ struct ImageCanvas: NSViewRepresentable {
     }
 
     func updateNSView(_ view: CanvasView, context: Context) {
-        view.quarterTurns = rotation
-        view.source = .init(url: url, modified: modified)
+        view.show(.init(url: url, modified: modified, identity: identity), quarterTurns: rotation)
         view.topInset = topInset
         view.bottomInset = bottomInset
         view.zoomLocked = zoomLocked   // No zooming during a slideshow

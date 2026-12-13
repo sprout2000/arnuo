@@ -10,11 +10,50 @@ final class CanvasView: NSView {
     struct Source: Equatable {
         var url: URL?
         var modified: Date?
+        /// The file identifier (inode). A file renamed or moved with its folder keeps it
+        var identity: UInt64?
+
+        /// Whether it's the same image, also when only renamed (same file identifier and modification date)
+        /// (only the file identifier changing, e.g. once the folder has been listed, is the same image too)
+        func isSameImage(as other: Source) -> Bool {
+            if self == other { return true }
+            guard let url, let otherURL = other.url, modified == other.modified else { return false }
+            if url == otherURL { return true }
+            guard let identity else { return false }
+            return identity == other.identity
+        }
     }
 
     var source = Source() {
-        didSet { if source != oldValue { loadImage() } }
+        didSet {
+            guard source != oldValue else { return }
+            // When it was only renamed, keep showing it as it is (without reloading or resetting the zoom)
+            if source.isSameImage(as: oldValue), let old = oldValue.url, let new = source.url {
+                if new != old { renameLoaded(from: old, to: new) }
+            } else {
+                loadImage()
+            }
+        }
     }
+
+    /// Shows an image with its rotation. A newly loaded image takes its rotation when it appears
+    /// (the image still shown while it loads keeps its own); for the same image, the rotation applies right away
+    func show(_ newSource: Source, quarterTurns turns: Int) {
+        if newSource.isSameImage(as: source) {
+            source = newSource
+            if pendingQuarterTurns != nil {
+                pendingQuarterTurns = turns   // Still loading: apply it when it appears
+            } else {
+                quarterTurns = turns
+            }
+        } else {
+            pendingQuarterTurns = turns
+            source = newSource
+        }
+    }
+
+    /// The rotation of the image being loaded (set when it appears). nil when not waiting for one
+    private var pendingQuarterTurns: Int?
     private var url: URL? { source.url }
 
     private var image: NSImage? {
@@ -89,10 +128,18 @@ final class CanvasView: NSView {
     /// The load number. If the image switches while loading in the background, the stale result is discarded
     private var loadGeneration = 0
 
-    /// The on-screen rotation (90° steps, clockwise positive). The file isn't changed
-    var quarterTurns: Int = 0 {
-        didSet { if quarterTurns != oldValue { applyRotation() } }
+    /// The on-screen rotation (90° steps, clockwise positive). The file isn't changed.
+    /// Setting it rotates the image shown right away
+    var quarterTurns: Int {
+        get { shownQuarterTurns }
+        set {
+            pendingQuarterTurns = nil
+            guard newValue != shownQuarterTurns else { return }
+            shownQuarterTurns = newValue
+            applyRotation()
+        }
     }
+    private var shownQuarterTurns = 0
 
     /// Called when the current scale or its possible minimum (fit) or maximum changes (for the slider)
     var onZoomStateChange: ((_ scale: CGFloat, _ minScale: CGFloat, _ maxScale: CGFloat) -> Void)?
@@ -355,6 +402,25 @@ final class CanvasView: NSView {
         }
     }
 
+    /// When the shown image was renamed (or its folder moved): keeps it, and moves what's loaded to the new name
+    private func renameLoaded(from old: URL, to new: URL) {
+        // If it's still loading, load it again from the new name (the old name may no longer open)
+        guard displayedGeneration == loadGeneration else {
+            loadImage()
+            return
+        }
+        func renamed(_ key: DecodedKey) -> DecodedKey {
+            key.url == old ? DecodedKey(url: new, modified: key.modified, limit: key.limit) : key
+        }
+        decodedCache = Dictionary(decodedCache.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        prefetching = Dictionary(prefetching.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Reports the current scale to onZoomStateChange (e.g. when this image becomes the compare view's first image)
+    func reportZoomState() {
+        notifyScale()
+    }
+
     /// Replaces the RAW preview with the developed image (keeping the scale and position)
     private func replaceRawPreview(with decoded: DecodedImage) {
         showingRawPreview = false
@@ -379,6 +445,11 @@ final class CanvasView: NSView {
         cancelZoomAnimation()
         zoomFactor = 1
         offset = .zero
+        // The new image's rotation (set along with the image, so the previous image isn't shown turned)
+        if let turns = pendingQuarterTurns {
+            pendingQuarterTurns = nil
+            shownQuarterTurns = turns
+        }
         isFrameAnimated = decoded?.isAnimated ?? false
         frameOrientation = decoded?.frameOrientation ?? 1
         image = decoded?.image

@@ -26,6 +26,37 @@ final class EditSession: ObservableObject {
     }
     /// The image to show (uncropped on the Crop & Rotate tab)
     @Published private(set) var preview: CGImage?
+    /// The geometry the preview was drawn with. Rendering takes a moment, so right after cropping or rotating
+    /// the preview can still show the previous geometry; markup is placed on what's actually shown
+    @Published private(set) var previewGeometry: PreviewGeometry?
+
+    /// The crop, rotation, flips and straightening an image is drawn with
+    struct PreviewGeometry: Equatable {
+        /// Which part of the uncropped image is shown
+        var crop: CGRect
+        var quarterTurns: Int
+        var flipHorizontal: Bool
+        var flipVertical: Bool
+        var straighten: Double
+
+        /// Whether the image is turned the same way (only the crop may differ)
+        func isOriented(like other: PreviewGeometry) -> Bool {
+            quarterTurns == other.quarterTurns && flipHorizontal == other.flipHorizontal
+                && flipVertical == other.flipVertical && straighten == other.straighten
+        }
+    }
+
+    /// The geometry the preview has once the current edits are drawn
+    var currentGeometry: PreviewGeometry {
+        PreviewGeometry(crop: tab == .crop ? CGRect(x: 0, y: 0, width: 1, height: 1) : settings.crop,
+                        quarterTurns: settings.quarterTurns, flipHorizontal: settings.flipHorizontal,
+                        flipVertical: settings.flipVertical, straighten: settings.straighten)
+    }
+
+    /// Whether the preview is turned as the current edits are (markup can be drawn on it)
+    var isPreviewOriented: Bool {
+        previewGeometry?.isOriented(like: currentGeometry) ?? false
+    }
     /// The filter thumbnails (small images)
     @Published private(set) var filterThumbnails: [EditFilter: CGImage] = [:]
     /// The background option thumbnails (small images). Only As Is until the people and objects are found
@@ -83,6 +114,8 @@ final class EditSession: ObservableObject {
     @Published var markupSize: Double = 4
     /// The stroke being drawn (added to the edits when finished)
     @Published private(set) var currentStroke: MarkupStroke?
+    /// The eraser's previous position while dragging (nil when not erasing)
+    private var lastEraserPoint: CGPoint?
 
     /// The state of finding the people and objects in the photo
     enum SubjectState { case notStarted, detecting, ready, notFound }
@@ -161,6 +194,7 @@ final class EditSession: ObservableObject {
         isRendering = true
         let settings = settings
         let applyCrop = tab != .crop
+        let geometry = currentGeometry
         let mask = subjectMask
         let cached = currentAutoEnhancement
         Task { [weak self] in
@@ -182,7 +216,10 @@ final class EditSession: ObservableObject {
             if let enhancement, cached == nil {
                 self.autoEnhancement = (settings.autoEnhanceAnalysisKey, mask != nil, enhancement)
             }
-            if let rendered { self.preview = rendered.cgImage }
+            if let rendered {
+                self.preview = rendered.cgImage
+                self.previewGeometry = geometry
+            }
             if self.needsRender { self.startRender() }
         }
     }
@@ -316,7 +353,9 @@ final class EditSession: ObservableObject {
     /// - Parameter point: Relative to the uncropped image
     func drawMarkup(at point: CGPoint) {
         if markupTool == .eraser {
-            eraseStrokes(near: point)
+            // Erase along the line from the previous position too, so a quick sweep doesn't jump over strokes
+            eraseStrokes(from: lastEraserPoint ?? point, to: point)
+            lastEraserPoint = point
             return
         }
         if currentStroke == nil {
@@ -328,6 +367,7 @@ final class EditSession: ObservableObject {
 
     /// Adds the finished stroke to the edits
     func endMarkup() {
+        lastEraserPoint = nil
         guard let stroke = currentStroke else { return }
         currentStroke = nil
         settings.strokes.append(stroke)
@@ -343,20 +383,55 @@ final class EditSession: ObservableObject {
         settings.strokes = []
     }
 
-    /// Erases the strokes touching that point
-    private func eraseStrokes(near point: CGPoint) {
+    /// Erases the strokes touching the eraser's path from one position to the next
+    private func eraseStrokes(from start: CGPoint, to end: CGPoint) {
         // Compare distances with the long side as 1, evening out the different horizontal and vertical scales
         let aspect = geometryAspect
-        let sx: CGFloat = aspect >= 1 ? 1 : aspect
-        let sy: CGFloat = aspect >= 1 ? 1 / aspect : 1
-        let radius: CGFloat = 0.015
-        let remaining = settings.strokes.filter { stroke in
-            let reach = radius + CGFloat(stroke.width) / 2
-            return !stroke.points.contains { p in
-                hypot((p.x - point.x) * sx, (p.y - point.y) * sy) < reach
-            }
+        let scale = CGSize(width: aspect >= 1 ? 1 : aspect, height: aspect >= 1 ? 1 / aspect : 1)
+        let remaining = settings.strokes.filter {
+            !Self.eraser(from: start, to: end, touches: $0, radius: Self.eraserRadius, scale: scale)
         }
         if remaining.count != settings.strokes.count { settings.strokes = remaining }
+    }
+
+    /// The eraser's radius (relative to the long side)
+    nonisolated static let eraserRadius: CGFloat = 0.015
+
+    /// Whether the eraser moving from start to end touches the stroke. Measures the distance to the lines
+    /// between the stroke's points, not only to the points (a quick stroke has its points far apart)
+    /// (internal so tests can use it)
+    nonisolated static func eraser(from start: CGPoint, to end: CGPoint, touches stroke: MarkupStroke,
+                                   radius: CGFloat, scale: CGSize) -> Bool {
+        func scaled(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * scale.width, y: p.y * scale.height) }
+        let reach = radius + CGFloat(stroke.width) / 2
+        let a = scaled(start), b = scaled(end)
+        let points = stroke.points.map(scaled)
+        guard let first = points.first else { return false }
+        if points.count == 1 { return distance(from: first, toSegment: a, b) < reach }
+        return zip(points, points.dropFirst()).contains { p, q in
+            segmentDistance(a, b, p, q) < reach
+        }
+    }
+
+    /// The shortest distance between two line segments
+    nonisolated private static func segmentDistance(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint, _ d: CGPoint) -> CGFloat {
+        func cross(_ o: CGPoint, _ p: CGPoint, _ q: CGPoint) -> CGFloat {
+            (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x)
+        }
+        // They cross
+        let d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d)
+        if ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)) { return 0 }
+        return min(distance(from: a, toSegment: c, d), distance(from: b, toSegment: c, d),
+                   distance(from: c, toSegment: a, b), distance(from: d, toSegment: a, b))
+    }
+
+    /// The shortest distance from a point to a line segment
+    nonisolated private static func distance(from p: CGPoint, toSegment a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let lengthSquared = dx * dx + dy * dy
+        guard lengthSquared > 0 else { return hypot(p.x - a.x, p.y - a.y) }
+        let t = min(max(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSquared, 0), 1)
+        return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
     }
 
     // MARK: Background

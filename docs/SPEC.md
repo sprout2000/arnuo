@@ -194,7 +194,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 | An image that isn't shown disappears | It's removed from the list silently |
 | The shown image disappears | The next image still in the folder (or the last one, if none is left after it) is shown |
 | An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again |
-| An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display, rotation and comparison |
+| An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display (without reloading it or resetting the zoom and position), rotation and comparison |
 | The folder is moved | Arnuo follows it to its new location and keeps showing it |
 | The folder is moved to the Trash | Treated as deleted, and the list is emptied. Both the home folder's `.Trash` and an external disk's `.Trashes` are recognized |
 | The folder is gone or its disk is ejected | The list is emptied at once, without a warning for each image |

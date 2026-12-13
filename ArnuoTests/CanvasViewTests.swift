@@ -169,6 +169,48 @@ struct CanvasViewTests {
         #expect(isClose(canvas.displayScale, 0.2))
     }
 
+    @Test("Moving to another image keeps the shown image unturned until the new one appears with its rotation")
+    func rotationComesWithNewImage() async throws {
+        let fixture = try await makeCanvas()
+        let canvas = fixture.canvas
+        let next = try fixture.folder.writeImage("next.png", width: 4000, height: 3000)
+        canvas.show(.init(url: next, modified: nil), quarterTurns: 1)
+        // Still showing the previous image, not turned (4000 × 3000 fitted into 1000 × 800 is 25%)
+        #expect(canvas.quarterTurns == 0)
+        #expect(isClose(canvas.displayScale, 0.25))
+        for _ in 0..<250 where canvas.quarterTurns != 1 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        // The new image appears turned (3000 × 4000 fitted is 20%)
+        #expect(canvas.quarterTurns == 1)
+        #expect(isClose(canvas.displayScale, 0.2))
+
+        // For the same image, the rotation applies right away
+        canvas.show(.init(url: next, modified: nil), quarterTurns: 2)
+        #expect(canvas.quarterTurns == 2)
+    }
+
+    @Test("Renaming the shown image keeps it as it is, without reloading or resetting the zoom")
+    func renameKeepsView() async throws {
+        let fixture = try await makeCanvas()
+        let canvas = fixture.canvas
+        let url = fixture.folder.file("image.png")
+        // The file identifier becomes known (e.g. once the folder is listed). It's the same image
+        canvas.show(.init(url: url, modified: nil, identity: 42), quarterTurns: 0)
+        canvas.zoom(by: 2, animated: false)
+        let renamed = fixture.folder.file("renamed.png")
+        try FileManager.default.moveItem(at: url, to: renamed)
+        canvas.show(.init(url: renamed, modified: nil, identity: 42), quarterTurns: 0)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(isClose(canvas.zoomLevel, 2))
+
+        // Another file (a different identifier) is loaded and fitted again
+        let other = try fixture.folder.writeImage("other.png", width: 4000, height: 3000)
+        canvas.show(.init(url: other, modified: nil, identity: 7), quarterTurns: 0)
+        try await waitUntilFitted(canvas)
+        #expect(canvas.isFittedToWindow)
+    }
+
     /// Waits until the animation returns to fit to window
     private func waitUntilFitted(_ canvas: CanvasView) async throws {
         for _ in 0..<100 where !canvas.isFittedToWindow {
