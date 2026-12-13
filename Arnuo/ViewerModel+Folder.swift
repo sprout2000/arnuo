@@ -24,11 +24,12 @@ extension ViewerModel {
             at: folder, includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
         let keySet = Set(keys)
-        // The names are kept as NSString: sorting compares them tens of thousands of times for thousands of images,
-        // and comparing Swift Strings converts both to NSString on every comparison
-        var entries: [(url: URL, name: NSString)] = []
+        var entries: [(url: URL, name: String)] = []
         var dates: [URL: Date] = [:]
         var identifiers: [URL: UInt64] = [:]
+        // The listed URLs are made again from their paths. The ones the folder listing returns are backed by NSURL,
+        // and comparing or hashing those (done for every image whenever the folder changes) takes several times longer
+        let folderPath = folder.path
         entries.reserveCapacity(urls.count)
         dates.reserveCapacity(urls.count)
         identifiers.reserveCapacity(urls.count)
@@ -38,11 +39,13 @@ extension ViewerModel {
                   values.isRegularFile == true,
                   // Don't list files that aren't on the Mac, such as in iCloud Drive
                   values.ubiquitousItemDownloadingStatus != .notDownloaded else { continue }
-            entries.append((url, url.lastPathComponent as NSString))
-            if let date = values.contentModificationDate { dates[url] = date }
-            if let identifier = values.fileIdentifier { identifiers[url] = identifier }
+            let name = url.lastPathComponent
+            let listed = URL(fileURLWithPath: (folderPath as NSString).appendingPathComponent(name), isDirectory: false)
+            entries.append((listed, name))
+            if let date = values.contentModificationDate { dates[listed] = date }
+            if let identifier = values.fileIdentifier { identifiers[listed] = identifier }
         }
-        entries.sort { $0.name.localizedStandardCompare($1.name as String) == .orderedAscending }
+        entries.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return FolderListing(files: entries.map(\.url), dates: dates, identifiers: identifiers)
     }
 

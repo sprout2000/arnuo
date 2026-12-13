@@ -32,7 +32,7 @@ struct PerformanceTests {
 
     private func report(_ label: String, count: Int, _ elapsed: Duration) {
         let ms = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
-        let name = label.padding(toLength: 30, withPad: " ", startingAt: 0)
+        let name = label.padding(toLength: 32, withPad: " ", startingAt: 0)
         print("[perf] \(String(format: "%5d", count)) images  \(name) \(String(format: "%9.2f", ms)) ms")
     }
 
@@ -121,7 +121,7 @@ struct PerformanceTests {
             for url in urls { _ = try? url.resourceValues(forKeys: keySet) }
         }
 
-        // Sorting by name: comparing Swift Strings (before) and NSStrings (listFolder now)
+        // Sorting by name, comparing Swift Strings and NSStrings
         let names = urls.map(\.lastPathComponent).shuffled()
         measure("sort names (String)", count: count) {
             _ = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -132,7 +132,13 @@ struct PerformanceTests {
         }
         let listing = try #require(measure("listFolder", count: count) { ViewerModel.listFolder(folder.url) })
 
-        // The basic steps applying a listing goes through, each over every image
+        // Comparing and hashing the URLs the folder listing returns (NSURL-backed), which listFolder made again from paths before
+        let urlsAgain = try FileManager.default.contentsOfDirectory(
+            at: folder.url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])
+        measure("compare two lists (folder URLs)", count: count) { _ = urls == urlsAgain }
+        measure("Set of the list (folder URLs)", count: count) { _ = Set(urls) }
+
+        // The basic steps applying a listing goes through, each over every image (with listFolder's URLs)
         let other = try #require(ViewerModel.listFolder(folder.url))
         measure("compare two lists", count: count) { _ = listing.files == other.files }
         measure("compare two date tables", count: count) { _ = listing.dates == other.dates }
