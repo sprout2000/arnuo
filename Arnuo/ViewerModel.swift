@@ -115,7 +115,28 @@ final class ViewerModel: ObservableObject {
     }
 
     /// The main window showing the image (so key handling applies only to this window)
-    weak var viewerWindow: NSWindow?
+    weak var viewerWindow: NSWindow? {
+        didSet { if viewerWindow !== oldValue { observeSheets(of: viewerWindow) } }
+    }
+    /// Observers of sheets (alerts) starting and ending on the image window
+    private var sheetObservers: [NSObjectProtocol] = []
+
+    /// When a sheet starts or ends on the image window, tells the views to update.
+    /// isSheetShown reads the window's attached sheet, which isn't published, so menu items disabled while an alert
+    /// was shown would otherwise stay disabled after it closes, until something else changed
+    private func observeSheets(of window: NSWindow?) {
+        sheetObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        sheetObservers = []
+        guard let window else { return }
+        sheetObservers = [NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                // After the sheet has been attached or removed, so isSheetShown reads the new state
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated { self?.objectWillChange.send() }
+                }
+            }
+        }
+    }
 
     /// The zoom state. It changes about 60 times a second while zooming, so it's an object separate from ViewerModel,
     /// and only the views that show the scale (the zoom level field, the slider, the full screen pop-up) are updated

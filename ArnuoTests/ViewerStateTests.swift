@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import Foundation
 import Testing
 import UniformTypeIdentifiers
@@ -217,6 +219,32 @@ struct ViewerStateTests {
         zoom.noteUserZoom()
         #expect(zoom.userZoomCount == 2)
         #expect(zoom.scale == 1)   // The scale doesn't change
+    }
+
+    @Test("A sheet ending on the image window updates the views, so menu items disabled during an alert are enabled again")
+    func sheetEndUpdatesViews() async throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        model.viewerWindow = window
+        var changes = 0
+        let subscription = model.objectWillChange.sink { changes += 1 }
+        defer { subscription.cancel() }
+
+        NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: window)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(changes >= 1)
+
+        // Another window's sheets don't matter, and the old window isn't observed after the image window changes
+        let other = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+                             styleMask: [.titled], backing: .buffered, defer: true)
+        other.isReleasedWhenClosed = false
+        model.viewerWindow = other
+        changes = 0
+        NotificationCenter.default.post(name: NSWindow.didEndSheetNotification, object: window)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(changes == 0)
+        model.viewerWindow = nil
     }
 }
 

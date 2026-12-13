@@ -416,8 +416,9 @@ final class CanvasView: NSView {
 
     /// When the shown image was renamed (or its folder moved): keeps it, and moves what's loaded to the new name
     private func renameLoaded(from old: URL, to new: URL) {
-        // If it's still loading, load it again from the new name (the old name may no longer open)
-        guard displayedGeneration == loadGeneration else {
+        // If it's still loading, load it again from the new name (the old name may no longer open).
+        // The same for a RAW file showing its embedded preview: its development is still reading the old name
+        guard displayedGeneration == loadGeneration, !showingRawPreview else {
             loadImage()
             return
         }
