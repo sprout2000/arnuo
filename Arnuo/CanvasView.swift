@@ -83,6 +83,8 @@ final class CanvasView: NSView {
         guard zoomTimer == nil, resetTimer == nil else { return false }
         return abs(zoomFactor - 1) < 1e-6
     }
+    /// Whether a zoom animation is running
+    var isZoomAnimating: Bool { zoomTimer != nil }
     private var offset: CGPoint = .zero
     private var lastDragPoint: CGPoint = .zero
     nonisolated(unsafe) private var animationTimer: Timer?
@@ -346,9 +348,18 @@ final class CanvasView: NSView {
         return Int(max(size.width, size.height) * scale)
     }
 
+    /// The loading started for the shown image (decoding, the RAW preview and the full-size image).
+    /// Cancelled when moving to another image, so decoding that's still waiting its turn doesn't run
+    private var loadTasks: [Task<Void, Never>] = []
+
     private func loadImage() {
         loadGeneration += 1
         let generation = loadGeneration
+        // Stop loading the previous image. Holding a key to step through images would otherwise queue up
+        // a decode for every image passed, and the image finally stopped at would wait behind them
+        loadTasks.forEach { $0.cancel() }
+        loadTasks = []
+        cancelUnwantedPrefetches()
         guard let url else {
             displayedGeneration = generation
             apply(nil)
@@ -366,22 +377,22 @@ final class CanvasView: NSView {
         // RAW takes time to develop, so show the embedded preview (the JPEG made by the camera) first,
         // and replace it when development finishes
         if ViewerModel.rawExtensions.contains(url.pathExtension.lowercased()) {
-            Task { [weak self] in
-                let preview = await Task.detached(priority: .medium) {
+            loadTasks.append(Task { [weak self] in
+                let preview = await CanvasView.inBackground(priority: .medium) {
                     CanvasView.decodeRawPreview(at: url, maxPixel: limit)
-                }.value
+                }
                 // If development finished first, don't use the preview
                 guard let self, generation == self.loadGeneration,
                       self.displayedGeneration != generation, let preview else { return }
                 self.displayedGeneration = generation
                 self.apply(preview, isRawPreview: true)
-            }
+            })
         }
         // ImageIO may wait on its internal .default work while decoding.
         // A higher priority here would cause priority inversion, so use the same .medium (equivalent to .default)
         // If it's still being prefetched (moved to a neighbor right away), wait for that instead of loading it twice
         let prefetched = prefetching[key]
-        Task { [weak self] in
+        loadTasks.append(Task { [weak self] in
             let decoded: DecodedImage?
             if let prefetched {
                 decoded = await prefetched.value
@@ -399,7 +410,7 @@ final class CanvasView: NSView {
                 self.apply(decoded)
             }
             self.prefetchNeighbors()
-        }
+        })
     }
 
     /// When the shown image was renamed (or its folder moved): keeps it, and moves what's loaded to the new name
@@ -596,7 +607,7 @@ final class CanvasView: NSView {
         let generation = loadGeneration
         // ImageIO may wait on its internal .default work while decoding.
         // A higher priority here would cause priority inversion, so use the same .medium (equivalent to .default)
-        Task { [weak self] in
+        loadTasks.append(Task { [weak self] in
             // Up to the size the GPU can handle (16384 pixels on the long side)
             let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: CanvasView.maxTextureLength,
                                                               priority: .medium)
@@ -607,7 +618,7 @@ final class CanvasView: NSView {
             self.isReducedImage = false
             self.loadedPixelLength = decoded.loadedPixelLength
             self.needsDisplay = true
-        }
+        })
     }
 
     /// The largest image the GPU can handle at once (long side in pixels)
@@ -617,7 +628,21 @@ final class CanvasView: NSView {
     /// ImageIO may wait on its internal .default work while decoding, so the priority is .medium (equivalent to .default) or lower
     nonisolated private static func decodeInBackground(at url: URL, maxPixel: Int?,
                                                        priority: TaskPriority) async -> DecodedImage? {
-        await Task.detached(priority: priority) { decodeImage(at: url, maxPixel: maxPixel) }.value
+        await inBackground(priority: priority) { decodeImage(at: url, maxPixel: maxPixel) }
+    }
+
+    /// Runs work on a background thread. If the caller is cancelled before the work starts, it doesn't run (returns nil).
+    /// Work already running finishes (ImageIO can't be stopped midway), but its result is discarded by the caller
+    nonisolated private static func inBackground<T: Sendable>(priority: TaskPriority,
+                                                              _ work: @escaping @Sendable () -> T?) async -> T? {
+        let task = Task.detached(priority: priority) { () -> T? in
+            Task.isCancelled ? nil : work()
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     /// Reports the current scale and its minimum and maximum (for the zoom level field and the slider)
@@ -776,6 +801,9 @@ final class CanvasView: NSView {
             let dt = min(now - self.zoomAnimationLastTime, 0.05)
             self.zoomAnimationLastTime = now
             let k = CGFloat(1 - exp(-dt / 0.06))      // Exponential following with a 60ms time constant
+            // If the area changed meanwhile (e.g. the thumbnail strip was hidden or the window resized), keep the target
+            // within the new bounds too. Otherwise the position, held within the bounds, never reaches it and this never ends
+            self.targetOffset = self.clamped(self.targetOffset, scale: self.fitScale * self.targetZoom)
             // Interpolate the factor in log space (zooming in and out feel equally fast)
             self.zoomFactor = exp(log(self.zoomFactor) + (log(self.targetZoom) - log(self.zoomFactor)) * k)
             self.offset.x += (self.targetOffset.x - self.offset.x) * k
@@ -1473,6 +1501,19 @@ final class CanvasView: NSView {
     private var prefetching: [DecodedKey: Task<DecodedImage?, Never>] = [:]
 
     /// Loads the current image's neighbors in the background. Releases images other than the current one and its neighbors (to save memory)
+    /// Cancels prefetching images that are no longer the shown image or its neighbors
+    /// (when moving on quickly, so images passed aren't decoded)
+    private func cancelUnwantedPrefetches() {
+        guard !prefetching.isEmpty else { return }
+        let limit = displayPixelLimit
+        var wanted = Set((prefetchCandidates?() ?? []).map { DecodedKey(url: $0.url, modified: $0.modified, limit: limit) })
+        if let url { wanted.insert(DecodedKey(url: url, modified: source.modified, limit: limit)) }
+        for (key, task) in prefetching where !wanted.contains(key) {
+            task.cancel()
+            prefetching[key] = nil
+        }
+    }
+
     private func prefetchNeighbors() {
         let limit = displayPixelLimit
         var wanted: Set<DecodedKey> = []
@@ -1482,16 +1523,18 @@ final class CanvasView: NSView {
         }
         wanted.formUnion(neighbors)
         decodedCache = decodedCache.filter { wanted.contains($0.key) }
+        cancelUnwantedPrefetches()
         for key in neighbors where decodedCache[key] == nil && prefetching[key] == nil {
-            // After the current image's loading (lower priority; no inversion even when waiting on ImageIO's internal work)
-            let task = Task.detached(priority: .utility) {
-                CanvasView.decodeImage(at: key.url, maxPixel: key.limit)
+            // After the current image's loading (lower priority; no inversion even when waiting on ImageIO's internal work).
+            // If it's cancelled (no longer a neighbor) before its turn comes, it isn't decoded
+            let task = Task.detached(priority: .utility) { () -> DecodedImage? in
+                Task.isCancelled ? nil : CanvasView.decodeImage(at: key.url, maxPixel: key.limit)
             }
             prefetching[key] = task
             Task { [weak self] in
                 let decoded = await task.value
                 guard let self else { return }
-                self.prefetching[key] = nil
+                if self.prefetching[key] == task { self.prefetching[key] = nil }
                 // If it moved to another image before loading finished and this is no longer a neighbor (or the shown image), release it
                 let isShown = self.url == key.url && self.source.modified == key.modified
                 let stillWanted = isShown || (self.prefetchCandidates?() ?? []).contains {
