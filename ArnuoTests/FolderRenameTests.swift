@@ -130,7 +130,9 @@ struct FolderRenameTests {
         #expect(model.compareURLs.map(\.lastPathComponent) == ["0.png", "b.png"])   // In thumbnail order
         // The renamed image keeps its ID (so the compare view keeps its view, zoom and position, even though the order changed)
         #expect(Set(model.compareIDs.values) == ids)
-        #expect(model.compareIDs[root.file("0.png")] != nil)
+        // (compare by name: the model's URL can differ in form from the test's, e.g. /private/var and /var)
+        let renamedHasID = model.compareIDs.keys.contains { $0.lastPathComponent == "0.png" }
+        #expect(renamedHasID)
     }
 
     @Test("Each compared image has an ID by URL; unchecking one drops its ID and the others keep theirs")
