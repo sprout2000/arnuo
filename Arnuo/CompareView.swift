@@ -11,18 +11,16 @@ struct CompareView: View {
 
     var body: some View {
         let urls = model.compareURLs
-        // Identify the images by file identifier, so renaming one keeps its view as it is
-        // (by URL if two share one, e.g. hard links to the same file)
-        let fileIdentities = urls.map { model.imageIdentity(of: $0) }
-        let identities = Set(fileIdentities).count == urls.count ? fileIdentities : urls.map { AnyHashable($0) }
-        let ids = Dictionary(zip(urls, identities), uniquingKeysWith: { first, _ in first })
+        // Identify the images by an ID that stays the same when one is renamed or overwritten,
+        // so its view (and the zoom and position) is kept
+        let ids = urls.map { model.compareIDs[$0].map(AnyHashable.init) ?? AnyHashable($0) }
         VStack(spacing: Self.spacing) {
-            // Rows by position and images by identity, so adding or removing an image keeps the others' views
+            // Rows by position and images by ID, so adding or removing an image keeps the others' views
             // (identifying a row by its images would make every pane, and load every image, again)
             let rows = Self.rows(of: urls)
             ForEach(rows.indices, id: \.self) { index in
                 HStack(spacing: Self.spacing) {
-                    ForEach(rows[index].map { ComparedImage(url: $0, id: ids[$0] ?? AnyHashable($0)) }) { image in
+                    ForEach(rows[index].map { ComparedImage(url: $0, id: model.compareIDs[$0].map(AnyHashable.init) ?? AnyHashable($0)) }) { image in
                         let url = image.url
                         ComparePane(url: url,
                                     modified: model.modificationDates[url],
@@ -38,11 +36,11 @@ struct CompareView: View {
         }
         .padding(Self.spacing)
         // When the compared images change, fit them all to the window again (to align how they look).
-        // Not when one is only renamed
-        .onChange(of: identities) { sync.resetAll() }
+        // Not when one is only renamed or overwritten, even if renaming changes the order
+        .onChange(of: Set(ids)) { sync.resetAll() }
     }
 
-    /// A compared image, identified by its file identifier (or its URL if that isn't known)
+    /// A compared image and its ID
     private struct ComparedImage: Identifiable {
         let url: URL
         let id: AnyHashable

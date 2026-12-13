@@ -13,14 +13,15 @@ final class CanvasView: NSView {
         /// The file identifier (inode). A file renamed or moved with its folder keeps it
         var identity: UInt64?
 
-        /// Whether it's the same image, also when only renamed (same file identifier and modification date)
+        /// Whether it's the same image, also when only renamed (same file identifier and modification date,
+        /// and the other name no longer exists; hard links to the same file are separate images)
         /// (only the file identifier changing, e.g. once the folder has been listed, is the same image too)
         func isSameImage(as other: Source) -> Bool {
             if self == other { return true }
             guard let url, let otherURL = other.url, modified == other.modified else { return false }
             if url == otherURL { return true }
-            guard let identity else { return false }
-            return identity == other.identity
+            guard let identity, identity == other.identity else { return false }
+            return !FileManager.default.fileExists(atPath: otherURL.path)
         }
     }
 

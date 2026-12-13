@@ -146,6 +146,7 @@ extension ViewerModel {
         rejectedFiles = movedKeys(rejectedFiles)
         validatedFiles = movedKeys(validatedFiles)
         fileIdentifiers = movedKeys(fileIdentifiers)
+        moveCompareIDs(moved)
         compareSelection = compareSelection.map(moved)
         files = files.map(moved)   // The order doesn't change, so index stays as it is
     }
@@ -221,6 +222,7 @@ extension ViewerModel {
         let oldIndex = index
         if !renamed.isEmpty {
             // Update them before replacing the list (images not in the list drop out of the comparison)
+            moveCompareIDs(renamedURL)
             compareSelection = compareSelection.map(renamedURL)
             rotations = renamedKeys(rotations)
             validatedFiles = renamedKeys(validatedFiles)

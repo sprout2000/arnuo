@@ -204,6 +204,14 @@ struct CanvasViewTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(isClose(canvas.zoomLevel, 2))
 
+        // A hard link to the same file (same identifier, but the other name still exists) is another image
+        let link = fixture.folder.file("link.png")
+        try FileManager.default.linkItem(at: renamed, to: link)
+        canvas.show(.init(url: link, modified: nil, identity: 42), quarterTurns: 0)
+        try await waitUntilFitted(canvas)
+        #expect(canvas.isFittedToWindow)
+        canvas.zoom(by: 2, animated: false)
+
         // Another file (a different identifier) is loaded and fitted again
         let other = try fixture.folder.writeImage("other.png", width: 4000, height: 3000)
         canvas.show(.init(url: other, modified: nil, identity: 7), quarterTurns: 0)
