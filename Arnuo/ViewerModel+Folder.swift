@@ -24,20 +24,25 @@ extension ViewerModel {
             at: folder, includingPropertiesForKeys: keys,
             options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants]) else { return nil }
         let keySet = Set(keys)
-        var entries: [(url: URL, name: String)] = []
+        // The names are kept as NSString: sorting compares them tens of thousands of times for thousands of images,
+        // and comparing Swift Strings converts both to NSString on every comparison
+        var entries: [(url: URL, name: NSString)] = []
         var dates: [URL: Date] = [:]
         var identifiers: [URL: UInt64] = [:]
+        entries.reserveCapacity(urls.count)
+        dates.reserveCapacity(urls.count)
+        identifiers.reserveCapacity(urls.count)
         for url in urls where supportedExtensions.contains(url.pathExtension.lowercased()) {
             guard let values = try? url.resourceValues(forKeys: keySet),
                   // Don't include folders with names like "photos.png" (only files)
                   values.isRegularFile == true,
                   // Don't list files that aren't on the Mac, such as in iCloud Drive
                   values.ubiquitousItemDownloadingStatus != .notDownloaded else { continue }
-            entries.append((url, url.lastPathComponent))
+            entries.append((url, url.lastPathComponent as NSString))
             if let date = values.contentModificationDate { dates[url] = date }
             if let identifier = values.fileIdentifier { identifiers[url] = identifier }
         }
-        entries.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        entries.sort { $0.name.localizedStandardCompare($1.name as String) == .orderedAscending }
         return FolderListing(files: entries.map(\.url), dates: dates, identifiers: identifiers)
     }
 
@@ -203,17 +208,25 @@ extension ViewerModel {
         for (url, date) in rejectedFiles where allDates[url] != date {
             rejectedFiles[url] = nil
         }
-        let list = listed.filter { rejectedFiles[$0] == nil }
-        let dates = allDates.filter { rejectedFiles[$0.key] == nil }
-        // Treat renamed files as the same images (keeping the shown image, the compared images and the rotation)
-        let renamed = Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
+        // (each step below goes through every image, so skip what isn't needed: it runs on every change in the folder)
+        let list = rejectedFiles.isEmpty ? listed : listed.filter { rejectedFiles[$0] == nil }
+        let dates = rejectedFiles.isEmpty ? allDates : allDates.filter { rejectedFiles[$0.key] == nil }
+        let isListChanged = list != files
+        guard isListChanged || dates != modificationDates else {
+            fileIdentifiers = listing.identifiers
+            return
+        }
+        // Treat renamed files as the same images (keeping the shown image, the compared images and the rotation).
+        // Only possible when the list changed (a renamed file leaves the old list and joins the new one)
+        let renamed = isListChanged
+            ? Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
+            : [:]
         fileIdentifiers = listing.identifiers
-        guard list != files || dates != modificationDates else { return }
         modificationDates = dates
         // When the list changes (including overwrites), check the new files' contents in the background
         defer { validateFilesInBackground() }
         // If only overwritten and the order hasn't changed, stop here (thumbnails are remade when the modification date changes)
-        guard list != files else { return }
+        guard isListChanged else { return }
 
         func renamedURL(_ url: URL) -> URL { renamed[url] ?? url }
         func renamedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] {
@@ -232,7 +245,9 @@ extension ViewerModel {
         let oldFiles = files
         files = list
         let remaining = Set(list)
-        rotations = rotations.filter { remaining.contains($0.key) }
+        if !rotations.isEmpty {
+            rotations = rotations.filter { remaining.contains($0.key) }
+        }
         if files.count < 2 { stopSlideshow() }
         if list.isEmpty {
             index = nil
@@ -489,11 +504,15 @@ extension ViewerModel {
             removeFromList(url)
             return
         }
+        // Change local copies and assign them once (each change to a published property notifies the views)
+        var newRotations = rotations, newDates = modificationDates
         for url in gone {
-            rotations[url] = nil
-            modificationDates[url] = nil
+            newRotations[url] = nil
+            newDates[url] = nil
             validatedFiles[url] = nil
         }
+        if newRotations.count != rotations.count { rotations = newRotations }
+        if newDates.count != modificationDates.count { modificationDates = newDates }
         let remaining = files.filter { !gone.contains($0) }
         guard remaining.count != files.count else { return }
         let current = currentURL
@@ -524,7 +543,8 @@ extension ViewerModel {
         validatedFiles[url] = nil
         guard let removed = files.firstIndex(of: url) else { return }
         // If only one compared image is left, end the comparison and show it
-        if let remaining = lastComparedImage(remainingIn: files.filter { $0 != url }) {
+        // (the list without it is made only while comparing: it goes through every image)
+        if isComparing, let remaining = lastComparedImage(remainingIn: files.filter { $0 != url }) {
             files.remove(at: removed)
             index = files.firstIndex(of: remaining)
             return

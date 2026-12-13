@@ -64,6 +64,10 @@ struct PerformanceTests {
             for i in 0..<100 { model.select((i * 37) % count) }
         }
 
+        // The watcher's reread when nothing changed in the images (e.g. Finder writing .DS_Store)
+        let unchanged = ViewerModel.listFolder(folder.url)
+        measure("applyFolderListing (no change)", count: count) { model.applyFolderListing(unchanged) }
+
         // A file added by another app: rereading the folder and applying the result
         try folder.writeImage("ZZZ_added.png")
         let reread = measure("listFolder (after add)", count: count) { ViewerModel.listFolder(folder.url) }
@@ -99,5 +103,46 @@ struct PerformanceTests {
         let thumbStart = clock.now
         for url in around { _ = await Thumbnailer.thumbnail(for: url) }
         report("30 thumbnails (uncached)", count: count, clock.now - thumbStart)
+    }
+
+    @Test("Breakdown of listing and applying a large folder", arguments: [5000])
+    func breakdown(count: Int) throws {
+        let folder = try makeFolder(count: count)
+
+        // Reading the directory alone, with the same prefetched keys as listFolder
+        let keys: [URLResourceKey] = [.isRegularFileKey, .ubiquitousItemDownloadingStatusKey, .contentModificationDateKey,
+                                      .fileIdentifierKey]
+        let urls = try measure("contentsOfDirectory", count: count) {
+            try FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: keys,
+                                                        options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants])
+        }
+        let keySet = Set(keys)
+        measure("resourceValues (all files)", count: count) {
+            for url in urls { _ = try? url.resourceValues(forKeys: keySet) }
+        }
+
+        // Sorting by name: comparing Swift Strings (before) and NSStrings (listFolder now)
+        let names = urls.map(\.lastPathComponent).shuffled()
+        measure("sort names (String)", count: count) {
+            _ = names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        }
+        let nsNames = names.map { $0 as NSString }
+        measure("sort names (NSString)", count: count) {
+            _ = nsNames.sorted { $0.localizedStandardCompare($1 as String) == .orderedAscending }
+        }
+        let listing = try #require(measure("listFolder", count: count) { ViewerModel.listFolder(folder.url) })
+
+        // The basic steps applying a listing goes through, each over every image
+        let other = try #require(ViewerModel.listFolder(folder.url))
+        measure("compare two lists", count: count) { _ = listing.files == other.files }
+        measure("compare two date tables", count: count) { _ = listing.dates == other.dates }
+        measure("Set of the list", count: count) { _ = Set(listing.files) }
+        measure("renamedFiles", count: count) {
+            _ = ViewerModel.renamedFiles(from: listing.files, identifiers: listing.identifiers,
+                                         to: other.files, identifiers: other.identifiers)
+        }
+        measure("look up every date", count: count) {
+            for url in listing.files { _ = listing.dates[url] }
+        }
     }
 }
