@@ -220,14 +220,6 @@ struct ViewerStateTests {
         #expect(zoom.userZoomCount == 2)
         #expect(zoom.scale == 1)   // The scale doesn't change
     }
-}
-
-private extension TemporaryFolder {
-    /// The URLs in the list (they may be written differently from file(_:), such as /private/var/…)
-    @MainActor
-    func fileInList(_ name: String, of model: ViewerModel) -> URL {
-        model.files.first { $0.lastPathComponent == name } ?? file(name)
-    }
 
     @Test("A sheet ending on the image window updates the views, so menu items disabled during an alert are enabled again")
     func sheetEndUpdatesViews() async throws {
@@ -253,5 +245,13 @@ private extension TemporaryFolder {
         try await Task.sleep(for: .milliseconds(100))
         #expect(changes == 0)
         model.viewerWindow = nil
+    }
+}
+
+private extension TemporaryFolder {
+    /// The URLs in the list (they may be written differently from file(_:), such as /private/var/…)
+    @MainActor
+    func fileInList(_ name: String, of model: ViewerModel) -> URL {
+        model.files.first { $0.lastPathComponent == name } ?? file(name)
     }
 }
