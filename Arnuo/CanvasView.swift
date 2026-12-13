@@ -32,7 +32,18 @@ final class CanvasView: NSView {
             guard source != oldValue else { return }
             // When it was only renamed, keep showing it as it is (without reloading or resetting the zoom)
             if source.isSameImage(as: oldValue), let old = oldValue.url, let new = source.url {
-                if new != old { renameLoaded(from: old, to: new) }
+                if new != old {
+                    renameLoaded(from: old, to: new)
+                } else if source.identity != oldValue.identity {
+                    // Only the file identifier became known (or changed): keep what's loaded under it
+                    let oldIdentity = oldValue.identity
+                    func updated(_ key: DecodedKey) -> DecodedKey {
+                        key.url == new && key.identity == oldIdentity
+                            ? DecodedKey(url: new, modified: key.modified, identity: source.identity, limit: key.limit) : key
+                    }
+                    decodedCache = Dictionary(decodedCache.map { (updated($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+                    prefetching = Dictionary(prefetching.map { (updated($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+                }
             } else {
                 loadImage()
             }
@@ -382,7 +393,7 @@ final class CanvasView: NSView {
             return
         }
         let limit = displayPixelLimit
-        let key = DecodedKey(url: url, modified: source.modified, limit: limit)
+        let key = DecodedKey(url: url, modified: source.modified, identity: source.identity, limit: limit)
         // If it's already loaded (prefetched as a neighbor), show it right away
         if let cached = decodedCache[key] {
             displayedGeneration = generation
@@ -438,7 +449,7 @@ final class CanvasView: NSView {
             return
         }
         func renamed(_ key: DecodedKey) -> DecodedKey {
-            key.url == old ? DecodedKey(url: new, modified: key.modified, limit: key.limit) : key
+            key.url == old ? DecodedKey(url: new, modified: key.modified, identity: source.identity, limit: key.limit) : key
         }
         // What was loaded under the new name belongs to the file it replaced (renamed over it), so drop it first
         decodedCache = decodedCache.filter { $0.key.url != new }
@@ -456,7 +467,7 @@ final class CanvasView: NSView {
             fullResolutionRequested = false
             let generation = loadGeneration
             let limit = displayPixelLimit
-            let key = DecodedKey(url: new, modified: source.modified, limit: limit)
+            let key = DecodedKey(url: new, modified: source.modified, identity: source.identity, limit: limit)
             loadTasks.append(Task { [weak self] in
                 let decoded = await CanvasView.decodeInBackground(at: new, maxPixel: limit, priority: .medium)
                 guard let self, generation == self.loadGeneration, let decoded else { return }
@@ -731,17 +742,14 @@ final class CanvasView: NSView {
         if isFrameAnimated { startFrameAnimation() }
     }
 
-    /// How many times an animated image plays, as the file says (nil to repeat forever).
-    /// A GIF without a loop count plays once; APNG and WebP without one, or with 0, repeat forever
+    /// How many times an APNG or animated WebP plays, as the file says (nil to repeat forever, also without a count).
+    /// nil for GIF (read with ImageIO when it has no .gif extension): its loop count is read differently by different apps,
+    /// so how many times it plays is left to ImageIO, as before
     nonisolated static func animationLoopCount(_ source: CGImageSource) -> Int? {
         let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
         let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
         let webP = properties[kCGImagePropertyWebPDictionary] as? [CFString: Any]
-        let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any]
-        let count = png?[kCGImagePropertyAPNGLoopCount] as? Int
-            ?? webP?[kCGImagePropertyWebPLoopCount] as? Int
-            ?? gif?[kCGImagePropertyGIFLoopCount] as? Int
-            ?? (gif != nil ? 1 : 0)
+        let count = png?[kCGImagePropertyAPNGLoopCount] as? Int ?? webP?[kCGImagePropertyWebPLoopCount] as? Int ?? 0
         return count > 0 ? count : nil
     }
 
@@ -1586,13 +1594,22 @@ final class CanvasView: NSView {
     // MARK: - Prefetching neighboring images
 
     /// The neighboring images to prefetch (next and previous, plus the next image to show during a slideshow). The model answers
-    var prefetchCandidates: (() -> [(url: URL, modified: Date?)])?
+    var prefetchCandidates: (() -> [(url: URL, modified: Date?, identity: UInt64?)])?
 
-    /// Identifies a loaded image (the image, its modification date and the size limit it was loaded with)
+    /// Identifies a loaded image (the image, its modification date, its file identifier and the size limit it was loaded with).
+    /// The file identifier tells apart two files whose names were swapped while having the same modification date
     private struct DecodedKey: Hashable {
         let url: URL
         let modified: Date?
+        let identity: UInt64?
         let limit: Int
+    }
+    /// The key of the shown image
+    private func currentKey(limit: Int) -> DecodedKey? {
+        url.map { DecodedKey(url: $0, modified: source.modified, identity: source.identity, limit: limit) }
+    }
+    private func candidateKeys(limit: Int) -> [DecodedKey] {
+        (prefetchCandidates?() ?? []).map { DecodedKey(url: $0.url, modified: $0.modified, identity: $0.identity, limit: limit) }
     }
     /// Loaded images (the current image and its neighbors), shown without waiting when moving to them
     private var decodedCache: [DecodedKey: DecodedImage] = [:]
@@ -1605,8 +1622,8 @@ final class CanvasView: NSView {
     private func cancelUnwantedPrefetches() {
         guard !prefetching.isEmpty else { return }
         let limit = displayPixelLimit
-        var wanted = Set((prefetchCandidates?() ?? []).map { DecodedKey(url: $0.url, modified: $0.modified, limit: limit) })
-        if let url { wanted.insert(DecodedKey(url: url, modified: source.modified, limit: limit)) }
+        var wanted = Set(candidateKeys(limit: limit))
+        if let current = currentKey(limit: limit) { wanted.insert(current) }
         for (key, task) in prefetching where !wanted.contains(key) {
             task.cancel()
             prefetching[key] = nil
@@ -1616,10 +1633,8 @@ final class CanvasView: NSView {
     private func prefetchNeighbors() {
         let limit = displayPixelLimit
         var wanted: Set<DecodedKey> = []
-        if let url { wanted.insert(DecodedKey(url: url, modified: source.modified, limit: limit)) }
-        let neighbors = (prefetchCandidates?() ?? []).map {
-            DecodedKey(url: $0.url, modified: $0.modified, limit: limit)
-        }
+        if let current = currentKey(limit: limit) { wanted.insert(current) }
+        let neighbors = candidateKeys(limit: limit)
         wanted.formUnion(neighbors)
         decodedCache = decodedCache.filter { wanted.contains($0.key) }
         cancelUnwantedPrefetches()
@@ -1635,10 +1650,8 @@ final class CanvasView: NSView {
                 guard let self else { return }
                 if self.prefetching[key] == task { self.prefetching[key] = nil }
                 // If it moved to another image before loading finished and this is no longer a neighbor (or the shown image), release it
-                let isShown = self.url == key.url && self.source.modified == key.modified
-                let stillWanted = isShown || (self.prefetchCandidates?() ?? []).contains {
-                    $0.url == key.url && $0.modified == key.modified
-                }
+                let isShown = self.currentKey(limit: key.limit) == key
+                let stillWanted = isShown || self.candidateKeys(limit: key.limit).contains(key)
                 if stillWanted, let decoded { self.decodedCache[key] = decoded }
             }
         }

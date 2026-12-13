@@ -57,6 +57,8 @@ struct ThumbnailSourceTests {
         #expect(!Thumbnailer.isUsableThumbnail(width: 80, height: 60, imageWidth: 4000, imageHeight: 3000, maxPixel: 200))
         // A small image only needs its own size
         #expect(Thumbnailer.isUsableThumbnail(width: 40, height: 20, imageWidth: 40, imageHeight: 20, maxPixel: 200))
+        // A very narrow image's thumbnail can't match its shape exactly in whole pixels
+        #expect(Thumbnailer.isUsableThumbnail(width: 200, height: 3, imageWidth: 6000, imageHeight: 100, maxPixel: 200))
         // A portrait photo needs a portrait thumbnail
         #expect(!Thumbnailer.isUsableThumbnail(width: 160, height: 120, imageWidth: 3000, imageHeight: 4000, maxPixel: 200))
     }

@@ -145,6 +145,34 @@ struct EditingStateTests {
         #expect(model.editSession === session)
     }
 
+    @Test("Quitting while the edited copy is being written quits once it's saved, and not if saving fails")
+    func quittingWhileSavingWaitsForSave() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.flipHorizontally()
+        var answers: [Bool] = []
+        model.answerTermination = { answers.append($0) }
+
+        session.isSaving = true
+        #expect(model.replyToTermination() == .terminateLater)
+        model.finishSavingEditedCopy(session, saved: false)
+        #expect(answers == [false])
+        #expect(model.editSession === session)   // The edits are kept
+
+        session.isSaving = true
+        #expect(model.replyToTermination() == .terminateLater)
+        model.finishSavingEditedCopy(session, saved: true)
+        #expect(answers == [false, true])
+        #expect(!model.isEditing)
+
+        // A later save doesn't answer again
+        model.startEditing()
+        let next = try #require(model.editSession)
+        next.isSaving = true
+        model.finishSavingEditedCopy(next, saved: true)
+        #expect(answers == [false, true])
+    }
+
     @Test("Without editing, or without edits, quitting and closing don't ask")
     func closingWithoutEditsDoesNotAsk() {
         var asked = false

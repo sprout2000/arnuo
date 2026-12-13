@@ -222,6 +222,10 @@ final class ViewerModel: ObservableObject {
     /// Asks whether to discard the edits when another image is opened while editing (nil shows the dialog).
     /// Tests set it to answer without a dialog
     var discardEditsConfirmation: (() -> Bool)?
+    /// Whether the app quits once the edited copy being written is saved (quitting was asked meanwhile)
+    var quitsAfterSaving = false
+    /// Answers a postponed request to quit (nil answers the app). Tests set it to see the answer
+    var answerTermination: ((Bool) -> Void)?
 
     /// Whether to add opened files to Recent Items (false in tests,
     /// so temporary test files don't appear in Recent Items)
@@ -500,7 +504,7 @@ final class ViewerModel: ObservableObject {
     }
 
     /// The neighboring images to prefetch (next and previous). During a slideshow, the one after the last is the first
-    func prefetchCandidates() -> [(url: URL, modified: Date?)] {
+    func prefetchCandidates() -> [(url: URL, modified: Date?, identity: UInt64?)] {
         // The index may be out of the list's range, e.g. right after the folder's contents shrank
         guard let index, files.indices.contains(index), files.count > 1 else { return [] }
         var indices = [index + 1, index - 1]
@@ -508,7 +512,7 @@ final class ViewerModel: ObservableObject {
         var seen: Set<URL> = [files[index]]
         return indices.compactMap { i in
             guard files.indices.contains(i), seen.insert(files[i]).inserted else { return nil }
-            return (files[i], modificationDates[files[i]])
+            return (files[i], modificationDates[files[i]], fileIdentifiers[files[i]])
         }
     }
 

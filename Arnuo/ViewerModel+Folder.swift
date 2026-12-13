@@ -81,8 +81,12 @@ extension ViewerModel {
         var renamed: [URL: URL] = [:]
         for url in old {
             guard let identifier = oldIdentifiers[url], let newURL = added[identifier], newURL != url else { continue }
-            // The file left this name (the name is gone, or holds another file now)
-            if !newSet.contains(url) || newIdentifiers[url] != identifier { renamed[url] = newURL }
+            // The file left this name: the name is gone, or (names swapped) holds another file that was listed before.
+            // A name that holds a new file while the old one went to a new name is a file saved anew after backing up the old one
+            // (e.g. a.jpg kept as a~.jpg); the shown image stays at its name then
+            if !newSet.contains(url) || (newIdentifiers[url] != identifier && oldSet.contains(newURL)) {
+                renamed[url] = newURL
+            }
         }
         return renamed
     }
