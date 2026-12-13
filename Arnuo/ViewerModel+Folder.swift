@@ -71,6 +71,7 @@ extension ViewerModel {
     nonisolated static func renamedFiles(from old: [URL], identifiers oldIdentifiers: [URL: UInt64],
                                          to new: [URL], identifiers newIdentifiers: [URL: UInt64]) -> [URL: URL] {
         let oldSet = Set(old), newSet = Set(new)
+        let oldIDs = Set(oldIdentifiers.values)
         // Names that are new, or that now hold a different file
         var added: [UInt64: URL] = [:]
         for url in new {
@@ -82,9 +83,9 @@ extension ViewerModel {
         for url in old {
             guard let identifier = oldIdentifiers[url], let newURL = added[identifier], newURL != url else { continue }
             // The file left this name: the name is gone, or (names swapped) holds another file that was listed before.
-            // A name that holds a new file while the old one went to a new name is a file saved anew after backing up the old one
-            // (e.g. a.jpg kept as a~.jpg); the shown image stays at its name then
-            if !newSet.contains(url) || (newIdentifiers[url] != identifier && oldSet.contains(newURL)) {
+            // A name that holds a new file while the old one went to another name is a file saved anew after backing up the old one
+            // (e.g. a.jpg kept as a~.jpg, also replacing an earlier backup); the shown image stays at its name then
+            if !newSet.contains(url) || (newIdentifiers[url].map { $0 != identifier && oldIDs.contains($0) } ?? false) {
                 renamed[url] = newURL
             }
         }
@@ -277,6 +278,7 @@ extension ViewerModel {
                        uniquingKeysWith: { first, _ in first })
         }
         let oldIndex = index
+        let wasComparing = isComparing
         if !renamed.isEmpty {
             // Update them before replacing the list (images not in the list drop out of the comparison)
             moveCompareIDs(renamedOrDropped)
@@ -285,7 +287,9 @@ extension ViewerModel {
             validatedFiles = renamedKeys(validatedFiles)
         }
         // If only one compared image is left, end the comparison and show it
-        let current = lastComparedImage(remainingIn: list) ?? currentURL.map(renamedURL)
+        let current = lastComparedImage(remainingIn: list, wasComparing: wasComparing) ?? currentURL.map(renamedURL)
+        // A compared image another was renamed over dropped out: with one left, the comparison ends
+        if compareSelection.count == 1 { compareSelection = [] }
         let oldFiles = files
         files = list
         let remaining = Set(list)
@@ -370,8 +374,9 @@ extension ViewerModel {
 
     /// If a change to the list leaves only one compared image, that image (end the comparison and show it).
     /// The same as unchecking until only one is left
-    func lastComparedImage(remainingIn list: [URL]) -> URL? {
-        guard isComparing else { return nil }
+    /// - Parameter wasComparing: Whether it was comparing before the selection changed (by default, whether it is now)
+    func lastComparedImage(remainingIn list: [URL], wasComparing: Bool? = nil) -> URL? {
+        guard wasComparing ?? isComparing else { return nil }
         let remaining = compareSelection.filter(list.contains)
         return remaining.count == 1 ? remaining[0] : nil
     }

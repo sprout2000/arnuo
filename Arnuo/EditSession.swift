@@ -285,6 +285,7 @@ final class EditSession: ObservableObject {
 
     /// Rotates the image as shown by quarter turns (positive is clockwise)
     func rotate(by delta: Int) {
+        endMarkup()   // A stroke whose drag didn't end turns with the image too
         var edited = settings
         // The rotation is applied before the flips. With exactly one flip, turning the unflipped image clockwise
         // turns the shown (flipped) image counterclockwise, so turn it the other way
@@ -297,6 +298,7 @@ final class EditSession: ObservableObject {
     }
 
     func flipHorizontally() {
+        endMarkup()
         var edited = settings
         edited.flipHorizontal.toggle()
         Self.mirrorStraighten(&edited)
@@ -307,6 +309,7 @@ final class EditSession: ObservableObject {
     }
 
     func flipVertically() {
+        endMarkup()
         var edited = settings
         edited.flipVertical.toggle()
         Self.mirrorStraighten(&edited)
@@ -320,6 +323,7 @@ final class EditSession: ObservableObject {
     func setStraighten(_ angle: Double) {
         let old = settings.straighten
         guard angle != old else { return }
+        endMarkup()
         if !settings.strokes.isEmpty {
             // The image before straightening, with height 1 (the shape matters, not the size)
             let w = geometryAspect, h: CGFloat = 1
