@@ -71,5 +71,38 @@ struct FolderListingTests {
         #expect(abs(readDate.timeIntervalSince(date)) < 1)
         #expect(listing.dates.keys.contains { $0.lastPathComponent == b.lastPathComponent })
     }
-}
 
+    @Test("Listed URLs equal the folder's own URLs, even for names with spaces, symbols and non-Latin letters")
+    func listedURLsMatchFolderURLs() throws {
+        let folder = try TemporaryFolder()
+        // "café" is written decomposed (e + combining accent), as some apps save names
+        let names = ["写真 1.png", "a#b.png", "100%.png", "cafe\u{301}.png", "plain.png"]
+        for name in names { try folder.writeImage(name) }
+
+        let listing = try #require(ViewerModel.listFolder(folder.url))
+        let listed = Set(listing.files)
+        let fromFolder = try FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: nil)
+        #expect(listed == Set(fromFolder))
+        #expect(listing.dates.count == names.count)
+        #expect(listing.identifiers.count == names.count)
+        for url in fromFolder {
+            #expect(listing.files.contains(url))
+            #expect(listing.dates[url] != nil)
+        }
+    }
+
+    @MainActor
+    @Test("An image with a non-Latin name and a space is selected when opened")
+    func opensNonLatinName() throws {
+        let folder = try TemporaryFolder()
+        try folder.writeImage("写真 1.png")
+        try folder.writeImage("写真 2.png")
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        folder.closesBeforeRemoval(model)
+
+        #expect(model.open(url: folder.file("写真 2.png")))
+        #expect(model.currentURL?.lastPathComponent == "写真 2.png")
+        #expect(model.index == 1)
+    }
+}
