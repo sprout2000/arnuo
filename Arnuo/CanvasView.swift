@@ -380,7 +380,7 @@ final class CanvasView: NSView {
 
     /// Loads the image in the background. The previous image stays shown until it's loaded (no black screen in between, e.g. in a slideshow)
     /// Whether the current image was loaded scaled down to fit the screen (the original size is in baseSize)
-    private var isReducedImage = false
+    private(set) var isReducedImage = false
     /// The long side, in pixels, of the image loaded scaled down
     private var loadedPixelLength: CGFloat = 0
     /// Whether reloading at the original size has started (only once per image)
@@ -691,7 +691,7 @@ final class CanvasView: NSView {
         guard isReducedImage, !isFrameAnimated, !fullResolutionRequested, let url, image != nil,
               // Only for the image shown (not one still loading after moving to another image)
               displayedGeneration == loadGeneration else { return }
-        let backing = window?.backingScaleFactor ?? 2
+        let backing = backingScale
         // The long side of the image as shown on screen at the current scale (screen pixels)
         let fullLength = max(baseSize.width, baseSize.height)
         let shownLength = fullLength * currentScale * backing
@@ -1269,7 +1269,7 @@ final class CanvasView: NSView {
             return
         }
         let rect = imageRect.offsetBy(dx: shift, dy: 0)
-        let backing = window?.backingScaleFactor ?? 2
+        let backing = backingScale
         let unrotated = CGSize(width: baseSize.width * currentScale, height: baseSize.height * currentScale)
         let contents = layerContents(pixelSize: CGSize(width: unrotated.width * backing,
                                                        height: unrotated.height * backing))
@@ -1853,7 +1853,15 @@ final class CanvasView: NSView {
         clampOffset()
         vectorContents = nil  // When the screen resolution changes, redraw SVGs and the like
         needsDisplay = true
+        // Moved to a sharper screen (e.g. from an external display to a Retina one): the image loaded to fit the
+        // other screen may now lack detail at the same size on screen, so reload it at the original size if so
+        loadFullResolutionIfNeeded()
     }
+
+    /// Screen pixels per point. Tests set backingScaleOverride, as a view outside a window has no screen
+    private var backingScale: CGFloat { backingScaleOverride ?? window?.backingScaleFactor ?? 2 }
+    /// Replaces the screen's scale (for tests)
+    var backingScaleOverride: CGFloat?
 
     /// Whether entering or leaving full screen is in progress
     private var isChangingFullScreen = false
