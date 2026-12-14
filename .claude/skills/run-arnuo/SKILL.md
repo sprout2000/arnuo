@@ -60,8 +60,15 @@ xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo -destination 'platform=ma
   Events. Without Accessibility permission for the terminal, it fails with
   `osascriptにはキー操作の送信は許可されません。 (1002)` ("osascript is not
   allowed to send keystrokes"). To grant it: System Settings › Privacy & Security
-  › Accessibility. It never worked in the session that wrote this skill, so to move
-  between images, use `$D open <file>` instead.
+  › Accessibility. Where it isn't granted, use `$D open <file>` to move between
+  images instead.
+- **`key` sends nothing unless Arnuo is in front.** System Events types into
+  whatever app is frontmost, so `key` brings Arnuo forward, waits up to 2 s for it,
+  and otherwise fails with "Arnuo did not come to the front; no key was sent".
+  It accepts only the key names in `driver.sh`'s usage or a single character, and
+  only the modifiers `command`, `option`, `shift` and `control` (for example
+  `$D key right` or `$D key delete command`). Anything else is an error, so
+  nothing is typed letter by letter.
 - **RSS is misleading.** While the 4000×3000 GIF plays, `ps` reports 1.2–1.8 GB,
   but the footprint is about 300 MB. The rest is freed large mallocs that the OS
   can reclaim. Go by the `Footprint` line.

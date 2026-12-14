@@ -5,8 +5,10 @@
 #   launch [file...]      start a new instance of the built app (optionally opening files); remembers its pid
 #                         and first stops the instance an earlier launch started
 #   open <file...>        show files in that instance (the same window), even if other instances run
-#   key <name|char> [mods]  press a key in Arnuo: left right up down space return escape delete, or one character;
-#                         mods: comma list of command,option,shift,control (needs Accessibility for the terminal)
+#   key <name|char> [mods]  press a key in Arnuo: a name (left right up down space return enter tab escape delete
+#                         forwarddelete home end pageup pagedown) or one character; mods: comma list of
+#                         command,option,shift,control. Needs Accessibility for the terminal; sends nothing
+#                         unless Arnuo is frontmost
 #   ss <out.png> [maxpx]  screenshot the Arnuo window (no shadow); with maxpx, also writes <out>-small.png
 #   stats                 CPU %, RSS and the real footprint (RSS overstates: freed large mallocs stay resident)
 #   busy [secs]           sample for secs (default 3): how much of the time the main thread was not idle
@@ -123,15 +125,36 @@ open)
   [ $# -gt 0 ] || { echo "usage: driver.sh open <file...>" >&2; exit 1; }
   p=$(pid); helper opendoc; "$ARNUO_RUN/opendoc" "$p" "$@"; wait_s 1 ;;
 key)
-  p=$(pid); k=$1; mods=${2:-}
+  [ $# -ge 1 ] || { echo "usage: driver.sh key <name|char> [mods]" >&2; exit 1; }
+  k=$1; mods=${2:-}
+  # Check everything before touching the app: an unknown name used to be typed letter by letter
+  # ("home" pressed h, o, m, e: Arnuo shortcuts), and stray modifiers broke the AppleScript.
   case "$k" in
     left) code=123;; right) code=124;; down) code=125;; up) code=126;; space) code=49;;
-    return) code=36;; escape) code=53;; delete) code=51;; *) code="";;
+    return) code=36;; enter) code=76;; tab) code=48;; escape) code=53;; delete) code=51;;
+    forwarddelete) code=117;; home) code=115;; end) code=119;; pageup) code=116;; pagedown) code=121;;
+    *) code=""
+       [ "${#k}" -eq 1 ] || { echo "unknown key '$k': use a key name or one character" >&2; exit 1; } ;;
   esac
-  using=""; [ -n "$mods" ] && using=" using {$(echo "$mods" | sed 's/\([a-z]*\)/\1 down/g')}"
-  if [ -n "$code" ]; then press="key code $code$using"; else press="keystroke \"$k\"$using"; fi
-  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $p) to true" \
-            -e "delay 0.2" -e "tell application \"System Events\" to $press"
+  using=""
+  if [ -n "$mods" ]; then
+    list=""
+    for m in $(echo "$mods" | tr ',' ' '); do
+      case "$m" in command|option|shift|control) list="${list:+$list, }$m down" ;;
+        *) echo "unknown modifier '$m': use command, option, shift or control" >&2; exit 1 ;; esac
+    done
+    using=" using {$list}"
+  fi
+  if [ -n "$code" ]; then press="key code $code$using"
+  else e=${k//\\/\\\\}; e=${e//\"/\\\"}; press="keystroke \"$e\"$using"; fi
+  p=$(pid)
+  # Send only once Arnuo is frontmost: System Events types into whatever app is in front, so a
+  # keystroke such as ⌘Q or ⌘⌫ would otherwise reach the terminal or Finder.
+  osascript -e 'tell application "System Events"' \
+            -e "set proc to first process whose unix id is $p" -e 'set frontmost of proc to true' \
+            -e 'repeat 40 times' -e 'if frontmost of proc then exit repeat' -e 'delay 0.05' -e 'end repeat' \
+            -e 'if not (frontmost of proc) then error "Arnuo did not come to the front; no key was sent" number 1' \
+            -e "$press" -e 'end tell'
   wait_s 0.3 ;;
 ss)
   p=$(pid); helper winid; w=$(winid "$p"); [ -n "$w" ] || { echo "no window on screen" >&2; exit 1; }
@@ -152,5 +175,5 @@ quit)
   if p=$(pid 2>/dev/null); then kill "$p" 2>/dev/null || true; wait_gone "$p"; echo "stopped $p"; else echo "not running"; fi
   rm -f "$PIDFILE" ;;
 *)
-  sed -n '2,15p' "$0"; exit 1 ;;
+  awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0"; exit 1 ;;
 esac
