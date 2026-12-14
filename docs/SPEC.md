@@ -129,7 +129,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 
 - **Listed images:** After opening, Arnuo checks in the background, 20 files at a time, whether each listed file can be read as an image.
   - A file with an image extension whose content can't be read is removed from the list silently.
-  - A removed file isn't listed again when the folder is reread. It's listed again when it's overwritten and its modification date changes, or when it's opened again.
+  - A removed file isn't listed again when the folder is reread. It's listed again when it's overwritten and its modification date changes, when another file replaces it with the same date (e.g. the original restored from a backup; its contents are checked again), or when it's opened again.
 - **The image to show:** Before an image is shown, Arnuo checks that it can be read. If it can't, a warning is shown and it's removed from the list.
 - **SVG:** An SVG file is identified by `<svg` near the beginning of the file, in UTF-8 or UTF-16.
 
