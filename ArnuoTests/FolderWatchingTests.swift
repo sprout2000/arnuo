@@ -176,4 +176,69 @@ struct FolderWatchingTests {
         #expect(model.files.isEmpty)
         #expect(shown.count <= 1)   // Only once, to the image moved to (b.png). No stepping beyond it
     }
+
+    @Test("Changes to a folder opened while an earlier folder's move was being followed aren't lost")
+    func rereadsFolderOpenedWhileFollowingMove() async throws {
+        let other = try TemporaryFolder()
+        try other.writeImage("x.png")
+        model.open(url: folder.file("a.png"))
+        // The watched folder moved: its new location is being listed. Meanwhile an image in another folder is opened
+        model.relocateFolder(to: folder.url)
+        model.open(url: other.file("x.png"))
+        other.closesBeforeRemoval(model)
+        // Stop the watcher, so only the reread after the move can notice the change below
+        model.folderWatcher?.cancel()
+        model.watchedFolderFD = nil
+
+        try other.writeImage("y.png")
+        model.refreshFolder()   // Skipped while the move is followed
+        try await waitUntil { names.contains("y.png") }
+        #expect(names == ["x.png", "y.png"])
+        #expect(currentName == "x.png")
+    }
+
+    @Test("An image moved to the Trash doesn't come back from a reread that listed the folder before")
+    func trashedImageDoesNotComeBack() async throws {
+        model.open(url: folder.file("a.png"))
+        // The listed URL (the folder's path is listed with /private/var for /var)
+        let b = try #require(model.files.first { $0.lastPathComponent == "b.png" })
+        // A reread already under way, which listed the folder while b.png was there
+        let earlier = ViewerModel.listFolder(folder.url)
+        let first = FirstCall()
+        model.listsFolderForReread = { url, links in
+            if first.take() {
+                Thread.sleep(forTimeInterval: 0.1)
+                return earlier
+            }
+            return ViewerModel.listFolder(url, includingLinks: links)
+        }
+        model.refreshFolder()
+
+        // b.png is moved to the Trash (as Move to Trash does, without filling the real Trash)
+        try FileManager.default.removeItem(at: b)
+        model.removeFromList(b)
+        model.discardPendingReread()
+        var cameBack = false
+        let observer = model.$files.sink { files in
+            if files.contains(where: { $0.lastPathComponent == "b.png" }) { cameBack = true }
+        }
+        defer { observer.cancel() }
+
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(!cameBack)
+        #expect(names == ["a.png", "c.png"])
+    }
+}
+
+/// True only the first time it's asked (from any thread)
+private final class FirstCall: @unchecked Sendable {
+    private let lock = NSLock()
+    private var called = false
+
+    func take() -> Bool {
+        lock.withLock {
+            defer { called = true }
+            return !called
+        }
+    }
 }

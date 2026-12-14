@@ -114,11 +114,12 @@ extension ViewerModel {
             // Writing a large image takes a few seconds. Disable editing so changes made meanwhile aren't lost when it closes
             session.isSaving = true
         }, export: { destination, format in
-            // Read the original from its open contents, even if it was renamed or deleted while editing
-            guard let source = original.readableURL() else { return false }
-            defer { if source.isTemporary { try? FileManager.default.removeItem(at: source.url.deletingLastPathComponent()) } }
-            return EditRenderer.export(from: source.url, settings: settings, to: destination, format: format,
-                                       previewMask: previewMask?.cgImage)
+            // Read the original from its open contents, even if it was renamed or deleted while editing.
+            // Meanwhile its disk isn't ejected, as it's read several times
+            original.read { source in
+                EditRenderer.export(from: source, settings: settings, to: destination, format: format,
+                                    previewMask: previewMask?.cgImage)
+            } ?? false
         }, completion: { [weak self, weak session] saved in
             guard let self, let session else { return }
             self.finishSavingEditedCopy(session, saved: saved)

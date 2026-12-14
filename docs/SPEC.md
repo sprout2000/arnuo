@@ -434,6 +434,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
   - When editing starts, the original file is kept open.
   - A copy can still be saved if the original is renamed, moved or deleted while editing.
   - Before the disk with the original is ejected, its content is saved aside and the disk is released.
+  - While the edited copy is being saved, the disk with the original isn't ejected: macOS says the disk is in use. It can be ejected once saving ends.
 - **Ending:**
   - Cancel and Esc ask "Discard your edits?" if there are edits.
   - Reset undoes all edits.

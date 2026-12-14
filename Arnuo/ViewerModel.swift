@@ -322,6 +322,12 @@ final class ViewerModel: ObservableObject {
     /// Folders on the Mac and external disks are listed right away. Tests replace it
     var listsFolderInBackground: (URL) -> Bool = { !ViewerModel.isOnLocalVolume($0) }
 
+    /// Lists the folder when it's reread after a change (runs in the background). Tests replace it, e.g. to return a
+    /// listing taken earlier, as a reread that had already listed the folder would
+    var listsFolderForReread: @Sendable (URL, Set<String>) -> FolderListing? = {
+        ViewerModel.listFolder($0, includingLinks: $1)
+    }
+
     /// Whether the folder is on a volume of this Mac (including external disks). false for network volumes
     nonisolated static func isOnLocalVolume(_ folder: URL) -> Bool {
         (try? folder.resourceValues(forKeys: [.volumeIsLocalKey]))?.volumeIsLocal ?? true
@@ -652,6 +658,8 @@ final class ViewerModel: ObservableObject {
         }
         playTrashSound()   // Play the sound only when it was moved to the Trash (not when it failed or was cancelled)
         removeFromList(url)
+        // A reread already under way may have listed the folder before the move, and would put the image back
+        discardPendingReread()
     }
 
     /// The sound for moving to the Trash (the same as dragging to the Trash in the Dock).

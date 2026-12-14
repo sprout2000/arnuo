@@ -148,8 +148,12 @@ extension ViewerModel {
             }.value
             guard let self else { return }
             self.isRelocatingFolder = false
-            // If another folder was opened meanwhile, don't switch
-            guard self.watchedFolder == old else { return }
+            // If another folder was opened meanwhile, don't switch. Reread that one instead: its changes were skipped
+            // while this was being listed (refreshFolder waits for the move)
+            guard self.watchedFolder == old else {
+                if self.watchedFolder != nil { self.scheduleRefresh() }
+                return
+            }
             self.relocateFolder(to: folder, listed: listed ?? [])
             // Reread the new location (the watcher's events during the move may have been skipped)
             self.refreshFolder()
@@ -181,6 +185,13 @@ extension ViewerModel {
         files = files.map(moved)   // The order doesn't change, so index stays as it is
     }
 
+    /// Ignores a reread that's under way and rereads afresh. For when the list was changed after the reread may have
+    /// listed the folder (e.g. an image moved to the Trash), so it doesn't put back what was removed
+    func discardPendingReread() {
+        refreshGeneration += 1
+        if watchedFolder != nil { scheduleRefresh() }
+    }
+
     /// Change notifications keep coming while copying and so on, so reread once things settle
     func scheduleRefresh() {
         refreshWork?.cancel()
@@ -207,10 +218,11 @@ extension ViewerModel {
         }
         refreshGeneration += 1
         let generation = refreshGeneration
+        let list = listsFolderForReread
         Task { [weak self] in
             let links = self?.listedLinkNames ?? []
             let listing = await Task.detached(priority: .userInitiated) {
-                ViewerModel.listFolder(folder, includingLinks: links)
+                list(folder, links)
             }.value
             guard let self, generation == self.refreshGeneration else { return }
             // If the watched folder was switched while reading, read again in the new location
