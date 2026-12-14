@@ -39,8 +39,9 @@ extension ViewerModel {
         identifiers.reserveCapacity(urls.count)
         for url in urls where supportedExtensions.contains(url.pathExtension.lowercased()) {
             guard var values = try? url.resourceValues(forKeys: keySet) else { continue }
-            // The file identifier is the listed file's own (for a symbolic link, the link's, so it's a separate image)
-            let identifier = values.fileIdentifier
+            // The file identifier is the listed file's own (for a symbolic link, the link's, so it's a separate image,
+            // combined with its target's below)
+            var identifier = values.fileIdentifier
             // A symbolic link is listed only when an image was opened through it, and it points to an image file
             // (so the opened image stays listed). Whether it's a file, and its modification date, are the target's
             if values.isSymbolicLink == true {
@@ -49,6 +50,7 @@ extension ViewerModel {
                       let target = try? url.resolvingSymlinksInPath().resourceValues(forKeys: keySet),
                       target.isSymbolicLink != true else { continue }
                 values = target
+                identifier = identifier.map { linkIdentifier(link: $0, target: target.fileIdentifier) }
             }
             guard // Don't include folders with names like "photos.png" (only files)
                   values.isRegularFile == true,
@@ -183,6 +185,8 @@ extension ViewerModel {
         moveCompareIDs(moved)
         compareSelection = compareSelection.map(moved)
         files = files.map(moved)   // The order doesn't change, so index stays as it is
+        // A check under way reads the old locations, which are gone: what it hadn't reached would never be checked
+        validateFilesInBackground()
     }
 
     /// Ignores a reread that's under way and rereads afresh. For when the list was changed after the reread may have
@@ -264,24 +268,19 @@ extension ViewerModel {
         let renamed = isListChanged || identifiersChanged
             ? Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
             : [:]
-        if identifiersChanged {
-            // A name that now holds another file (e.g. a copy that kept the old file's date replaced it) hasn't been
-            // checked: its date matching the old file's says nothing about its contents, so forget that the name
-            // was checked (a damaged copy would otherwise stay listed as a blank image). This is done whether or
-            // not other files changed in the same reread. A renamed file's mark moves with it below, so the names
-            // it left keep theirs until then
-            for (url, identifier) in listing.identifiers where renamed[url] == nil && fileIdentifiers[url] != identifier {
-                validatedFiles[url] = nil
-            }
-        }
         guard isListChanged || dates != modificationDates || !renamed.isEmpty else {
-            // Only file identifiers changed: a name now holds another file with the same date.
+            // Only file identifiers changed. Either a name now holds another file with the same date (e.g. a copy
+            // that kept the old file's date replaced it), or a file left out of the list is gone (e.g. moved to the
+            // Trash), which needs nothing more
+            let replaced = identifiersChanged
+                && listing.identifiers.contains { url, new in fileIdentifiers[url].map { $0 != new } ?? false }
             // fileIdentifiers isn't published, so tell the views, which show images by it
-            if identifiersChanged { objectWillChange.send() }
+            if replaced { objectWillChange.send() }
             fileIdentifiers = listing.identifiers
-            if identifiersChanged {
+            if replaced {
                 // A rotated copy for sharing was made from the file that was replaced: make it again
                 prepareShareFile()
+                // The new file hasn't been checked (its check was for the file it replaced): check it like a new file
                 validateFilesInBackground()
             }
             return
@@ -324,6 +323,8 @@ extension ViewerModel {
         if !rotations.isEmpty {
             rotations = rotations.filter { remaining.contains($0.key) }
         }
+        // Checks of files that are gone are dropped too
+        validatedFiles = validatedFiles.filter { remaining.contains($0.key) }
         if files.count < 2 { stopSlideshow() }
         if list.isEmpty {
             index = nil
@@ -338,6 +339,18 @@ extension ViewerModel {
         } else {
             index = 0
         }
+    }
+
+    /// Records that another file now holds a listed image's name, found before the folder reread (which waits for
+    /// changes to settle), e.g. when Move to Trash is confirmed. The image is shown, checked and shared anew, as the
+    /// reread would do
+    func noteReplacedFile(_ url: URL, identifier: UInt64) {
+        guard files.contains(url), fileIdentifiers[url] != identifier else { return }
+        // fileIdentifiers isn't published, so tell the views, which show images by it
+        objectWillChange.send()
+        fileIdentifiers[url] = identifier
+        prepareShareFile()
+        validateFilesInBackground()
     }
 
     /// Removes the listed images that no longer exist, all at once. Used when the folder itself can't be read.
@@ -400,17 +413,24 @@ extension ViewerModel {
             showNotDownloadedAlert(for: url, removedFromList: true)
             return
         }
-        // If the background check already found it readable (and it wasn't overwritten), don't check again
-        let modified = modificationDates[url] ?? .distantPast
-        if validatedFiles[url] == modified { return }
+        // If the background check already found it readable (and it wasn't overwritten or replaced), don't check again
+        let stamp = listedStamp(of: url)
+        if validatedFiles[url] == stamp { return }
         // Check the contents in the background so the screen doesn't freeze on network folders and the like.
         // It may wait on ImageIO's internal work (.default), so fix it at .default to avoid priority inversion
         // (without .enforceQoS, the high priority of the requesting main thread would be inherited)
+        let check = checksImageToShow
         Task { [weak self] in
-            let readable = await Task.detached(priority: .medium) { ViewerModel.isReadableImage(url) }.value
+            let readable = await Task.detached(priority: .medium) { check(url) }.value
             guard let self, self.files.contains(url) else { return }
+            // Another file took its name while it was read (noticed by a reread): the result is about the file that
+            // was there before. Check the one there now, if it's still shown (the background check covers the rest)
+            guard self.listedStamp(of: url) == stamp else {
+                if self.currentURL == url { self.checkCurrentFile() }
+                return
+            }
             if readable {
-                self.validatedFiles[url] = modified
+                self.validatedFiles[url] = stamp
                 return
             }
             // Editing started meanwhile: check it again when editing ends
@@ -517,8 +537,14 @@ extension ViewerModel {
     func validateFilesInBackground() {
         validationGeneration += 1
         let generation = validationGeneration
-        let dates = modificationDates
-        let targets = files.filter { validatedFiles[$0] != (dates[$0] ?? .distantPast) }
+        // Each with the file it's for: a result counts only if the same file is still listed under that name
+        var stamps: [URL: FileStamp] = [:]
+        let targets = files.filter { url in
+            let stamp = listedStamp(of: url)
+            guard validatedFiles[url] != stamp else { return false }
+            stamps[url] = stamp
+            return true
+        }
         guard !targets.isEmpty else { return }
 
         // The background check isn't urgent, so fix it at .utility (so it doesn't inherit the requesting main thread's priority)
@@ -535,8 +561,10 @@ extension ViewerModel {
                 }.value
                 guard let self, generation == self.validationGeneration else { return }
                 for (url, readable) in results {
+                    // Removed from the list, or another file took its name meanwhile (a reread then checks that one)
+                    guard let stamp = stamps[url], self.listedStamp(of: url) == stamp else { continue }
                     if readable {
-                        self.validatedFiles[url] = dates[url] ?? .distantPast
+                        self.validatedFiles[url] = stamp
                     } else if !FileManager.default.fileExists(atPath: url.path) {
                         // Not unreadable but gone (renamed or deleted).
                         // A renamed file is kept as the same image, so don't remove it here; leave it to the folder reread

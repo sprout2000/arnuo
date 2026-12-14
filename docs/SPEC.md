@@ -129,8 +129,9 @@ A rotation set while the folder is being listed is kept. If another image is ope
 
 - **Listed images:** After opening, Arnuo checks in the background, 20 files at a time, whether each listed file can be read as an image.
   - A file with an image extension whose content can't be read is removed from the list silently.
+  - A check counts only for the file it read. A file that later takes a checked image's name (even with the same modification date), or comes back after it was deleted, is checked again.
   - A removed file isn't listed again when the folder is reread. It's listed again when it's overwritten and its modification date changes, when another file replaces it with the same date (e.g. the original restored from a backup; its contents are checked again), or when it's opened again.
-- **The image to show:** Before an image is shown, Arnuo checks that it can be read. If it can't, a warning is shown and it's removed from the list.
+- **The image to show:** Before an image is shown, Arnuo checks that it can be read. If it can't, a warning is shown and it's removed from the list. Opening the shown image again (e.g. from the Finder) after it became unreadable does the same.
 - **SVG:** An SVG file is identified by `<svg` near the beginning of the file, in UTF-8 or UTF-16.
 
 ## 5. Display
@@ -200,7 +201,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 | An image is added | It's added at its place in name order |
 | An image that isn't shown disappears | It's removed from the list silently |
 | The shown image disappears | The next image still in the folder (or the last one, if none is left after it) is shown |
-| An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again. A file that replaces it with the same date (e.g. a copy that kept its date) is noticed by its file identifier, and the image, its thumbnail, the image information, the Exif information and the rotated copy for sharing are made again too. Its contents are checked again, like a new file's, so one that can't be read is removed from the list. On a network volume, opening the image again notices it before the folder is listed |
+| An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again. A file that replaces it with the same date (e.g. a copy that kept its date) is noticed by its file identifier, and the image, its thumbnail, the image information, the Exif information and the rotated copy for sharing are made again too. Its contents are checked again, like a new file's, so one that can't be read is removed from the list. For an image opened through a symbolic link, the file it points to being replaced is noticed the same way at the next reread. On a network volume, opening the image again notices it before the folder is listed |
 | An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display (without reloading it or resetting the zoom and position), rotation and comparison |
 | An image is renamed over another, or two names are swapped | The same: each image keeps its rotation and comparison, and the shown image stays shown. The rotation of a file that was replaced is dropped. When a file is kept under a new name and a new file is saved under its name (a backup), the shown name stays |
 | The folder is moved | Arnuo follows it to its new location and keeps showing it, also when the move happens while the folder is being reread |
@@ -346,6 +347,7 @@ Prints the image in the rotated orientation, with its long side limited to 8192 
 - **Holding the key:** Holding ⌘Delete moves only one image per press; key repeats are ignored.
 - **After moving:** A sound plays (if "Play user interface sound effects" is on in System Settings) and the next image is shown (or the previous one, if it was the last).
 - **Folder just moved:** If the folder was renamed or moved and Arnuo hasn't followed it yet, the image is moved to the Trash from the folder's new location.
+- **Replaced while confirming:** If another file takes the image's name while the confirmation is shown (e.g. another app saves over it), that file isn't moved. It's shown, and Arnuo asks again for it. This is checked on the disk, also before the folder is reread.
 - **Not available:** During a slideshow, while comparing and while editing.
 
 ## 13. Editing

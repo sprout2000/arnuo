@@ -11,6 +11,14 @@ struct FolderListing: Sendable {
     var identifiers: [URL: UInt64] = [:]
 }
 
+/// Which file a content check was for: its modification date and file identifier at the time.
+/// A check counts only while both still match the listed file, so a file that takes a checked one's name
+/// (even with the same date, e.g. a copy that kept its date) or comes back after it was deleted is checked again
+struct FileStamp: Equatable, Sendable {
+    var date: Date
+    var identifier: UInt64?
+}
+
 /// The model holding the screen state. Used only from the UI (SwiftUI and AppKit), so it's on the main actor
 @MainActor
 final class ViewerModel: ObservableObject {
@@ -159,8 +167,8 @@ final class ViewerModel: ObservableObject {
     var isListingOpenedFolder = false
     /// Whether the folder changed while it was being listed (it's reread once the listing is done)
     var refreshSkippedWhileListing = false
-    /// Files whose content was checked and found readable, with their modification dates at the time
-    var validatedFiles: [URL: Date] = [:]
+    /// Files whose content was checked and found readable, with the date and identifier of the file that was read
+    var validatedFiles: [URL: FileStamp] = [:]
     /// Files removed from the list (e.g. unreadable or couldn't be moved to the Trash), with their modification dates at the time.
     /// They aren't added back when the folder is reread (they are again if overwritten with a new modification date,
     /// or if another file replaces them with the same date, which `fileIdentifiers` tells)
@@ -263,9 +271,21 @@ final class ViewerModel: ObservableObject {
             showNotDownloadedAlert(for: url, removedFromList: false)
             return false
         }
+        // Which file is checked, read before it's read: if another file takes its name after that, the check
+        // doesn't count for it (it's checked again once the listing records it)
+        let opened = Self.fileStamp(of: url)
         // Don't open images that can't be read, even with a supported extension
         guard Self.isReadableImage(url) else {
-            showUnreadableAlert(for: url, removedFromList: false)
+            // The shown image itself (e.g. opened again after another file replaced it): remove it from the list here,
+            // as showing it would, so the check under way for it finds it gone and doesn't warn a second time
+            if !isEditing, let shown = currentURL,
+               shown.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path {
+                stopSlideshow()
+                reject(shown)
+                showUnreadableAlert(for: url, removedFromList: true)
+            } else {
+                showUnreadableAlert(for: url, removedFromList: false)
+            }
             return false
         }
         // Opening another image while editing ends the editing (asking first if there are edits)
@@ -301,12 +321,12 @@ final class ViewerModel: ObservableObject {
             // Listing a network folder can take seconds, so show the opened image alone first
             // and add the other images when the folder has been listed in the background
             isListingOpenedFolder = true
-            showOpenedImageAlone(url)
-            listOpenedFolderInBackground(folder, opened: url)
+            showOpenedImageAlone(url, checked: opened)
+            listOpenedFolderInBackground(folder, opened: url, checked: opened)
         } else {
             isListingOpenedFolder = false
             refreshSkippedWhileListing = false
-            applyOpenedListing(Self.listFolder(folder, includingLinks: listedLinkNames), opened: url)
+            applyOpenedListing(Self.listFolder(folder, includingLinks: listedLinkNames), opened: url, checked: opened)
         }
         // For the same folder, keep watching as is (unless the watcher no longer watches it, e.g. after an eject)
         if !isSameFolder || !isWatchingFolder(folder) {
@@ -327,6 +347,14 @@ final class ViewerModel: ObservableObject {
     /// Folders on the Mac and external disks are listed right away. Tests replace it
     var listsFolderInBackground: (URL) -> Bool = { !ViewerModel.isOnLocalVolume($0) }
 
+    /// Set by tests to note the warnings `showWarning` would show, instead of showing them (a sheet, or a dialog that
+    /// waits for a click, would hold up the tests)
+    var notesWarning: ((String) -> Void)?
+
+    /// Checks whether the image to show can be read (runs in the background). Tests replace it, e.g. to hold a check
+    /// until the file it read has been replaced
+    var checksImageToShow: @Sendable (URL) -> Bool = { ViewerModel.isReadableImage($0) }
+
     /// Lists the folder when it's reread after a change (runs in the background). Tests replace it, e.g. to return a
     /// listing taken earlier, as a reread that had already listed the folder would
     var listsFolderForReread: @Sendable (URL, Set<String>) -> FolderListing? = {
@@ -339,13 +367,14 @@ final class ViewerModel: ObservableObject {
     }
 
     /// Shows the opened image alone until its folder has been listed
-    private func showOpenedImageAlone(_ url: URL) {
+    /// - Parameter checked: The file whose content was checked when it was opened
+    private func showOpenedImageAlone(_ url: URL, checked: FileStamp) {
         files = [url]
         // The opened file's identifier, read now like its date: without it, a file that replaced the one shown before
         // under the same name and date would pass for it until the listing is done, and then for the same image again
         fileIdentifiers = Self.fileIdentifier(of: url).map { [url: $0] } ?? [:]
         modificationDates = Self.modificationDates(of: [url])
-        validatedFiles[url] = modificationDates[url] ?? .distantPast   // The opened file has been checked
+        validatedFiles[url] = checked   // The opened file has been checked
         stopSlideshow()
         index = 0
     }
@@ -353,7 +382,7 @@ final class ViewerModel: ObservableObject {
     /// Lists the opened image's folder in the background and adds the other images.
     /// Nothing changes if another image was opened meanwhile. If the opened image was removed meanwhile (moved to the
     /// Trash, or found missing or unreadable), the folder's other images are shown, starting with the one after it
-    private func listOpenedFolderInBackground(_ folder: URL, opened url: URL) {
+    private func listOpenedFolderInBackground(_ folder: URL, opened url: URL, checked: FileStamp) {
         let generation = openGeneration
         Task { [weak self] in
             let links = self?.listedLinkNames ?? []
@@ -365,7 +394,7 @@ final class ViewerModel: ObservableObject {
             if let listing, self.currentURL == url {
                 // Keep the rotation set while the folder was being listed (also when the image was renamed meanwhile)
                 let turns = self.rotations[url]
-                self.applyOpenedListing(listing, opened: url, identifier: self.fileIdentifiers[url])
+                self.applyOpenedListing(listing, opened: url, checked: checked, identifier: self.fileIdentifiers[url])
                 if let turns, let current = self.currentURL {
                     self.rotations[current] = turns
                     if current != url { self.rotations[url] = nil }
@@ -410,10 +439,15 @@ final class ViewerModel: ObservableObject {
         index = after ?? list.count - 1
     }
 
-    /// Lists the images of the opened image's folder and shows the opened image among them
+    /// Lists the images of the opened image's folder and shows the opened image among them.
+    /// Checks of other images made before are kept: each counts only while the listing records the file it read
+    /// (see `FileStamp`), so a file that took a checked one's name meanwhile is checked again
+    /// - Parameter checked: The file whose content was checked when it was opened. It counts as checked only if the
+    ///   listing records that same file (another may have taken its name meanwhile, e.g. while listing a network folder)
     /// - Parameter identifier: The opened file's identifier read when it was opened, for a folder listed in the
     ///   background: if the image was renamed meanwhile, it's shown under its new name (found as a folder reread would)
-    private func applyOpenedListing(_ listing: FolderListing?, opened url: URL, identifier: UInt64? = nil) {
+    private func applyOpenedListing(_ listing: FolderListing?, opened url: URL, checked: FileStamp,
+                                    identifier: UInt64? = nil) {
         let name = url.lastPathComponent
         var list = (listing?.files ?? []).filter { rejectedFiles[$0] == nil }
         var dates = listing?.dates ?? [:]
@@ -438,7 +472,7 @@ final class ViewerModel: ObservableObject {
         modificationDates = dates.filter { listed.contains($0.key) }
         validatedFiles = validatedFiles.filter { listed.contains($0.key) }
         if let i {
-            validatedFiles[list[i]] = modificationDates[list[i]] ?? .distantPast   // The opened file has been checked
+            validatedFiles[list[i]] = checked   // The opened file has been checked
         }
         // If the new list has only one image, the slideshow can't continue
         if files.count < 2 { stopSlideshow() }
@@ -467,10 +501,38 @@ final class ViewerModel: ObservableObject {
     }
 
     /// The identifier of the file now at that location, as the folder listing records it (for a symbolic link, the
-    /// link's own). nil if there's none. Read afresh: a URL keeps the resource values it read before, which would
+    /// link's own combined with its target's: see `linkIdentifier`). nil if there's none.
+    /// Read afresh: a URL keeps the resource values it read before, which would
     /// still name the file that was there
     nonisolated static func fileIdentifier(of url: URL) -> UInt64? {
-        (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
+        let fresh = URL(fileURLWithPath: url.path)
+        guard let values = try? fresh.resourceValues(forKeys: [.fileIdentifierKey, .isSymbolicLinkKey]),
+              let identifier = values.fileIdentifier else { return nil }
+        guard values.isSymbolicLink == true else { return identifier }
+        let target = (try? fresh.resolvingSymlinksInPath().resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
+        return linkIdentifier(link: identifier, target: target)
+    }
+
+    /// The identifier recorded for a listed symbolic link: the link's own, combined with its target's. The link's
+    /// keeps it a separate image from its target (and follows it when renamed); the target's notices when another file
+    /// replaces the target (the link and the date, which is the target's, would otherwise stay the same)
+    nonisolated static func linkIdentifier(link: UInt64, target: UInt64?) -> UInt64 {
+        guard let target else { return link }
+        // Mixed so that a link's identifier doesn't equal another file's inode
+        return (link &* 0x9E37_79B9_7F4A_7C15) ^ (target &+ 0x632B_E59B_D9B4_E019)
+    }
+
+    /// Which file is at that location now, as the folder listing records it (for a symbolic link, the target's date)
+    nonisolated static func fileStamp(of url: URL) -> FileStamp {
+        let fresh = URL(fileURLWithPath: url.path)
+        let dated = isSymbolicLink(fresh) ? fresh.resolvingSymlinksInPath() : fresh
+        let date = (try? dated.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        return FileStamp(date: date ?? .distantPast, identifier: fileIdentifier(of: fresh))
+    }
+
+    /// Which file is listed under that name now (the file a content check must have read to count)
+    func listedStamp(of url: URL) -> FileStamp {
+        FileStamp(date: modificationDates[url] ?? .distantPast, identifier: fileIdentifiers[url])
     }
 
     /// Whether the file is hidden (name starts with "." or hidden in Finder)
@@ -487,6 +549,10 @@ final class ViewerModel: ObservableObject {
     /// - Parameter asSheet: If true, shows it as a sheet on the image window (as a dialog when there's no window
     ///   or another sheet is shown). If false, always as a dialog
     func showWarning(_ message: String, informativeText: String? = nil, asSheet: Bool = true) {
+        if let notesWarning {
+            notesWarning(message)
+            return
+        }
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = message
@@ -668,7 +734,7 @@ final class ViewerModel: ObservableObject {
                 UserDefaults.standard.set(true, forKey: Self.skipTrashConfirmationKey)
             }
             guard let self else { return }
-            guard let target = self.listedURL(of: url, listedThen: listedThen) else {
+            guard let target = self.confirmedTrashTarget(of: url, listedThen: listedThen) else {
                 // Another file took its name meanwhile (e.g. another app saved over it): it isn't the image that was
                 // confirmed, so ask again for the file now under that name rather than moving it without asking
                 if self.files.contains(url), self.currentURL == url {
@@ -683,6 +749,21 @@ final class ViewerModel: ObservableObject {
         } else {
             completion(alert.runModal())
         }
+    }
+
+    /// Where the image confirmed for Move to Trash is now (found again with `listedURL`). nil if it's no longer
+    /// listed, or if its name now holds another file, which isn't the image that was confirmed.
+    /// The listed identifiers catch up with the folder only at the next reread, which waits for changes to settle,
+    /// so the file itself is checked too: one saved over the image shortly before is noted as replacing it
+    /// (internal so tests can use it)
+    func confirmedTrashTarget(of url: URL, listedThen: ListedFiles) -> URL? {
+        guard let found = listedURL(of: url, listedThen: listedThen) else { return nil }
+        if let then = listedThen.identifiers[url],
+           let now = Self.fileIdentifier(of: locationAfterFolderMove(of: found)), now != then {
+            noteReplacedFile(found, identifier: now)
+            return nil
+        }
+        return found
     }
 
     /// The listed images and their file identifiers now (to find an image again after the folder changes)
