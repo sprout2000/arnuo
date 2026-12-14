@@ -396,6 +396,27 @@ struct CanvasViewTests {
         #expect(canvas.isAnimating)
     }
 
+    @Test("Plays an animated GIF with ImageIO, repeating it even when the file says once, and pauses it")
+    func playsAnimatedGIF() async throws {
+        let folder = try TemporaryFolder()
+        let url = try writeGIF(folder.file("anim.gif"), loopCount: 1)
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        canvas.source = .init(url: url, modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(canvas.hasImage)
+        #expect(canvas.isAnimating)
+        // Two frames of 0.05 seconds: well past several plays, it's still playing
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(canvas.isAnimating)
+
+        canvas.isAnimationPaused = true
+        #expect(!canvas.isAnimating)
+        canvas.isAnimationPaused = false
+        #expect(canvas.isAnimating)
+    }
+
     @Test("An APNG that plays once stops at its end, and doesn't start over after a pause")
     func playOnceAnimationDoesNotRestart() async throws {
         let folder = try TemporaryFolder()

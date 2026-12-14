@@ -161,11 +161,12 @@ A rotation set while the folder is being listed is kept. If another image is ope
 ### 5.3 Animated Images
 
 - **Formats:** Animated GIF, APNG and animated WebP are played.
-- **GIF:** Each frame is shown for at least 0.02 seconds.
-- **APNG and WebP:** Frame compositing, frame durations and the loop count follow the file.
-  - After a pause, playback continues from the frame where it stopped, with the plays it has left.
-  - Once it has played as many times as the file says, it stays on its last frame and doesn't start over after a pause.
+- **Playback:** All three are played by ImageIO, which composites the frames. After a pause, playback continues from the frame where it stopped.
+- **GIF:** A frame shorter than 0.02 seconds (0 or 0.01) is shown for 0.1 seconds; others for their own duration. GIFs repeat forever, whatever loop count the file has.
   - A GIF without a `.gif` extension is played the same way as other GIFs.
+- **APNG and WebP:** Frame durations and the loop count follow the file.
+  - After a pause, playback continues with the plays it has left.
+  - Once it has played as many times as the file says, it stays on its last frame and doesn't start over after a pause.
 - **Pausing:** Playback stops in these cases and resumes when they end:
   - While hidden under the editor
   - While the window can't be seen (minimized to the Dock, hidden with ⌘H, fully covered by other windows, or on another Space)
