@@ -11,7 +11,7 @@ screenshots its window and measures it. Paths are relative to the repo root.
 
 ```bash
 D=.claude/skills/run-arnuo/driver.sh
-R=${TMPDIR%/}/arnuo-run                    # where the driver keeps the build, GIFs, screenshots
+R=$($D dir)                                # this checkout's run folder: build, GIFs, screenshots
 
 $D build                                   # Debug build into $R/dd (about 10 s incremental)
 $D gifs                                    # test GIFs into $R/gifs (see below)
@@ -29,10 +29,22 @@ copy: full window shots are about 2400×1700 and waste context.
 To check that an animation advances, take two `ss` shots a moment apart and
 compare the frame numbers drawn on the test GIFs.
 
+To check that a GIF keeps looping past its own loop count, wait until one play
+would be over before the first shot. One play of `2-loopcount-2` takes 6 s
+(ImageIO reads it as 3 plays of 2 s), and one play of `3-no-loop-block` takes
+2 s. Shots taken sooner pass even if Arnuo obeyed the count:
+
+```bash
+$D launch "$R/gifs/2-loopcount-2.gif"; $D wait 7
+$D ss "$R/a.png" 600; $D wait 0.5; $D ss "$R/b.png" 600   # frame numbers must differ
+```
+
 ### Test GIFs (`$D gifs`, from `makegifs.swift`)
 
 Each frame shows "frame / count   delay ms", a white bar that moves one step per
-frame, and eight pure sRGB patches (to spot color shifts). SPEC: every GIF
+frame, and eight pure sRGB patches (to spot color shifts). `6-transparent` is
+the exception: an orange circle that moves on a transparent background, with a
+black label. SPEC: every GIF
 loops forever whatever its loop count; frames under 0.02 s show for 0.1 s.
 
 The patches are exact 255/0 values in the files. An `ss` screenshot is in the
@@ -75,6 +87,22 @@ xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo -destination 'platform=ma
   only the modifiers `command`, `option`, `shift` and `control` (for example
   `$D key right` or `$D key delete command`). Anything else is an error, so
   nothing is typed letter by letter.
+- **`ss`, `stats` and `busy` bring Arnuo to the front first.** Arnuo pauses
+  animation while its window is covered (SPEC §5.3), and `screencapture -l` still
+  captures a covered window, so a shot or a measurement could show playback
+  stopped when it isn't. If Arnuo doesn't come forward within 2 s, they fail with
+  "Arnuo did not come to the front". Keep its window on the current Space and
+  don't cover it while a check runs.
+- **`ss` needs Screen Recording** permission for the terminal (System Settings ›
+  Privacy & Security › Screen Recording).
+- **The driver's build has its own bundle id** (`jp.sprout2000.Arnuo.run-arnuo`,
+  set on the xcodebuild command line), so the files it opens stay out of the user's
+  Open Recent list, and its settings and window frame are its own.
+- **One run folder per checkout.** `$D dir` is under `$TMPDIR`, named from a hash
+  of the repo path, so worktrees and clones don't share a build or pid file. Two
+  sessions in the *same* checkout do share them: give each its own `ARNUO_RUN`.
+- **CPU % in `stats` is `ps`'s decaying average,** so it lags for a few seconds
+  after `open`. For load, prefer `busy`.
 - **RSS is misleading.** While the 4000×3000 GIF plays, `ps` reports 1.2–1.8 GB,
   but the footprint is about 300 MB. The rest is freed large mallocs that the OS
   can reclaim. Go by the `Footprint` line.
