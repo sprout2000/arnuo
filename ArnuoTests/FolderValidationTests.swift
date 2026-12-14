@@ -192,6 +192,23 @@ struct FolderValidationTests {
         #expect(warnings.messages.filter { $0.contains("c.png") }.count == 1)
     }
 
+    @Test("An image opened through a symbolic link in a network folder counts as checked while shown alone")
+    func linkOpenedAloneCountsAsChecked() async throws {
+        let other = try TemporaryFolder()
+        try other.writeImage("target.png")
+        try FileManager.default.setAttributes([.modificationDate: sameDate], ofItemAtPath: other.file("target.png").path)
+        let link = folder.file("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other.file("target.png"))
+        model.listsFolderInBackground = { _ in true }
+        model.open(url: link)
+        // Recorded as the listing will record it (the target's date), so it isn't read again before the listing
+        #expect(model.modificationDates[link] == sameDate)
+        #expect(model.validatedFiles[link] == model.listedStamp(of: link))
+        try await waitUntil { model.files.count == 3 }
+        let listed = try #require(model.currentURL)
+        #expect(model.validatedFiles[listed] == model.listedStamp(of: listed))
+    }
+
     @Test("Opening the shown image after it became unreadable removes it from the list")
     func openingUnreadableShownImageRemovesIt() async throws {
         let warnings = noteWarnings()
