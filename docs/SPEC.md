@@ -123,7 +123,7 @@ For a folder on a volume outside the Mac, such as a file server:
 2. The folder is listed in the background.
 3. When the listing is done, the other images are added to the list.
 
-A rotation set while the folder is being listed is kept. If another image is opened meanwhile, the earlier listing isn't used.
+A rotation set while the folder is being listed is kept. If another image is opened meanwhile, the earlier listing isn't used. If the opened image is removed from the list meanwhile (moved to the Trash, or it couldn't be moved there or read), the other images are still shown when the listing is done, starting with the image after it.
 
 ### 4.5 Checking the Content
 
@@ -149,7 +149,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 
 ### 5.2 Loading
 
-- **Loaded size:** Images are loaded scaled down to the screen size. The full resolution is loaded only when zooming in. The longest side is limited to 16384 pixels. GIF, SVG, ICO and ICNS are read with NSImage at their own size.
+- **Loaded size:** Images are loaded scaled down to the screen size. The full resolution is loaded only when zooming in, or when the window moves to a sharper screen (e.g. from an external display to a Retina one) where the scaled-down image would lack detail. The longest side is limited to 16384 pixels. GIF, SVG, ICO and ICNS are read with NSImage at their own size.
 - **Prefetching:** The images before and after the current one are loaded in the background. Only the current image and its two neighbors (three images) are kept in memory.
 - **Camera RAW:** The preview embedded by the camera (if its long side is 1024 pixels or more) is shown first and replaced when the RAW development finishes. The zoom level and position are kept.
 - **SVG, ICO and ICNS:**

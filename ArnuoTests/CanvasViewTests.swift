@@ -279,6 +279,29 @@ struct CanvasViewTests {
         try #require(try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]).fileIdentifier)
     }
 
+    @Test("Moving to a sharper screen reloads a scaled-down image at the original size when it now lacks detail")
+    func sharperScreenReloadsFullResolution() async throws {
+        // Wider than any screen, so it's loaded scaled down to the screen's size
+        let fixture = try await makeCanvas(width: 16000, height: 1000) { canvas in
+            canvas.backingScaleOverride = 1   // A standard-resolution display
+        }
+        let canvas = fixture.canvas
+        // Fitted into 1000 points at 1 pixel per point it's shown 1000 pixels wide: the scaled-down image is enough
+        try await Task.sleep(for: .milliseconds(300))
+        try #require(canvas.isReducedImage)
+
+        // The window moves to a screen with more pixels per point: shown 16000 pixels wide, it needs the original size
+        canvas.backingScaleOverride = 16
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(canvas.isReducedImage)   // Nothing reloads by itself until the screen change is reported
+        canvas.viewDidChangeBackingProperties()
+        for _ in 0..<250 where canvas.isReducedImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!canvas.isReducedImage)
+        #expect(canvas.isFittedToWindow)   // Still shown the same way
+    }
+
     @Test("A zoom animation ends even if the area changes while it runs")
     func zoomAnimationEndsAfterAreaChange() async throws {
         // 4000 × 1000 in 1000 × 500 (800 minus 300 at the bottom) fits at 25%, by the width
