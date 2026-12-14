@@ -396,10 +396,15 @@ struct CanvasViewTests {
         #expect(canvas.isAnimating)
     }
 
-    @Test("Plays an animated GIF with ImageIO, repeating it even when the file says once, and pauses it")
-    func playsAnimatedGIF() async throws {
+    @Test("Plays an animated GIF with ImageIO, repeating it even when the file says once, and pauses it",
+          arguments: ["no NETSCAPE block", "NETSCAPE repeats once"])
+    func playsAnimatedGIF(kind: String) async throws {
         let folder = try TemporaryFolder()
-        let url = try writeGIF(folder.file("anim.gif"), loopCount: 1)
+        let file = folder.file("anim.gif")
+        // No NETSCAPE block plays once per the GIF spec; a repeat count of 1 plays twice (4 frames)
+        let url = kind == "no NETSCAPE block"
+            ? try writeGIF(file, loopCount: 1)
+            : try writeGIF(file, netscapeRepeats: 1)
         let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
         canvas.source = .init(url: url, modified: nil)
         for _ in 0..<250 where !canvas.hasImage {
@@ -407,9 +412,10 @@ struct CanvasViewTests {
         }
         try #require(canvas.hasImage)
         #expect(canvas.isAnimating)
-        // Two frames of 0.05 seconds: well past several plays, it's still playing
+        // Two frames of 0.05 seconds: well past the plays the file asks for, frames keep arriving
         try await Task.sleep(for: .milliseconds(600))
         #expect(canvas.isAnimating)
+        #expect(canvas.shownFrameCount > 6)
 
         canvas.isAnimationPaused = true
         #expect(!canvas.isAnimating)

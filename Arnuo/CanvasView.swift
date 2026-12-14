@@ -131,6 +131,9 @@ final class CanvasView: NSView {
 
     /// Whether an animated image (GIF, APNG, WebP) is playing
     var isAnimating: Bool { isFrameAnimationRunning }
+    /// How many animation frames have been shown since the current image was set.
+    /// Lets tests check that frames keep arriving, which isAnimating alone can't show
+    private(set) var shownFrameCount = 0
 
     /// Whether to pause animated images (e.g. while hidden under the editor).
     /// Clearing it starts playback again
@@ -541,6 +544,7 @@ final class CanvasView: NSView {
         frameAnimationInfo = (decoded?.frameCount ?? 0, decoded?.loopCount)
         frameProgress = nil
         animatedFrame = nil
+        shownFrameCount = 0
         image = decoded?.image
         bitmapContents = decoded?.cgImage   // Put an image read with ImageIO on the layer as is
         baseSize = decoded?.size ?? .zero
@@ -637,7 +641,8 @@ final class CanvasView: NSView {
                                    loadedPixelLength: max(size.width, size.height))
         // An animated GIF (whatever its extension) is played with ImageIO, which decodes its frames off the main
         // thread. Stepping through NSBitmapImageRep's frames decoded each one on the main thread as it was drawn,
-        // which took most of it for a large GIF. It repeats forever, as before (no loop count is passed)
+        // which took most of it for a large GIF. It repeats forever, as before (loopCount stays nil, and
+        // startFrameAnimation passes ImageIO an infinite loop count so the file's own count isn't used)
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil), isAnimatedGIF(source) {
             decoded.isAnimated = true
             decoded.frameCount = CGImageSourceGetCount(source)
@@ -797,9 +802,7 @@ final class CanvasView: NSView {
         // Continue from where it was paused, with the plays it has left. Once it has played them all, it stays on its last frame
         let progress = frameProgress ?? FrameProgress(loopsLeft: frameAnimationInfo.loops)
         guard !progress.finished else { return }
-        var options: [CFString: Any] = [:]
-        if progress.nextIndex > 0 { options[kCGImageAnimationStartIndex] = progress.nextIndex }
-        if let loops = progress.loopsLeft { options[kCGImageAnimationLoopCount] = loops }
+        let options = Self.animationOptions(startIndex: progress.nextIndex, loopsLeft: progress.loopsLeft)
         frameProgress = progress
         let frameCount = frameAnimationInfo.count
         frameAnimationGeneration += 1
@@ -810,6 +813,7 @@ final class CanvasView: NSView {
                 // Don't use frames after stopping, switching images or closing the view; end the animation
                 guard let self, generation == self.frameAnimationGeneration else { return false }
                 self.animatedFrame = Self.displayFrame(frame, orientation: self.frameOrientation)
+                self.shownFrameCount += 1
                 self.needsDisplay = true
                 // Remember the position. A play ends at the last frame; after the last play, the animation is over
                 var progress = self.frameProgress ?? FrameProgress()
@@ -829,6 +833,20 @@ final class CanvasView: NSView {
         if status != noErr {
             isFrameAnimationRunning = false
         }
+    }
+
+    /// The options for CGAnimateImageAtURLWithBlock. A loop count is always passed: without one, ImageIO uses
+    /// the file's own count, so a GIF whose file says to play once (or has no NETSCAPE block) could stop.
+    /// Repeating forever (loopsLeft nil) is asked for with kCFNumberPositiveInfinity, as the ImageIO header says
+    nonisolated static func animationOptions(startIndex: Int, loopsLeft: Int?) -> [CFString: Any] {
+        var options: [CFString: Any] = [:]
+        if startIndex > 0 { options[kCGImageAnimationStartIndex] = startIndex }
+        if let loopsLeft {
+            options[kCGImageAnimationLoopCount] = loopsLeft
+        } else if let infinity = kCFNumberPositiveInfinity {
+            options[kCGImageAnimationLoopCount] = infinity
+        }
+        return options
     }
 
     /// Makes an animation frame ready to show: applies the EXIF orientation (ImageIO delivers frames without it)

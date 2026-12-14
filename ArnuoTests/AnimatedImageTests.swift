@@ -111,9 +111,38 @@ struct AnimatedImageTests {
         }
         #expect(counter.count >= 2)
     }
+
+    @Test("Repeating forever passes ImageIO an infinite loop count, so the file's own count isn't used")
+    func animationOptionsLoopForever() throws {
+        let forever = CanvasView.animationOptions(startIndex: 0, loopsLeft: nil)
+        let loops = try #require(forever[kCGImageAnimationLoopCount] as? NSNumber)
+        #expect(loops.doubleValue == .infinity)
+        #expect(forever[kCGImageAnimationStartIndex] == nil)
+
+        let limited = CanvasView.animationOptions(startIndex: 3, loopsLeft: 2)
+        #expect(limited[kCGImageAnimationLoopCount] as? Int == 2)
+        #expect(limited[kCGImageAnimationStartIndex] as? Int == 3)
+    }
 }
 
-/// Writes a GIF with two frames of 0.05 seconds (loopCount: how many times the file says it plays, 0 forever)
+/// Writes a GIF with two frames of 0.05 seconds whose NETSCAPE block says to repeat `repeats` more times
+/// (so it plays repeats + 1 times). ImageIO's writer leaves the block out for a loop count of 1, so the count
+/// is written into the block's bytes
+func writeGIF(_ url: URL, netscapeRepeats repeats: UInt16) throws -> URL {
+    _ = try writeGIF(url, loopCount: 0)
+    var data = try Data(contentsOf: url)
+    let marker = try #require(data.range(of: Data("NETSCAPE2.0".utf8)))
+    // The sub-block: size 3, ID 1, then the repeat count (little-endian; 0 is forever)
+    let count = marker.upperBound + 2
+    try #require(data[marker.upperBound] == 3 && data[marker.upperBound + 1] == 1)
+    data[count] = UInt8(repeats & 0xFF)
+    data[count + 1] = UInt8(repeats >> 8)
+    try data.write(to: url)
+    return url
+}
+
+/// Writes a GIF with two frames of 0.05 seconds (loopCount: how many times the file says it plays, 0 forever.
+/// ImageIO writes no NETSCAPE block for 1, which per the GIF spec means it plays once)
 func writeGIF(_ url: URL, loopCount: Int = 0) throws -> URL {
     let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
     CGImageDestinationSetProperties(destination,
