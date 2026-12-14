@@ -344,7 +344,8 @@ final class ViewerModel: ObservableObject {
     }
 
     /// Lists the opened image's folder in the background and adds the other images.
-    /// Nothing changes if another image was opened, or the opened image was removed, meanwhile
+    /// Nothing changes if another image was opened meanwhile. If the opened image was removed meanwhile (moved to the
+    /// Trash, or found missing or unreadable), the folder's other images are shown, starting with the one after it
     private func listOpenedFolderInBackground(_ folder: URL, opened url: URL) {
         let generation = openGeneration
         Task { [weak self] in
@@ -360,6 +361,9 @@ final class ViewerModel: ObservableObject {
                 self.applyOpenedListing(listing, opened: url)
                 if let turns, let current = self.currentURL { self.rotations[current] = turns }
                 self.validateFilesInBackground()
+            } else if let listing, self.files.isEmpty {
+                self.applyListing(listing, withoutRemoved: url)
+                self.validateFilesInBackground()
             }
             // Reread the folder if it changed while it was being listed
             if self.refreshSkippedWhileListing {
@@ -367,6 +371,33 @@ final class ViewerModel: ObservableObject {
                 self.scheduleRefresh()
             }
         }
+    }
+
+    /// Lists the images of the opened image's folder after the opened image was removed from the list while the folder
+    /// was being listed, and shows the image after it (in name order), as removing it from the whole list would.
+    /// The listing may have been taken before the removal, so the removed image is left out by its name
+    /// (internal so tests can use it)
+    func applyListing(_ listing: FolderListing, withoutRemoved url: URL) {
+        let name = url.lastPathComponent
+        // The listed URL of the removed image (the listing spells the folder as found on disk, e.g. /private/var)
+        let removed = listing.files.first { $0.lastPathComponent == name }
+            ?? listing.files.first { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
+        // An image that couldn't be moved to the Trash or read stays out of the list under its listed URL too
+        if let removed, let date = rejectedFiles.removeValue(forKey: url) { rejectedFiles[removed] = date }
+        let list = listing.files.filter { $0 != removed && rejectedFiles[$0] == nil }
+        let listed = Set(list)
+        files = list
+        fileIdentifiers = listing.identifiers
+        modificationDates = listing.dates.filter { listed.contains($0.key) }
+        validatedFiles = validatedFiles.filter { listed.contains($0.key) }
+        if files.count < 2 { stopSlideshow() }
+        guard !list.isEmpty else {
+            index = nil
+            showThumbnails = false
+            return
+        }
+        let after = list.firstIndex { $0.lastPathComponent.localizedStandardCompare(name) == .orderedDescending }
+        index = after ?? list.count - 1
     }
 
     /// Lists the images of the opened image's folder and shows the opened image among them

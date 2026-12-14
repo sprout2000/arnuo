@@ -123,7 +123,7 @@ For a folder on a volume outside the Mac, such as a file server:
 2. The folder is listed in the background.
 3. When the listing is done, the other images are added to the list.
 
-A rotation set while the folder is being listed is kept. If another image is opened meanwhile, the earlier listing isn't used.
+A rotation set while the folder is being listed is kept. If another image is opened meanwhile, the earlier listing isn't used. If the opened image is removed from the list meanwhile (moved to the Trash, or it couldn't be moved there or read), the other images are still shown when the listing is done, starting with the image after it.
 
 ### 4.5 Checking the Content
 

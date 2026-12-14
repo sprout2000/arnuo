@@ -71,4 +71,61 @@ struct BackgroundListingTests {
         #expect(model.files.map(\.lastPathComponent) == ["x.png"])
         #expect(model.currentURL?.lastPathComponent == "x.png")
     }
+
+    /// Waits until the list holds that many images (up to 3 seconds)
+    private func waitUntil(count: Int) async throws {
+        for _ in 0..<60 where model.files.count != count {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    @Test("If moving the opened image to the Trash fails while the folder is listed, the other images are shown")
+    func failedTrashWhileListingShowsOthers() async throws {
+        model.open(url: folder.file("b.png"))
+        #expect(model.files.count == 1)
+        // Move to Trash fails (e.g. a network volume without a Trash): the image is rejected and leaves the list
+        model.reject(try #require(model.currentURL))
+        #expect(model.files.isEmpty)
+
+        try await waitUntil(count: 2)
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "c.png"])
+        #expect(model.currentURL?.lastPathComponent == "c.png")   // The image after it
+
+        // It stays out when the folder is reread (the file is still there)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "c.png"])
+    }
+
+    @Test("If the opened image is moved to the Trash while the folder is listed, the image after it is shown")
+    func trashWhileListingShowsNext() async throws {
+        model.open(url: folder.file("b.png"))
+        // As Move to Trash does (without filling the real Trash): the file goes, leaves the list, and the folder is reread
+        let b = try #require(model.currentURL)
+        try FileManager.default.removeItem(at: b)
+        model.removeFromList(b)
+        model.discardPendingReread()
+
+        try await waitUntil(count: 2)
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "c.png"])
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+        // The reread after the listing keeps it
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+    }
+
+    @Test("If the last image was opened and removed while the folder is listed, the image before it is shown")
+    func removedLastWhileListingShowsPrevious() async throws {
+        model.open(url: folder.file("c.png"))
+        model.reject(try #require(model.currentURL))
+        try await waitUntil(count: 2)
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+    }
+
+    @Test("A closed window isn't filled by a listing that finishes afterward")
+    func closeDiscardsListing() async throws {
+        model.open(url: folder.file("b.png"))
+        model.close()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.files.isEmpty)
+    }
 }
