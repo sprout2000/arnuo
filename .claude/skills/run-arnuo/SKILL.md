@@ -1,0 +1,83 @@
+---
+name: run-arnuo
+description: Build, launch, and drive the Arnuo app (Debug build) on this Mac. Use when asked to run or start Arnuo, open an image in it, take a screenshot of its window, check animated GIF playback, or measure its CPU, memory, or main-thread load.
+---
+
+Arnuo is a macOS app, so it runs right here (no VM). Drive it with
+`.claude/skills/run-arnuo/driver.sh`: it builds the app, starts its own instance, opens files in it,
+screenshots its window and measures it. Paths are relative to the repo root.
+
+## Run (agent path)
+
+```bash
+D=.claude/skills/run-arnuo/driver.sh
+R=${TMPDIR%/}/arnuo-run                    # where the driver keeps the build, GIFs, screenshots
+
+$D build                                   # Debug build into $R/dd (about 10 s incremental)
+$D gifs                                    # test GIFs into $R/gifs (see below)
+$D launch "$R/gifs/1-infinite-loop.gif"    # new instance; prints its pid
+$D ss "$R/a.png" 600                       # window screenshot + a 600 px copy, a-small.png: Read that one
+$D open "$R/gifs/7-large-4000x3000.gif"    # show another file in the same window
+$D stats                                   # cpu %, rss, and the real footprint
+$D busy 2                                  # main thread idle N of M samples, plus the busiest queues
+$D quit                                    # stops only the instance launch started
+```
+
+Run `$D` with no arguments for the list of commands. Read the `-small.png`
+copy: full window shots are about 2400×1700 and waste context.
+
+To check that an animation advances, take two `ss` shots a moment apart and
+compare the frame numbers drawn on the test GIFs.
+
+### Test GIFs (`$D gifs`, from `makegifs.swift`)
+
+Each frame shows "frame / count   delay ms", a white bar that moves one step per
+frame, and eight pure sRGB patches (to spot color shifts). SPEC: every GIF
+loops forever whatever its loop count; frames under 0.02 s show for 0.1 s.
+
+| File | What it checks |
+|---|---|
+| 1-infinite-loop | 20 × 100 ms, plain loop |
+| 2-loopcount-2 / 3-no-loop-block | must still loop forever |
+| 4-uneven-delays | 20 ms to 2 s per frame |
+| 5-zero-delay | 0 ms → about 2 s per cycle |
+| 6-transparent | no trails from earlier frames |
+| 7-large-4000x3000 | 60 × 40 ms; decode load (about one full core on the decoder queue, main thread idle) |
+
+## Run (human path)
+
+Open `Arnuo.xcodeproj` in Xcode and run the scheme Arnuo.
+
+## Test
+
+```bash
+xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo -destination 'platform=macOS'
+```
+
+## Gotchas
+
+- **`key` needs Accessibility.** `$D key right` sends keys through System
+  Events. Without Accessibility permission for the terminal, it fails with
+  `osascriptにはキー操作の送信は許可されません。 (1002)` ("osascript is not
+  allowed to send keystrokes"). To grant it: System Settings › Privacy & Security
+  › Accessibility. It never worked in the session that wrote this skill, so to move
+  between images, use `$D open <file>` instead.
+- **RSS is misleading.** While the 4000×3000 GIF plays, `ps` reports 1.2–1.8 GB,
+  but the footprint is about 300 MB. The rest is freed large mallocs that the OS
+  can reclaim. Go by the `Footprint` line.
+- **Run `busy` a second or more after `open`.** Right after opening, the main
+  thread lays out the window (`NSWindowResizing`), which counts as busy.
+- **`$TMPDIR` ends with `/`.** A `//` in the app path made `pgrep -f` miss the
+  process, so `launch` reported "launch failed" and left an instance running. The
+  driver strips the slash. If you set `ARNUO_RUN` yourself, give it no trailing slash.
+- **`launch` always starts a new instance** (`open -n`). Instances the user
+  started are left alone, and `quit` stops only the pid in `$R/pid`.
+- Use `ss`, not a full-screen capture. `ss` uses `screencapture -l <window id>`,
+  which only needs the window id. The driver compiles a small helper,
+  `$R/winid`, to look the id up.
+
+## Troubleshooting
+
+- `launch failed` → check `pgrep -fl arnuo-run` and kill the stray pid, then
+  check that `$R/dd/Build/Products/Debug/Arnuo.app` exists (`$D build`).
+- `not running (use launch)` → the instance was closed or quit; launch it again.
