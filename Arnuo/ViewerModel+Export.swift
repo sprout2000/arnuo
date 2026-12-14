@@ -173,14 +173,16 @@ extension ViewerModel {
             // changed but the old ones kept, the image shown would count as the same and be shown turned back for a
             // moment (or until a reread, if none comes). With the new ones, the saved file loads and takes the rotation
             // (only for listed images: rotations can still hold images of a folder opened before).
-            // Read as the folder listing records them: for a symbolic link, the link's own identifier and the date of
-            // the file it points to (otherwise the next reread would see another date and load the image again)
+            // Read as the folder listing records them: for a symbolic link, the link's identifier combined with its
+            // target's, and the date of the file it points to (otherwise the next reread would see another date and
+            // load the image again)
             let fresh = URL(fileURLWithPath: url.path)
             if files.contains(url), let identifier = Self.fileIdentifier(of: fresh) { fileIdentifiers[url] = identifier }
             let dated = Self.isSymbolicLink(fresh) ? fresh.resolvingSymlinksInPath() : fresh
             if files.contains(url),
                let date = (try? dated.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-                validatedFiles[url] = date   // Just written by Arnuo: it's readable
+                // Just written by Arnuo: it's readable
+                validatedFiles[url] = FileStamp(date: date, identifier: fileIdentifiers[url])
                 modificationDates[url] = date
             }
             // Saved over itself: keep turns made while the file was being written. Another image saved over this one

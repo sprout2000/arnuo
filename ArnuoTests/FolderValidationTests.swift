@@ -118,7 +118,166 @@ struct FolderValidationTests {
         #expect(model.rejectedFiles[c] == nil)
         try await waitUntil { model.validatedFiles[c] != nil }
         #expect(names == ["a.png", "c.png"])
-        #expect(model.validatedFiles[c] == sameDate)
+        #expect(model.validatedFiles[c]?.date == sameDate)
+    }
+
+    /// Notes the warnings shown from now on, instead of showing them
+    private func noteWarnings() -> WarningLog {
+        let log = WarningLog()
+        model.notesWarning = { log.messages.append($0) }
+        return log
+    }
+
+    @Test("A damaged file that comes back under a deleted image's name and date is checked")
+    func deletedImageReturningIsChecked() async throws {
+        let c = try await openWithCheckedImages()
+        try FileManager.default.removeItem(at: c)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(names == ["a.png"])
+        #expect(model.validatedFiles[c] == nil)
+
+        try Data("not an image".utf8).write(to: c)
+        try FileManager.default.setAttributes([.modificationDate: sameDate], ofItemAtPath: c.path)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        try await waitUntil { names == ["a.png"] }
+        #expect(names == ["a.png"])
+    }
+
+    @Test("Opening an image again doesn't count a file that replaced another with the same date as checked")
+    func reopeningKeepsReplacementUnchecked() async throws {
+        let c = try await openWithCheckedImages()
+        try await Task.sleep(for: .milliseconds(1100))   // Past the window in which opening the same image is ignored
+        try replaceWithSameDate(c, readable: false)
+        model.open(url: folder.file("a.png"))   // Lists the folder, recording the new file under c.png's name
+        try await waitUntil { names == ["a.png"] }
+        #expect(names == ["a.png"])
+    }
+
+    @Test("A check of the shown image that read the file before it was replaced doesn't count for the new file")
+    func staleCheckOfShownImageDoesNotCount() async throws {
+        let warnings = noteWarnings()
+        let c = try await openWithCheckedImages()
+        model.next()
+        #expect(model.currentURL == c)
+        try await Task.sleep(for: .milliseconds(150))   // The check queued by moving to it finds it checked already
+
+        // The next check of the shown image reads the old c.png, and its result is held until c.png is replaced
+        let gate = CheckGate()
+        model.checksImageToShow = { url in gate.firstCheck(of: url) }
+        model.validatedFiles[c] = nil   // As if the background check hadn't reached it yet
+        model.checkCurrentFile()
+        try await waitUntil { gate.isHolding }
+        #expect(gate.isHolding)
+        try replaceWithSameDate(c, readable: false)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        gate.release()
+
+        try await waitUntil { names == ["a.png"] }
+        #expect(names == ["a.png"])
+        #expect(model.validatedFiles[c] == nil)
+        #expect(warnings.messages.filter { $0.contains("c.png") }.count == 1)   // Shown, so removed with a warning
+    }
+
+    @Test("A file that replaces the opened image while its network folder is listed is checked")
+    func replacementWhileListingOpenedFolderIsChecked() async throws {
+        let warnings = noteWarnings()
+        model.listsFolderInBackground = { _ in true }
+        let c = folder.file("c.png")
+        try FileManager.default.setAttributes([.modificationDate: sameDate], ofItemAtPath: c.path)
+        model.open(url: c)
+        try replaceWithSameDate(c, readable: false)
+        try await waitUntil { names == ["a.png"] }
+        #expect(names == ["a.png"])
+        // (b.png, not an image, may be shown next and warned about before the background check removes it)
+        #expect(warnings.messages.filter { $0.contains("c.png") }.count == 1)
+    }
+
+    @Test("Opening the shown image after it became unreadable removes it from the list")
+    func openingUnreadableShownImageRemovesIt() async throws {
+        let warnings = noteWarnings()
+        let c = try await openWithCheckedImages()
+        model.next()
+        #expect(model.currentURL == c)
+        try replaceWithSameDate(c, readable: false)
+
+        #expect(!model.open(url: folder.file("c.png")))
+        #expect(names == ["a.png"])
+        #expect(model.rejectedFiles[c] != nil)
+        #expect(warnings.messages.count == 1)
+    }
+
+    @Test("Move to Trash doesn't move a file that replaced the confirmed image before the folder was reread")
+    func trashConfirmationChecksTheFileOnDisk() async throws {
+        let c = try await openWithCheckedImages()
+        let listedThen = model.listedFiles
+        try replaceWithSameDate(c, readable: true)
+        let now = ViewerModel.fileIdentifier(of: c)
+
+        #expect(model.confirmedTrashTarget(of: c, listedThen: listedThen) == nil)
+        #expect(model.fileIdentifiers[c] == now)
+        // Confirmed again for the file now there: that one is moved
+        #expect(model.confirmedTrashTarget(of: c, listedThen: model.listedFiles) == c)
+    }
+
+    @Test("Moving an image to the Trash doesn't restart the content check")
+    func trashDoesNotRestartCheck() async throws {
+        try folder.writeImage("d.png")
+        model.movesItemToTrash = { try FileManager.default.removeItem(at: $0) }
+        model.open(url: folder.file("a.png"))
+        try await waitUntil { model.files.count == 3 && model.validatedFiles.count == 3 }
+        let d = try #require(model.files.first { $0.lastPathComponent == "d.png" })
+        let before = model.validationGeneration
+        model.trash(d)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))   // The reread after the move
+        #expect(names == ["a.png", "c.png"])
+        #expect(model.validationGeneration == before)
+    }
+
+    @Test("Images not yet checked when the folder is moved are checked in its new location")
+    func checkContinuesAfterFolderMove() async throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        let album = try root.makeFolder("album")
+        try root.writeImage("album/a.png")
+        try root.writeImage("album/c.png")
+        let c = root.file("album/c.png")
+        try FileManager.default.setAttributes([.modificationDate: sameDate], ofItemAtPath: c.path)
+        model.open(url: root.file("album/a.png"))
+        try await waitUntil { model.validatedFiles.count == 2 }
+        let listedC = try #require(model.files.first { $0.lastPathComponent == "c.png" })
+
+        // c.png is replaced, and the reread records the new file; its check is cut short by the folder's move
+        try replaceWithSameDate(listedC, readable: false)
+        model.applyFolderListing(ViewerModel.listFolder(album))
+        model.validationGeneration += 1
+        try FileManager.default.moveItem(at: album, to: root.file("moved"))
+        model.validateFilesInBackground()   // Reads the old location, which is gone
+
+        try await waitUntil {
+            model.currentURL?.deletingLastPathComponent().lastPathComponent == "moved" && names == ["a.png"]
+        }
+        #expect(names == ["a.png"])
+    }
+
+    @Test("A symbolic link's recorded identifier changes when another file replaces its target with the same date")
+    func linkIdentifierFollowsTarget() throws {
+        let other = try TemporaryFolder()
+        try other.writeImage("target.png")
+        let target = other.file("target.png")
+        try FileManager.default.setAttributes([.modificationDate: sameDate], ofItemAtPath: target.path)
+        try FileManager.default.createSymbolicLink(at: folder.file("link.png"), withDestinationURL: target)
+        let before = try #require(ViewerModel.listFolder(folder.url, includingLinks: ["link.png"]))
+        let link = try #require(before.files.first { $0.lastPathComponent == "link.png" })
+        #expect(ViewerModel.fileIdentifier(of: link) == before.identifiers[link])
+
+        let replacement = other.file("replacement.tmp")
+        try Data("not an image".utf8).write(to: replacement)
+        try FileManager.default.setAttributes([.modificationDate: sameDate], ofItemAtPath: replacement.path)
+        _ = try FileManager.default.replaceItemAt(target, withItemAt: replacement)
+        let after = try #require(ViewerModel.listFolder(folder.url, includingLinks: ["link.png"]))
+        #expect(after.identifiers[link] != before.identifiers[link])
+        #expect(after.dates[link] == before.dates[link])
+        #expect(ViewerModel.fileIdentifier(of: link) == after.identifiers[link])
     }
 
     @Test("When the shown image and the one before it disappear together, the image after them is shown")
@@ -160,4 +319,36 @@ struct FolderValidationTests {
         model.skipMissing(b)
         #expect(model.currentURL?.lastPathComponent == "c.png")
     }
+}
+
+/// Holds the first check of the image to show after it has read the file (reporting it readable), until released.
+/// Later checks read the file as usual
+private final class CheckGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let released = DispatchSemaphore(value: 0)
+    private var checks = 0
+    private var holding = false
+
+    var isHolding: Bool { lock.withLock { holding } }
+
+    func firstCheck(of url: URL) -> Bool {
+        let readable = ViewerModel.isReadableImage(url)
+        let isFirst = lock.withLock {
+            checks += 1
+            holding = checks == 1
+            return checks == 1
+        }
+        guard isFirst else { return readable }
+        released.wait()
+        lock.withLock { holding = false }
+        return readable
+    }
+
+    func release() { released.signal() }
+}
+
+/// The warnings a test noted
+@MainActor
+private final class WarningLog {
+    var messages: [String] = []
 }
