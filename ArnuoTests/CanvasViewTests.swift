@@ -406,4 +406,31 @@ struct CanvasViewTests {
         #expect(canvas.clipsToBounds)
         #expect(canvas.layer?.masksToBounds == true)
     }
+
+    // MARK: - VoiceOver
+
+    @Test("For VoiceOver, is an image named after the shown file, following it to another image or a new name")
+    func accessibilityNameFollowsImage() throws {
+        let folder = try TemporaryFolder()
+        let a = try folder.writeImage("a.png")
+        let b = try folder.writeImage("b.png")
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        #expect(!canvas.isAccessibilityElement())
+
+        canvas.source = .init(url: a, modified: nil)
+        #expect(canvas.isAccessibilityElement())
+        #expect(canvas.accessibilityRole() == .image)
+        #expect(canvas.accessibilityLabel() == "a.png")
+
+        canvas.source = .init(url: b, modified: nil)
+        #expect(canvas.accessibilityLabel() == "b.png")
+
+        let renamed = folder.file("c.png")
+        try FileManager.default.moveItem(at: b, to: renamed)
+        canvas.source = .init(url: renamed, modified: nil)
+        #expect(canvas.accessibilityLabel() == "c.png")
+
+        canvas.source = .init()
+        #expect(!canvas.isAccessibilityElement())
+    }
 }
