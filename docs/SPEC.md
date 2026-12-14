@@ -293,7 +293,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 ### 12.2 Resize Image
 
 - **Size:** Enter the width or height, or choose 25%, 50% or 75%. The aspect ratio is kept, and the image can't be made larger than the original.
-- **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open. If it's renamed meanwhile, it's found by its file identifier; if it's gone, Arnuo says so.
+- **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open. If it's renamed meanwhile, it's found by its file identifier. If it's gone, or another file was saved under its name (also when the old file was kept as a backup under another name), Arnuo says the image couldn't be saved, rather than resizing another file to the size chosen for this one.
 - **Typed values:** A value typed without pressing Return is used when Save… is clicked.
 - **File name:** `name-WIDTHxHEIGHT.ext` is suggested.
 

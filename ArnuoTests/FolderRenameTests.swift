@@ -384,6 +384,71 @@ struct FolderRenameTests {
         #expect(model.listedURL(of: a, listedThen: listed) == nil)
     }
 
+    @Test("Resize Image resizes the image the panel was opened for: under its name, or its new name after a rename")
+    func resizeTargetFollowsImage() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        model.open(url: root.file("a.png"))
+        let a = try #require(model.currentURL)
+        let listed = model.listedFiles
+        #expect(model.resizeTarget(of: a, listedThen: listed) == a)
+
+        try rename(root.file("a.png"), to: root.file("z.png"))
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+        #expect(model.resizeTarget(of: a, listedThen: listed)?.lastPathComponent == "z.png")
+    }
+
+    @Test("Resize Image doesn't resize another file saved under the image's name, also before the folder is reread")
+    func resizeTargetRejectsFileSavedOver() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        model.open(url: root.file("a.png"))
+        let a = try #require(model.currentURL)
+        let listed = model.listedFiles
+
+        // Saved the usual way (a new file renamed over the old one); the folder hasn't been reread yet
+        try root.writeImage("new.tmp", width: 80, height: 80)
+        try rename(root.file("new.tmp"), to: root.file("a.png"))
+        #expect(model.resizeTarget(of: a, listedThen: listed) == nil)
+
+        // Nor once it has been reread
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+        #expect(model.resizeTarget(of: a, listedThen: listed) == nil)
+    }
+
+    @Test("Resize Image doesn't resize the backup or the new file when another app keeps a backup and saves anew")
+    func resizeTargetRejectsBackupAndNewFile() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        model.open(url: root.file("a.png"))
+        let a = try #require(model.currentURL)
+        let listed = model.listedFiles
+
+        try rename(root.file("a.png"), to: root.file("a~.png"))
+        try root.writeImage("a.png", width: 80, height: 80)
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+        #expect(model.resizeTarget(of: a, listedThen: listed) == nil)
+    }
+
+    @Test("Resize Image finds nothing when the image was deleted")
+    func resizeTargetIsNilWhenDeleted() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        model.open(url: root.file("a.png"))
+        let a = try #require(model.currentURL)
+        let listed = model.listedFiles
+
+        try FileManager.default.removeItem(at: root.file("a.png"))
+        #expect(model.resizeTarget(of: a, listedThen: listed) == nil)
+    }
+
     @Test("A file that replaces an image under the same name and date updates the views (they show images by file identifier)")
     func replacementWithSameDateUpdatesViews() throws {
         let root = try TemporaryFolder()

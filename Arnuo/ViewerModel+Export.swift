@@ -76,10 +76,10 @@ extension ViewerModel {
     /// - Parameter listedThen: The listed images when the panel was opened
     func saveResized(_ url: URL, listedThen: ListedFiles, width: Int, height: Int) {
         guard !isComparing, !isSlideshowRunning, !isEditing else { return }
-        let url = listedURL(of: url, listedThen: listedThen) ?? url
-        // If it's gone meanwhile (e.g. deleted, or its disk ejected), say so rather than doing nothing
+        // If it's gone meanwhile (e.g. deleted, its disk ejected, or another file saved under its name), say so
+        // rather than doing nothing or resizing another file to the size chosen for this one
         // (the list isn't changed here: the folder may just not have been reread yet)
-        guard FileManager.default.fileExists(atPath: url.path) else {
+        guard let url = resizeTarget(of: url, listedThen: listedThen) else {
             showSaveFailedAlert(for: url)
             return
         }
@@ -89,6 +89,20 @@ extension ViewerModel {
             ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: maxPixel,
                                     to: destination, format: format)
         })
+    }
+
+    /// Where the image the Resize Image panel was opened for is now: its name, or the name it was renamed to.
+    /// nil if it's gone, or if its name now holds another file (saved over by another app, also when the old file was
+    /// kept as a backup under another name): that isn't the image whose size was chosen (internal so tests can use it)
+    /// - Parameter listedThen: The listed images when the panel was opened
+    func resizeTarget(of url: URL, listedThen: ListedFiles) -> URL? {
+        // Its new name if it was renamed; otherwise its name (also when it isn't listed, e.g. another folder was opened)
+        let target = listedURL(of: url, listedThen: listedThen) ?? url
+        guard FileManager.default.fileExists(atPath: target.path) else { return nil }
+        // It must still be the same file. Its identifier is read afresh, as the folder may not have been reread yet
+        guard let identifier = listedThen.identifiers[url] else { return target }
+        let current = (try? URL(fileURLWithPath: target.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
+        return current == identifier ? target : nil
     }
 
     /// The size of the current image to resize from (pixels, with the EXIF orientation and the on-screen rotation applied)
