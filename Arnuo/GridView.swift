@@ -139,6 +139,12 @@ private struct ThumbnailCell: View {
                         .padding(5)
                 }
             }
+            // For VoiceOver and Voice Control: a button named after the file that shows the image
+            // (the checkbox below stays a separate element)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: url.lastPathComponent))
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { action() }
             .background(Color.secondary.opacity(0.08))
             .clipShape(shape)
             // Selected and hovered thumbnails have the same width (3pt). Others have a thin border (2pt)
@@ -146,7 +152,8 @@ private struct ThumbnailCell: View {
             // The checkbox at the top right (to check the image for comparison). Shown on hover and while checked
             .overlay(alignment: .topTrailing) {
                 if !hidesCheckbox, isHovering || isChecked || showsCheckbox {
-                    CompareCheckbox(isChecked: isChecked, disabled: checkboxDisabled, action: onToggleCheck)
+                    CompareCheckbox(name: url.lastPathComponent, isChecked: isChecked, disabled: checkboxDisabled,
+                                    action: onToggleCheck)
                         .padding(5)
                 }
             }
@@ -166,6 +173,8 @@ private struct ThumbnailCell: View {
 
 /// The checkbox at the top right of a thumbnail, to check the image for comparison
 private struct CompareCheckbox: View {
+    /// The image's file name (read by VoiceOver, so the checkboxes can be told apart)
+    let name: String
     let isChecked: Bool
     let disabled: Bool
     let action: () -> Void
@@ -191,6 +200,7 @@ private struct CompareCheckbox: View {
         .opacity(disabled ? 0.4 : 1)
         .help("Select to Compare (up to 4 images, Esc to clear)")
         .accessibilityLabel("Select to Compare (up to 4 images, Esc to clear)")
+        .accessibilityValue(Text(verbatim: name))
         .accessibilityAddTraits(isChecked ? .isSelected : [])
     }
 }

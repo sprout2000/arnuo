@@ -523,6 +523,7 @@ Images can be saved as JPEG, PNG, HEIC and TIFF.
 - **Choosing the language:** Arnuo follows the language set in macOS. To use a different language for Arnuo only, choose it in System Settings > General > Language & Region > Applications.
 - **Languages (30):** English, Arabic, Chinese (Simplified), Chinese (Traditional), Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Malay, Norwegian Bokmål, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese.
 - **Right-to-left languages:** In Arabic and Hebrew, left and right on the screen and the arrow keys are swapped.
+- **VoiceOver and Voice Control:** The shown image (each image while comparing) is read as an image with its file name. Thumbnails are buttons named after their files, with the shown image marked as selected; each comparison checkbox is read with its file name. The editor's sliders are read with their names and values as shown.
 
 ## 18. Key Values
 

@@ -53,6 +53,10 @@ struct CropPanel: View {
                 Slider(value: Binding(get: { session.settings.straighten }, set: { session.setStraighten($0) }),
                        in: -45...45)
                     .simultaneousGesture(TapGesture(count: 2).onEnded { session.setStraighten(0) })
+                    // Name the slider and read its value as shown (by default it's read as a percentage of the range)
+                    .accessibilityLabel("Straighten")
+                    .accessibilityValue(Text(verbatim: session.settings.straighten
+                        .formatted(.number.precision(.fractionLength(1))) + "°"))
             }
         }
     }
@@ -124,6 +128,8 @@ private struct AdjustSlider: View {
             }
             Slider(value: $value, in: range)
                 .simultaneousGesture(TapGesture(count: 2).onEnded { value = 0 })
+                .accessibilityLabel(Text(title))
+                .accessibilityValue(Text(verbatim: "\(Int(value.rounded()))"))
         }
     }
 }
@@ -155,6 +161,8 @@ struct FilterPanel: View {
                             .foregroundStyle(.secondary)
                     }
                     Slider(value: $session.settings.filterIntensity, in: 0...1)
+                        .accessibilityLabel("Intensity")
+                        .accessibilityValue(Text(verbatim: "\(Int((session.settings.filterIntensity * 100).rounded()))"))
                 }
             }
         }
@@ -256,6 +264,8 @@ struct MarkupPanel: View {
                             .foregroundStyle(.secondary)
                     }
                     Slider(value: $session.markupSize, in: 1...10, step: 1)
+                        .accessibilityLabel("Size")
+                        .accessibilityValue(Text(verbatim: "\(Int(session.markupSize.rounded()))"))
                 }
             }
 
@@ -439,6 +449,8 @@ struct BackgroundPanel: View {
                             .foregroundStyle(.secondary)
                     }
                     Slider(value: $session.settings.backgroundBlur, in: 0...100)
+                        .accessibilityLabel("Strength")
+                        .accessibilityValue(Text(verbatim: "\(Int(session.settings.backgroundBlur.rounded()))"))
                 }
             case .remove:
                 Text("Save as PNG, HEIC or TIFF to keep the background transparent.")
