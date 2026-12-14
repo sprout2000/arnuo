@@ -67,17 +67,30 @@ xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo -destination 'platform=ma
   can reclaim. Go by the `Footprint` line.
 - **Run `busy` a second or more after `open`.** Right after opening, the main
   thread lays out the window (`NSWindowResizing`), which counts as busy.
-- **`$TMPDIR` ends with `/`.** A `//` in the app path made `pgrep -f` miss the
-  process, so `launch` reported "launch failed" and left an instance running. The
-  driver strips the slash. If you set `ARNUO_RUN` yourself, give it no trailing slash.
-- **`launch` always starts a new instance** (`open -n`). Instances the user
-  started are left alone, and `quit` stops only the pid in `$R/pid`.
+- **The driver tracks one instance.** `launch` always starts a new instance
+  (`open -n`), but first stops the one an earlier `launch` started, so you can
+  rebuild and launch again without `quit`. Other instances (the user's, or ones
+  started outside the driver) are left alone; `launch` lists any of this build in a
+  `note:` line. It finds its instance by comparing executable paths, so `//`,
+  symlinks and characters such as `+ ( [` in `ARNUO_RUN` are fine.
+- **`open` goes to the driver's instance by pid.** `open -a <app>` would hand the
+  file to the *oldest* instance running from that path; the driver sends the
+  open-documents event to its own pid instead (helper `$R/opendoc`).
+- **`quit` stops only the pid in `$R/pid`** and waits for it to exit. That file also
+  records the start time; the driver trusts it only while that pid still runs
+  `$R/dd/.../Arnuo` and started then, so a pid reused by another app is never
+  touched, and a stale file is removed.
+- **`build` goes by xcodebuild's exit status**, not by whether `Arnuo.app` exists,
+  so a failed build never passes for the bundle an earlier build left. The full
+  log is in `$R/build.log`.
 - Use `ss`, not a full-screen capture. `ss` uses `screencapture -l <window id>`,
   which only needs the window id. The driver compiles a small helper,
-  `$R/winid`, to look the id up.
+  `$R/winid`, to look the id up. Helpers are rebuilt when their source in
+  `driver.sh` changes, and a compile error stops the command.
 
 ## Troubleshooting
 
-- `launch failed` → check `pgrep -fl arnuo-run` and kill the stray pid, then
-  check that `$R/dd/Build/Products/Debug/Arnuo.app` exists (`$D build`).
+- `launch failed` → check that `$R/dd/Build/Products/Debug/Arnuo.app` exists
+  (`$D build`). If an instance appeared anyway, `$D launch` lists it in a `note:`
+  line next time; stop it by that pid.
 - `not running (use launch)` → the instance was closed or quit; launch it again.
