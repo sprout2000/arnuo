@@ -50,18 +50,28 @@ struct AnimatedImageTests {
         #expect(scaled.width == 16384)
     }
 
-    @Test("An animated GIF without a .gif extension is read like other GIFs (NSImage steps through its frames)")
-    func gifWithOtherExtensionUsesNSImage() throws {
+    @Test("An animated GIF is read with NSImage and played with ImageIO, repeating forever (also without a .gif extension)",
+          arguments: ["anim.gif", "anim.png"])
+    func animatedGIFIsPlayedWithImageIO(name: String) throws {
         let folder = try TemporaryFolder()
-        let url = folder.file("anim.png")
-        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
-        for _ in 0..<2 { CGImageDestinationAddImage(destination, try TestImage.make(width: 40, height: 20), nil) }
-        #expect(CGImageDestinationFinalize(destination))
+        let url = try writeGIF(folder.file(name), loopCount: 1)
 
         let decoded = try #require(CanvasView.decodeImage(at: url))
-        #expect(!decoded.isAnimated)   // Not ImageIO's frame animation
+        #expect(decoded.isAnimated)
+        #expect(decoded.frameCount == 2)
+        #expect(decoded.loopCount == nil)   // Repeats forever, whatever the file says
+        #expect(decoded.size == CGSize(width: 40, height: 20))
+        // The first frame is shown from NSImage, as before
         let rep = try #require(decoded.image.representations.first as? NSBitmapImageRep)
         #expect(rep.value(forProperty: .frameCount) as? Int == 2)
+    }
+
+    @Test("A single-frame GIF isn't animated")
+    func stillGIFIsNotAnimated() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("still.gif", type: .gif)
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(!decoded.isAnimated)
     }
 
     @Test("A single-frame PNG isn't animated")
@@ -101,6 +111,19 @@ struct AnimatedImageTests {
         }
         #expect(counter.count >= 2)
     }
+}
+
+/// Writes a GIF with two frames of 0.05 seconds (loopCount: how many times the file says it plays, 0 forever)
+func writeGIF(_ url: URL, loopCount: Int = 0) throws -> URL {
+    let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
+    CGImageDestinationSetProperties(destination,
+                                    [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loopCount]] as CFDictionary)
+    for _ in 0..<2 {
+        CGImageDestinationAddImage(destination, try TestImage.make(width: 40, height: 20),
+                                   [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]] as CFDictionary)
+    }
+    #expect(CGImageDestinationFinalize(destination))
+    return url
 }
 
 /// Counts the frames received (frames arrive on the main queue)

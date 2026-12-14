@@ -105,20 +105,19 @@ final class CanvasView: NSView {
     var isZoomAnimating: Bool { zoomTimer != nil }
     private var offset: CGPoint = .zero
     private var lastDragPoint: CGPoint = .zero
-    nonisolated(unsafe) private var animationTimer: Timer?
-    /// The frame currently shown for APNG and animated WebP (nil if not animating frames)
+    /// The frame currently shown for an animated image (nil if not animating frames)
     private var animatedFrame: CGImage?
-    /// Whether the current image is an animated image whose frames ImageIO steps through (APNG, animated WebP)
+    /// Whether the current image is an animated image whose frames ImageIO steps through (GIF, APNG, animated WebP)
     private var isFrameAnimated = false
-    /// The EXIF orientation applied to each APNG and animated WebP frame
+    /// The EXIF orientation applied to each animation frame
     private var frameOrientation = 1
     /// The frame animation number. Stopping or switching images ends the previous animation at its next frame
     private var frameAnimationGeneration = 0
-    /// Whether APNG or animated WebP frames are being stepped through
+    /// Whether animation frames are being stepped through
     private var isFrameAnimationRunning = false
     /// The current image's number of frames and how many times it plays (nil to repeat forever)
     private var frameAnimationInfo: (count: Int, loops: Int?) = (0, nil)
-    /// How far the APNG or animated WebP has played, so it continues from there after a pause
+    /// How far the animated image has played, so it continues from there after a pause
     /// (rather than starting over with its full loop count). nil until it starts playing
     private var frameProgress: FrameProgress?
     private struct FrameProgress {
@@ -131,7 +130,7 @@ final class CanvasView: NSView {
     }
 
     /// Whether an animated image (GIF, APNG, WebP) is playing
-    var isAnimating: Bool { animationTimer != nil || isFrameAnimationRunning }
+    var isAnimating: Bool { isFrameAnimationRunning }
 
     /// Whether to pause animated images (e.g. while hidden under the editor).
     /// Clearing it starts playback again
@@ -240,7 +239,6 @@ final class CanvasView: NSView {
 
     deinit {
         // The timers are nonisolated(unsafe), so they can be stopped in deinit (outside the main actor)
-        animationTimer?.invalidate()
         resetTimer?.invalidate()
         zoomTimer?.invalidate()
         fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
@@ -578,8 +576,7 @@ final class CanvasView: NSView {
         let isReduced: Bool
         /// The long side, in pixels, of the image actually loaded
         let loadedPixelLength: CGFloat
-        /// Whether it's an animated image whose frames ImageIO steps through (APNG, animated WebP).
-        /// false for GIF, whose frames NSImage steps through
+        /// Whether it's an animated image whose frames ImageIO steps through (GIF, APNG, animated WebP)
         var isAnimated = false
         /// The EXIF orientation (1 to 8). ImageIO delivers animation frames without it, so it's applied to each frame
         var frameOrientation = 1
@@ -592,14 +589,14 @@ final class CanvasView: NSView {
     ///
     /// Photos are read with ImageIO with the EXIF orientation applied (so portrait photos aren't stretched).
     /// With maxPixel, an image larger than that is read scaled down so its long side is that size.
-    /// Animated GIF (frame animation needs NSBitmapImageRep), SVG (ImageIO can't handle it)
+    /// GIF (its first frame; an animated one is played with ImageIO, like APNG), SVG (ImageIO can't handle it)
     /// and ICO/ICNS (NSImage picks the best of several sizes) are read with NSImage (not scaled down)
     nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
         let ext = url.pathExtension.lowercased()
         if !ImageFormat.decodedWithNSImage.contains(ext),
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            // An animated GIF without a .gif extension is read with NSImage too, so it plays the same way as other GIFs
-           !(CGImageSourceGetType(source) as String? == UTType.gif.identifier && CGImageSourceGetCount(source) > 1),
+           !isAnimatedGIF(source),
            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
@@ -636,8 +633,16 @@ final class CanvasView: NSView {
         // A size that can't be read (a broken SVG's infinite or zero size) can't be shown
         guard let pixels = ImageSize.representationsSize(of: img) else { return nil }
         let size = CGSize(width: pixels.width, height: pixels.height)
-        return DecodedImage(image: img, size: size, isReduced: false,
-                            loadedPixelLength: max(size.width, size.height))
+        var decoded = DecodedImage(image: img, size: size, isReduced: false,
+                                   loadedPixelLength: max(size.width, size.height))
+        // An animated GIF (whatever its extension) is played with ImageIO, which decodes its frames off the main
+        // thread. Stepping through NSBitmapImageRep's frames decoded each one on the main thread as it was drawn,
+        // which took most of it for a large GIF. It repeats forever, as before (no loop count is passed)
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil), isAnimatedGIF(source) {
+            decoded.isAnimated = true
+            decoded.frameCount = CGImageSourceGetCount(source)
+        }
+        return decoded
     }
 
     /// Loads the preview embedded in a RAW file (the JPEG made by the camera). Much faster than developing.
@@ -756,17 +761,12 @@ final class CanvasView: NSView {
     private func startAnimationIfNeeded() {
         stopAnimation()
         guard !isAnimationPaused, !isWindowHidden else { return }
-        // GIF is read with NSImage, so step through NSBitmapImageRep's frames
-        if let rep = image?.representations.first as? NSBitmapImageRep,
-           let count = rep.value(forProperty: .frameCount) as? Int, count > 1 {
-            scheduleNextFrame(rep, count: count)
-            return
-        }
         if isFrameAnimated { startFrameAnimation() }
     }
 
     /// How many times an APNG or animated WebP plays, as the file says (nil to repeat forever, also without a count).
-    /// nil for anything else, such as GIF (all animated GIFs are played with NSImage, which repeats them)
+    /// nil for anything else, such as GIF: animated GIFs repeat forever, whatever the file says, and with no loop
+    /// count passed ImageIO repeats them (passing 0 would play them once)
     nonisolated static func animationLoopCount(_ source: CGImageSource) -> Int? {
         let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
         let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
@@ -775,15 +775,22 @@ final class CanvasView: NSView {
         return count > 0 ? count : nil
     }
 
-    /// Whether it has two or more frames in a format whose frames ImageIO steps through (APNG, animated WebP).
-    /// (animated GIFs are read with NSImage and step through its frames, whatever their extension)
+    /// Whether it has two or more frames in a format read with ImageIO whose frames it steps through (APNG, animated WebP).
+    /// Animated GIFs are read with NSImage, whatever their extension (see isAnimatedGIF)
     nonisolated static func hasAnimationFrames(_ source: CGImageSource) -> Bool {
         guard CGImageSourceGetCount(source) > 1, let type = CGImageSourceGetType(source) as String? else { return false }
         return [UTType.png, .webP].contains { $0.identifier == type }
     }
 
-    /// Frame animation for APNG and animated WebP. Frame compositing, durations and the loop count are
-    /// handled by ImageIO (CGAnimateImageAtURLWithBlock) as the file specifies, and frames arrive on the main queue
+    /// Whether it's a GIF with two or more frames (whatever the file's extension)
+    nonisolated static func isAnimatedGIF(_ source: CGImageSource) -> Bool {
+        CGImageSourceGetType(source) as String? == UTType.gif.identifier && CGImageSourceGetCount(source) > 1
+    }
+
+    /// Frame animation for GIF, APNG and animated WebP. Frame compositing, durations and the loop count are
+    /// handled by ImageIO (CGAnimateImageAtURLWithBlock) as the file specifies, and frames arrive on the main queue.
+    /// The frames are decoded off the main thread. For GIF, ImageIO shows a frame shorter than 0.02 seconds
+    /// (0 or 0.01) for 0.1 seconds, as NSImage did
     private func startFrameAnimation() {
         // Only for the image shown: while the next image loads, url is already the next one's
         guard let url, displayedGeneration == loadGeneration else { return }
@@ -824,7 +831,7 @@ final class CanvasView: NSView {
         }
     }
 
-    /// Makes an APNG or animated WebP frame ready to show: applies the EXIF orientation (ImageIO delivers frames without it)
+    /// Makes an animation frame ready to show: applies the EXIF orientation (ImageIO delivers frames without it)
     /// and scales it down so its long side fits the GPU's limit. Returns the frame as is when neither is needed
     static func displayFrame(_ frame: CGImage, orientation: Int) -> CGImage {
         let longest = max(frame.width, frame.height)
@@ -850,23 +857,8 @@ final class CanvasView: NSView {
     /// The context for orienting and scaling animation frames (reused for every frame)
     private static let frameContext = CIContext(options: [.cacheIntermediates: false])
 
-    private func scheduleNextFrame(_ rep: NSBitmapImageRep, count: Int) {
-        let duration = (rep.value(forProperty: .currentFrameDuration) as? Double) ?? 0.1
-        let timer = makeMainTimer(interval: max(duration, 0.02), repeats: false) { [weak self] _ in
-            guard let self else { return }
-            let current = (rep.value(forProperty: .currentFrame) as? Int) ?? 0
-            rep.setProperty(.currentFrame, withValue: (current + 1) % count)
-            self.needsDisplay = true
-            self.scheduleNextFrame(rep, count: count)
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        animationTimer = timer
-    }
-
     func stopAnimation() {
-        animationTimer?.invalidate()
-        animationTimer = nil
-        // APNG and WebP frame animation ends when the next frame arrives. The frame it stopped on stays shown
+        // Frame animation ends when the next frame arrives. The frame it stopped on stays shown
         // (playing again continues from there; a new image resets it)
         frameAnimationGeneration += 1
         isFrameAnimationRunning = false
@@ -1150,12 +1142,8 @@ final class CanvasView: NSView {
     /// The image to put on the layer (matching the displayed pixelSize; bitmaps are the same at any size)
     private func layerContents(pixelSize: CGSize) -> CGImage? {
         guard let image else { return nil }
-        // For APNG and animated WebP, put the current frame from ImageIO
+        // For an animated image, put the current frame from ImageIO
         if let animatedFrame { return animatedFrame }
-        // For animated GIF, put the current frame
-        if animationTimer != nil, let rep = image.representations.first as? NSBitmapImageRep {
-            return rep.cgImage
-        }
         if let bitmapContents { return bitmapContents }
         if isVectorImage {
             let longest = CGFloat(Self.maxTextureLength)
