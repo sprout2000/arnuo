@@ -370,10 +370,11 @@ final class ViewerModel: ObservableObject {
     /// - Parameter checked: The file whose content was checked when it was opened
     private func showOpenedImageAlone(_ url: URL, checked: FileStamp) {
         files = [url]
-        // The opened file's identifier, read now like its date: without it, a file that replaced the one shown before
-        // under the same name and date would pass for it until the listing is done, and then for the same image again
-        fileIdentifiers = Self.fileIdentifier(of: url).map { [url: $0] } ?? [:]
-        modificationDates = Self.modificationDates(of: [url])
+        // The opened file's identifier and date, as read when it was opened (as the listing records them: for a
+        // symbolic link, the target's date). Without the identifier, a file that replaced the one shown before under
+        // the same name and date would pass for it until the listing is done, and then for the same image again
+        fileIdentifiers = checked.identifier.map { [url: $0] } ?? [:]
+        modificationDates = checked.date == .distantPast ? [:] : [url: checked.date]
         validatedFiles[url] = checked   // The opened file has been checked
         stopSlideshow()
         index = 0

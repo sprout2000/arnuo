@@ -270,10 +270,10 @@ extension ViewerModel {
             : [:]
         guard isListChanged || dates != modificationDates || !renamed.isEmpty else {
             // Only file identifiers changed. Either a name now holds another file with the same date (e.g. a copy
-            // that kept the old file's date replaced it), or a file left out of the list is gone (e.g. moved to the
-            // Trash), which needs nothing more
+            // that kept the old file's date replaced it, or its identifier wasn't known before), or a file left out
+            // of the list is gone (e.g. moved to the Trash), which needs nothing more
             let replaced = identifiersChanged
-                && listing.identifiers.contains { url, new in fileIdentifiers[url].map { $0 != new } ?? false }
+                && listing.identifiers.contains { url, new in fileIdentifiers[url] != new }
             // fileIdentifiers isn't published, so tell the views, which show images by it
             if replaced { objectWillChange.send() }
             fileIdentifiers = listing.identifiers
