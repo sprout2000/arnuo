@@ -507,10 +507,10 @@ final class ViewerModel: ObservableObject {
     }
 
     /// The image a trackpad swipe can move to (1 = next, -1 = previous). nil during a slideshow or at the ends
-    func neighborForSwipe(_ direction: Int) -> (url: URL, modified: Date?, quarterTurns: Int)? {
+    func neighborForSwipe(_ direction: Int) -> (url: URL, modified: Date?, identity: UInt64?, quarterTurns: Int)? {
         guard !isSlideshowRunning, !isComparing, let index, files.indices.contains(index + direction) else { return nil }
         let url = files[index + direction]
-        return (url, modificationDates[url], rotations[url] ?? 0)
+        return (url, modificationDates[url], fileIdentifiers[url], rotations[url] ?? 0)
     }
 
     /// The neighboring images to prefetch (next and previous). During a slideshow, the one after the last is the first

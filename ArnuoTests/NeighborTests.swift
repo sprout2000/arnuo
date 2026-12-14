@@ -109,6 +109,26 @@ struct NeighborTests {
         #expect(model.neighborForSwipe(-1)?.quarterTurns == 0)   // a.png isn't rotated
     }
 
+    @Test("Images a swipe can move to carry their file identifier")
+    func swipeNeighborIncludesIdentity() throws {
+        model.open(url: folder.file("b.png"))
+        let next = try #require(model.neighborForSwipe(1))
+        #expect(next.identity != nil)
+        #expect(next.identity == model.fileIdentifiers[next.url])
+    }
+
+    @Test("The swipe preview asks for the same thumbnail as the thumbnail strip, so the strip's is reused")
+    func swipePreviewReusesStripThumbnail() async throws {
+        model.open(url: folder.file("b.png"))
+        let next = try #require(model.neighborForSwipe(1))
+        // As the thumbnail strip asks for it, then as the swipe preview does
+        let strip = await Thumbnailer.thumbnail(for: next.url, modified: model.modificationDates[next.url],
+                                                identity: model.fileIdentifiers[next.url])
+        let preview = await Thumbnailer.thumbnail(for: next.url, modified: next.modified, identity: next.identity)
+        let made = try #require(strip)
+        #expect(preview === made)
+    }
+
     @Test("Swiping moves to the previous or next image")
     func swipeMovesToNeighbor() {
         model.open(url: folder.file("b.png"))
