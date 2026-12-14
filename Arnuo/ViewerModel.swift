@@ -283,6 +283,10 @@ final class ViewerModel: ObservableObject {
             rejectedFiles = [:]
             validatedFiles = [:]
             listedLinkNames = []
+            // On-screen rotations are remembered within a folder. Those of the folder left are forgotten, so whether they
+            // come back doesn't depend on whether the new folder's list happens to change (which drops them), and a
+            // file that replaces one of those images meanwhile doesn't take its rotation
+            rotations = [:]
         }
         // An image opened through a symbolic link is listed (other links in the folder aren't)
         if Self.isSymbolicLink(url) { listedLinkNames.insert(name) }
