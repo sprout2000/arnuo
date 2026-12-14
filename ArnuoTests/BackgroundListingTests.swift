@@ -81,6 +81,23 @@ struct BackgroundListingTests {
         #expect(model.fileIdentifiers[b] != nil)
     }
 
+    @Test("If the opened image is renamed while the folder is listed, it's shown under its new name with its rotation")
+    func renamedWhileListingKeepsImage() async throws {
+        model.open(url: folder.file("b.png"))
+        model.rotateRight()
+        // Renamed before the listing starts (it runs once this test yields)
+        try FileManager.default.moveItem(at: folder.file("b.png"), to: folder.file("z.png"))
+
+        try await waitUntilListed()
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "c.png", "z.png"])
+        #expect(model.currentURL?.lastPathComponent == "z.png")
+        #expect(model.currentRotation == 1)
+        #expect(!model.rotations.keys.contains { $0.lastPathComponent == "b.png" })
+        // It stays there (not taken for a missing image)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(model.currentURL?.lastPathComponent == "z.png")
+    }
+
     /// Waits until the list holds that many images (up to 3 seconds)
     private func waitUntil(count: Int) async throws {
         for _ in 0..<60 where model.files.count != count {

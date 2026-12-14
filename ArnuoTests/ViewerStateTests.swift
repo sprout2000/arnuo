@@ -90,6 +90,28 @@ struct ViewerStateTests {
         #expect(model.rotation(of: a) == 1)
     }
 
+    @Test("Saving over the shown image takes the saved file's date and identifier at once, so it loads with the rotation reset")
+    func savingOverImageUpdatesItsFile() throws {
+        model.open(url: folder.file("a.png"))
+        let a = try #require(model.currentURL)
+        let before = (model.modificationDates[a], model.fileIdentifiers[a])
+        model.rotateRight()
+
+        // As Save As writes: a new file is swapped in under the name (no folder reread yet)
+        let written = try folder.writeImage(".saving.png", width: 20, height: 40)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: written.path)
+        _ = try FileManager.default.replaceItemAt(folder.file("a.png"), withItemAt: written)
+        model.didSave(to: folder.file("a.png"), from: a, savedTurns: 1)
+
+        #expect(model.rotation(of: a) == 0)
+        #expect(model.modificationDates[a] != before.0)
+        #expect(model.fileIdentifiers[a] != before.1)
+        #expect(model.fileIdentifiers[a] == ViewerModel.fileIdentifier(of: a))
+        // The image shown is now the saved file (the canvas loads it, rather than turning the old one back)
+        let shown = CanvasView.Source(url: a, modified: model.modificationDates[a], identity: model.fileIdentifiers[a])
+        #expect(!shown.isSameImage(as: CanvasView.Source(url: a, modified: before.0, identity: before.1)))
+    }
+
     @Test("Rotating left goes from 0 to 3")
     func rotateLeftWraps() {
         model.open(url: folder.file("a.png"))
