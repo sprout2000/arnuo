@@ -112,6 +112,26 @@ struct ViewerStateTests {
         #expect(!shown.isSameImage(as: CanvasView.Source(url: a, modified: before.0, identity: before.1)))
     }
 
+    @Test("Saving over an image opened through a symbolic link records the date a folder reread would (the target's)")
+    func savingOverLinkedImageRecordsTargetDate() throws {
+        try FileManager.default.createSymbolicLink(at: folder.file("link.png"), withDestinationURL: folder.file("a.png"))
+        model.open(url: folder.file("link.png"))
+        let link = try #require(model.currentURL)
+        model.rotateRight()
+
+        // The file the link points to is saved over
+        let written = try folder.writeImage(".saving.png", width: 20, height: 40)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: written.path)
+        _ = try FileManager.default.replaceItemAt(folder.file("a.png"), withItemAt: written)
+        model.didSave(to: folder.file("a.png"), from: link, savedTurns: 1)
+
+        let reread = try #require(ViewerModel.listFolder(folder.url, includingLinks: ["link.png"]))
+        #expect(model.modificationDates[link] != nil)
+        #expect(model.modificationDates[link] == reread.dates[link])
+        #expect(model.fileIdentifiers[link] == reread.identifiers[link])
+        #expect(model.rotation(of: link) == 0)
+    }
+
     @Test("Rotations are remembered within a folder, and forgotten when another folder is opened")
     func rotationsAreForgottenInAnotherFolder() throws {
         model.open(url: folder.file("a.png"))
