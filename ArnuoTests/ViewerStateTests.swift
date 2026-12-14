@@ -112,6 +112,25 @@ struct ViewerStateTests {
         #expect(!shown.isSameImage(as: CanvasView.Source(url: a, modified: before.0, identity: before.1)))
     }
 
+    @Test("Rotations are remembered within a folder, and forgotten when another folder is opened")
+    func rotationsAreForgottenInAnotherFolder() throws {
+        model.open(url: folder.file("a.png"))
+        model.rotateRight()
+        // Another image in the same folder and back: kept
+        model.open(url: folder.file("b.png"))
+        model.open(url: folder.file("a.png"))
+        #expect(model.currentRotation == 1)
+
+        // Another folder (whose list doesn't change meanwhile) and back: forgotten
+        let other = try TemporaryFolder()
+        other.closesBeforeRemoval(model)
+        try other.writeImage("x.png")
+        model.open(url: other.file("x.png"))
+        #expect(model.rotations.isEmpty)
+        model.open(url: folder.file("a.png"))
+        #expect(model.currentRotation == 0)
+    }
+
     @Test("Rotating left goes from 0 to 3")
     func rotateLeftWraps() {
         model.open(url: folder.file("a.png"))

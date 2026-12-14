@@ -173,7 +173,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 ### 5.4 On-Screen Rotation
 
 - **Rotating:** Rotate Right turns the display 90° at a time.
-- **Remembering:** The rotation is remembered for each image and kept after moving to another image and back. The file isn't changed.
+- **Remembering:** The rotation is remembered for each image and kept after moving to another image and back, also after opening another image in the same folder. Opening an image in another folder forgets the rotations of the folder left. The file isn't changed.
 - **Zoom:** Rotating fits the image to the window again.
 - **Output:**
   - Share, Copy Image, Save As, Resize Image, Print, Set as Desktop Picture and Recognize Text use the rotated orientation.
