@@ -262,9 +262,18 @@ extension ViewerModel {
             // its date replaced it). fileIdentifiers isn't published, so tell the views, which show images by it
             let identifiersChanged = listing.identifiers != fileIdentifiers
             if identifiersChanged { objectWillChange.send() }
+            // The file now under such a name hasn't been checked: its date matching the old file's says nothing
+            // about its contents, so forget that the name was checked (a damaged copy would otherwise stay listed
+            // as a blank image)
+            for (url, identifier) in listing.identifiers where fileIdentifiers[url] != identifier {
+                validatedFiles[url] = nil
+            }
             fileIdentifiers = listing.identifiers
-            // A rotated copy for sharing was made from the file that was replaced: make it again
-            if identifiersChanged { prepareShareFile() }
+            if identifiersChanged {
+                // A rotated copy for sharing was made from the file that was replaced: make it again
+                prepareShareFile()
+                validateFilesInBackground()
+            }
             return
         }
         fileIdentifiers = listing.identifiers
