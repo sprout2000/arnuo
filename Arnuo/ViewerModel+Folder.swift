@@ -334,6 +334,12 @@ extension ViewerModel {
             }.value
             // Not if the folder was reread or another folder was opened meanwhile (the result may be out of date)
             guard let self, generation == self.refreshGeneration, self.watchedFolder == folder else { return }
+            // The folder may have been renamed or moved rather than removed (e.g. just after a reread checked it and
+            // before it listed it): follow it instead of emptying the list (relocateFolder does nothing if under way)
+            if !missing.isEmpty, let moved = self.movedFolderLocation() {
+                self.relocateFolder(to: moved)
+                return
+            }
             self.removeFromList(missing)
         }
     }
