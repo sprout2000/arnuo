@@ -508,6 +508,8 @@ private struct ExifPanel: View {
     let url: URL
     /// The modification date. Reloads when another app overwrites the file
     var modified: Date?
+    /// The file identifier. Reloads when another file replaces it with the same date
+    var identity: UInt64?
     @State private var rows: [ExifRow]?
 
     var body: some View {
@@ -545,7 +547,7 @@ private struct ExifPanel: View {
         .font(.system(size: 12))
         .padding(16)
         .frame(minWidth: 280, alignment: .leading)
-        .task(id: ThumbnailKey(url: url, modified: modified)) {
+        .task(id: ThumbnailKey(url: url, modified: modified, identity: identity)) {
             // Loading isn't cancelled with the task, so don't let a slow earlier image overwrite a newer one
             let loaded = await ExifRow.load(url)
             guard !Task.isCancelled else { return }
@@ -603,7 +605,7 @@ private struct BottomToolbar: View {
             // Not shown while comparing, since it's unclear which image it would describe
             if let url = model.currentURL, !model.isComparing {
                 BarDivider()
-                ImageInfoLabel(url: url, modified: model.modificationDates[url])
+                ImageInfoLabel(url: url, modified: model.modificationDates[url], identity: model.fileIdentifiers[url])
                     .frame(maxWidth: infoMaxWidth, alignment: .leading)
             }
 
@@ -651,7 +653,7 @@ private struct BottomToolbar: View {
                 .onDisappear { if showExif { model.exifShownChanged(false) } }
                 .popover(isPresented: $showExif, arrowEdge: .top) {
                     if let url = model.currentURL {
-                        ExifPanel(url: url, modified: model.modificationDates[url])
+                        ExifPanel(url: url, modified: model.modificationDates[url], identity: model.fileIdentifiers[url])
                     }
                 }
         }
@@ -763,6 +765,8 @@ private struct ImageInfoLabel: View {
     let url: URL
     /// Reloads the information when the file is overwritten and its modification date changes
     let modified: Date?
+    /// Reloads it when another file replaces it with the same date (its file identifier changes)
+    let identity: UInt64?
     @State private var info: ImageInfo?
 
     var body: some View {
@@ -798,7 +802,7 @@ private struct ImageInfoLabel: View {
         .foregroundStyle(.secondary)
         .lineLimit(1)
         .truncationMode(.tail)
-        .task(id: ThumbnailKey(url: url, modified: modified)) {
+        .task(id: ThumbnailKey(url: url, modified: modified, identity: identity)) {
             // Loading isn't cancelled with the task, so don't let a slow earlier image overwrite a newer one
             let loaded = await ImageInfo.load(url)
             guard !Task.isCancelled else { return }
