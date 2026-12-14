@@ -19,7 +19,7 @@ $D launch "$R/gifs/1-infinite-loop.gif"    # new instance; prints its pid
 $D ss "$R/a.png" 600                       # window screenshot + a 600 px copy, a-small.png: Read that one
 $D open "$R/gifs/7-large-4000x3000.gif"    # show another file in the same window
 $D stats                                   # cpu %, rss, and the real footprint
-$D busy 2                                  # main thread idle N of M samples, plus the busiest queues
+$D busy 2                                  # main thread busy N of M samples, plus the threads that ran
 $D quit                                    # stops only the instance launch started
 ```
 
@@ -42,7 +42,7 @@ loops forever whatever its loop count; frames under 0.02 s show for 0.1 s.
 | 4-uneven-delays | 20 ms to 2 s per frame |
 | 5-zero-delay | 0 ms → about 2 s per cycle |
 | 6-transparent | no trails from earlier frames |
-| 7-large-4000x3000 | 60 × 40 ms; decode load (about one full core on the decoder queue, main thread idle) |
+| 7-large-4000x3000 | 60 × 40 ms; decode load (the decoder thread runs in nearly every `busy` sample, main thread idle) |
 
 ## Run (human path)
 
@@ -74,6 +74,14 @@ xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo -destination 'platform=ma
   can reclaim. Go by the `Footprint` line.
 - **Run `busy` a second or more after `open`.** Right after opening, the main
   thread lays out the window (`NSWindowResizing`), which counts as busy.
+- **How `busy` counts** (`busy.awk`). The main thread is idle only while its run
+  loop waits for events; a synchronous XPC or WindowServer call counts as busy,
+  even though it also waits in `mach_msg2_trap`. The thread list counts only
+  samples in which a thread ran, not those it spent blocked (condition waits,
+  Mach messages, parked workqueue threads). It merges a thread that ran on
+  several queues, such as the decoder thread, which also shows up as
+  `com.apple.root.user-initiated-qos` while ImageIO decodes in parallel.
+  `busy` takes whole seconds only.
 - **The driver tracks one instance.** `launch` always starts a new instance
   (`open -n`), but first stops the one an earlier `launch` started, so you can
   rebuild and launch again without `quit`. Other instances (the user's, or ones

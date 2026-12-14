@@ -11,7 +11,7 @@
 #                         unless Arnuo is frontmost
 #   ss <out.png> [maxpx]  screenshot the Arnuo window (no shadow); with maxpx, also writes <out>-small.png
 #   stats                 CPU %, RSS and the real footprint (RSS overstates: freed large mallocs stay resident)
-#   busy [secs]           sample for secs (default 3): how much of the time the main thread was not idle
+#   busy [secs]           sample for whole secs (default 3): main-thread busy samples, and the threads that ran
 #   gifs [dir]            write the test GIFs (default $ARNUO_RUN/gifs)
 #   quit                  stop the instance this driver launched
 set -euo pipefail
@@ -162,12 +162,15 @@ ss)
   if [ -n "${2:-}" ]; then sips -Z "$2" "$1" --out "${1%.png}-small.png" >/dev/null; echo "${1%.png}-small.png"; else echo "$1"; fi ;;
 stats)
   p=$(pid); ps -o %cpu=,rss= -p "$p" | awk '{printf "cpu %s%%  rss %.0f MB\n", $1, $2/1024}'
-  footprint "$p" 2>/dev/null | grep -m1 Footprint ;;
+  fp=$(footprint "$p" 2>&1) || { echo "footprint failed: $fp" >&2; exit 1; }
+  echo "$fp" | grep -m1 Footprint ;;
 busy)
-  p=$(pid); out="$ARNUO_RUN/sample.txt"; sample "$p" "${1:-3}" -file "$out" >/dev/null 2>&1
-  # Main thread block: from its header to the next thread header; idle = waiting in mach_msg2_trap.
-  awk '/com.apple.main-thread/{f=1; total=$1; next} f && /^    [0-9]+ Thread_/{f=0} f && /mach_msg2_trap/{gsub(/[^0-9 ]/," "); split($0,a," "); idle+=a[1]} END{printf "main thread idle %d of %d samples\n", idle, total}' "$out"
-  grep -E "^    [0-9]+ Thread_.*DispatchQueue" "$out" | sort -rn | head -6 | cut -c1-120 ;;
+  secs=${1:-3}
+  # sample takes whole seconds: "0.5" or "abc" would quietly take one sample, and "-1" fails.
+  [[ "$secs" =~ ^[1-9][0-9]*$ ]] || { echo "busy takes whole seconds (1 or more), not '$secs'" >&2; exit 1; }
+  p=$(pid); out="$ARNUO_RUN/sample.txt"; rm -f "$out"
+  msg=$(sample "$p" "$secs" -file "$out" 2>&1) && [ -s "$out" ] || { echo "sample failed: $msg" >&2; exit 1; }
+  awk -f "$SKILL/busy.awk" "$out" ;;
 gifs)
   swift "$SKILL/makegifs.swift" "${1:-$ARNUO_RUN/gifs}" ;;
 quit)
