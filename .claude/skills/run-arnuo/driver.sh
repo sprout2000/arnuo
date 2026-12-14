@@ -3,7 +3,8 @@
 # Usage: driver.sh <command> [args]   (run from anywhere; paths are resolved from the repo)
 #   build                 Debug build into $ARNUO_RUN/dd (quiet; prints errors only; full log in build.log)
 #   launch [file...]      start a new instance of the built app (optionally opening files); remembers its pid
-#   open <file>           show a file in the running instance (the same window)
+#                         and first stops the instance an earlier launch started
+#   open <file...>        show files in that instance (the same window), even if other instances run
 #   key <name|char> [mods]  press a key in Arnuo: left right up down space return escape delete, or one character;
 #                         mods: comma list of command,option,shift,control (needs Accessibility for the terminal)
 #   ss <out.png> [maxpx]  screenshot the Arnuo window (no shadow); with maxpx, also writes <out>-small.png
@@ -14,7 +15,7 @@
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../../.." && pwd)
 SKILL="$REPO/.claude/skills/run-arnuo"
-T=${TMPDIR:-/tmp}; ARNUO_RUN=${ARNUO_RUN:-${T%/}/arnuo-run}   # $TMPDIR ends in "/"; a "//" would break pgrep -f
+T=${TMPDIR:-/tmp}; ARNUO_RUN=${ARNUO_RUN:-${T%/}/arnuo-run}   # $TMPDIR ends in "/"; strip it for tidy paths
 APP="$ARNUO_RUN/dd/Build/Products/Debug/Arnuo.app"
 PIDFILE="$ARNUO_RUN/pid"
 mkdir -p "$ARNUO_RUN"
@@ -29,6 +30,15 @@ EXE=$(canon "$APP/Contents/MacOS/Arnuo" || echo "$APP/Contents/MacOS/Arnuo")
 # Start time in one fixed form: ps pads it with spaces and localizes it, and `read` would trim the padding.
 started() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | awk '{$1=$1; print}'; }
 is_ours() { local c; c=$(ps -o comm= -p "$1" 2>/dev/null) && [ -n "$c" ] && [ "$(canon "$c")" = "$EXE" ]; }
+# Pids of every running instance of this build. Executables are compared as canonical paths, not as a
+# pgrep pattern, so "//", symlinks and characters such as + ( [ in the run folder don't hide one.
+instances() {
+  ps -axo pid=,comm= | while read -r p c; do
+    case "$c" in */Contents/MacOS/Arnuo) if [ "$(canon "$c")" = "$EXE" ]; then echo "$p"; fi ;; esac
+  done
+}
+# Waits up to 5 s for a pid to exit, so the next launch doesn't overlap a dying instance.
+wait_gone() { for _ in $(seq 1 50); do kill -0 "$1" 2>/dev/null || return 0; wait_s 0.1; done; }
 pid() {
   local p="" s=""
   if [ -f "$PIDFILE" ]; then
@@ -39,11 +49,18 @@ pid() {
   echo "not running (use launch)" >&2; exit 1
 }
 
+# Small Swift helpers, compiled into $ARNUO_RUN on first use and again whenever their source here changes.
+# Call `helper <name>` as a plain command first: a compile error then shows and stops the driver.
+helper() {
+  local src="$ARNUO_RUN/$1.swift" bin="$ARNUO_RUN/$1" new
+  new=$("$1_src")
+  if [ ! -x "$bin" ] || [ "$(cat "$src" 2>/dev/null)" != "$new" ]; then
+    printf '%s\n' "$new" > "$src"
+    swiftc -O "$src" -o "$bin" >&2 || { rm -f "$bin"; echo "could not compile $src" >&2; exit 1; }
+  fi
+}
 # Window id of the pid's main (layer 0) on-screen window, for screencapture -l.
-winid() {
-  local bin="$ARNUO_RUN/winid"
-  if [ ! -x "$bin" ]; then
-    cat > "$ARNUO_RUN/winid.swift" <<'E'
+winid_src() { cat <<'E'
 import CoreGraphics
 let pid = Int(CommandLine.arguments[1])!
 let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
@@ -51,9 +68,27 @@ for w in list where (w[kCGWindowOwnerPID as String] as? Int) == pid && (w[kCGWin
     print(w[kCGWindowNumber as String]!); break
 }
 E
-    swiftc -O "$ARNUO_RUN/winid.swift" -o "$bin" 2>/dev/null
-  fi
-  "$bin" "$1"
+}
+winid() { "$ARNUO_RUN/winid" "$1"; }
+# Sends the open-documents Apple event to one pid and brings it to the front. `open -a <app>` can't pick
+# the instance: LaunchServices hands the files to the oldest one running from that path.
+opendoc_src() { cat <<'E'
+import AppKit
+let args = CommandLine.arguments
+let pid = pid_t(args[1])!
+let files = NSAppleEventDescriptor.list()
+for (i, path) in args.dropFirst(2).enumerated() {
+    files.insert(NSAppleEventDescriptor(fileURL: URL(fileURLWithPath: path).standardizedFileURL), at: i + 1)
+}
+let event = NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEOpenDocuments),
+                                   targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
+                                   returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+event.setParam(files, forKeyword: keyDirectObject)
+do { _ = try event.sendEvent(options: [.waitForReply], timeout: 10) } catch {
+    FileHandle.standardError.write("open failed: \(error)\n".data(using: .utf8)!); exit(1)
+}
+NSRunningApplication(processIdentifier: pid)?.activate()
+E
 }
 
 cmd=${1:-}; shift || true
@@ -69,16 +104,24 @@ build)
   echo "built $APP" ;;
 launch)
   [ -d "$APP" ] || { echo "no build; run: driver.sh build" >&2; exit 1; }
-  before=$(pgrep -f "$APP/Contents/MacOS/Arnuo" || true)
+  helper winid
+  # Stop the instance an earlier launch started: left running, it would keep the old code and its load.
+  if old=$(pid 2>/dev/null); then kill "$old" 2>/dev/null || true; wait_gone "$old"; echo "stopped $old"; fi
+  rm -f "$PIDFILE"
+  before=$(instances)
   open -n -a "$APP" "$@"
+  p=""
   for _ in $(seq 1 40); do
-    p=$(pgrep -f "$APP/Contents/MacOS/Arnuo" | grep -vxF "${before:-none}" | head -1 || true)
+    p=$(instances | grep -vxF "${before:-none}" | head -1 || true)
     [ -n "$p" ] && [ -n "$(winid "$p")" ] && break; wait_s 0.25
   done
-  [ -n "${p:-}" ] || { echo "launch failed" >&2; exit 1; }
-  { echo "$p"; started "$p"; } > "$PIDFILE"; wait_s 0.5; echo "pid $p" ;;
+  [ -n "$p" ] || { echo "launch failed: no new instance of $APP" >&2; exit 1; }
+  { echo "$p"; started "$p"; } > "$PIDFILE"; wait_s 0.5; echo "pid $p"
+  others=$(instances | grep -vxF "$p" | tr '\n' ' ' || true)
+  [ -z "$others" ] || echo "note: other instances of this build are running (not the driver's): $others" >&2 ;;
 open)
-  pid >/dev/null; open -a "$APP" "$1"; wait_s 1 ;;
+  [ $# -gt 0 ] || { echo "usage: driver.sh open <file...>" >&2; exit 1; }
+  p=$(pid); helper opendoc; "$ARNUO_RUN/opendoc" "$p" "$@"; wait_s 1 ;;
 key)
   p=$(pid); k=$1; mods=${2:-}
   case "$k" in
@@ -91,7 +134,7 @@ key)
             -e "delay 0.2" -e "tell application \"System Events\" to $press"
   wait_s 0.3 ;;
 ss)
-  p=$(pid); w=$(winid "$p"); [ -n "$w" ] || { echo "no window on screen" >&2; exit 1; }
+  p=$(pid); helper winid; w=$(winid "$p"); [ -n "$w" ] || { echo "no window on screen" >&2; exit 1; }
   screencapture -x -o -l "$w" "$1"
   if [ -n "${2:-}" ]; then sips -Z "$2" "$1" --out "${1%.png}-small.png" >/dev/null; echo "${1%.png}-small.png"; else echo "$1"; fi ;;
 stats)
@@ -106,7 +149,7 @@ gifs)
   swift "$SKILL/makegifs.swift" "${1:-$ARNUO_RUN/gifs}" ;;
 quit)
   # pid() checks the recorded process is still this build's instance, so a reused pid is never killed.
-  if p=$(pid 2>/dev/null); then kill "$p" 2>/dev/null || true; echo "stopped $p"; else echo "not running"; fi
+  if p=$(pid 2>/dev/null); then kill "$p" 2>/dev/null || true; wait_gone "$p"; echo "stopped $p"; else echo "not running"; fi
   rm -f "$PIDFILE" ;;
 *)
   sed -n '2,15p' "$0"; exit 1 ;;
