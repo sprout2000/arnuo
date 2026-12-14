@@ -228,6 +228,38 @@ struct FolderWatchingTests {
         #expect(!cameBack)
         #expect(names == ["a.png", "c.png"])
     }
+
+    @Test("Move to Trash right after the folder was moved, before Arnuo follows it, moves the image at its new location")
+    func trashRightAfterFolderMove() async throws {
+        let root = try TemporaryFolder()
+        let photos = root.file("photos"), moved = root.file("moved")
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        for name in ["a.png", "b.png", "c.png"] {
+            try FileManager.default.copyItem(at: folder.file(name), to: photos.appendingPathComponent(name))
+        }
+        root.closesBeforeRemoval(model)
+        model.open(url: photos.appendingPathComponent("b.png"))
+        let b = try #require(model.currentURL)
+        var trashed: [URL] = []
+        model.movesItemToTrash = { url in
+            try FileManager.default.removeItem(at: url)   // Without filling the real Trash
+            trashed.append(url)
+        }
+
+        // The folder is renamed in the Finder, and the image moved to the Trash before the reread notices
+        try FileManager.default.moveItem(at: photos, to: moved)
+        model.trash(b)
+
+        // The image in the folder's new location (compared as files: /var is listed as /private/var)
+        #expect(trashed.count == 1)
+        #expect(trashed.first.map { $0.deletingLastPathComponent().lastPathComponent } == "moved")
+        #expect(trashed.first?.lastPathComponent == "b.png")
+        #expect(!names.contains("b.png"))
+        #expect(model.rejectedFiles.isEmpty)   // Not treated as an image that couldn't be moved
+        try await waitUntil { model.currentURL?.path.contains("/moved/") == true }
+        #expect(names == ["a.png", "c.png"])
+        #expect(currentName == "c.png")
+    }
 }
 
 /// True only the first time it's asked (from any thread)

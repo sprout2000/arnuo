@@ -687,9 +687,10 @@ final class ViewerModel: ObservableObject {
         return location
     }
 
-    private func trash(_ url: URL) {
+    /// Moves an image to the Trash (internal so tests can use it)
+    func trash(_ url: URL) {
         do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            try movesItemToTrash(locationAfterFolderMove(of: url))
         } catch {
             // Even if it fails, remove the image from the list (the file remains, so remember it so it isn't listed again)
             showTrashFailedAlert(for: url, error: error)
@@ -700,6 +701,25 @@ final class ViewerModel: ObservableObject {
         removeFromList(url)
         // A reread already under way may have listed the folder before the move, and would put the image back
         discardPendingReread()
+    }
+
+    /// Moves a file to the Trash. Tests replace it, so they don't fill the real Trash
+    var movesItemToTrash: (URL) throws -> Void = {
+        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }
+
+    /// Where a listed image of the watched folder is now, if the folder was renamed or moved and Arnuo hasn't followed
+    /// it yet (the reread waits for changes to settle): the same file under its name in the folder's new location.
+    /// Otherwise the URL itself. Without this, Move to Trash right after the folder moved would fail and hide the image
+    func locationAfterFolderMove(of url: URL) -> URL {
+        // Listed images are the watched folder's (their paths can't be compared with it once it has moved:
+        // a path that no longer exists keeps its spelling, e.g. /var or /private/var)
+        guard watchedFolder != nil, files.contains(url), !FileManager.default.fileExists(atPath: url.path),
+              let moved = movedFolderLocation() else { return url }
+        let candidate = moved.appendingPathComponent(url.lastPathComponent)
+        // Only the same file (another one may have taken the name in the new location)
+        guard let identifier = fileIdentifiers[url], Self.fileIdentifier(of: candidate) == identifier else { return url }
+        return candidate
     }
 
     /// The sound for moving to the Trash (the same as dragging to the Trash in the Dock).

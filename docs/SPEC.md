@@ -177,7 +177,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **Zoom:** Rotating fits the image to the window again.
 - **Output:**
   - Share, Copy Image, Save As, Resize Image, Print, Set as Desktop Picture and Recognize Text use the rotated orientation.
-  - After saving over an image with the same name, the saved file is already rotated, so its on-screen rotation is reset.
+  - After saving over an image with the same name, the saved file is already rotated, so its on-screen rotation is reset. Turns made while the file was being written are kept.
 
 ### 5.5 Moving Between Images
 
@@ -344,6 +344,7 @@ Prints the image in the rotated orientation, with its long side limited to 8192 
 - **Confirmation:** By default, Arnuo asks before moving a file to the Trash. This can be turned off in Settings.
 - **Holding the key:** Holding ⌘Delete moves only one image per press; key repeats are ignored.
 - **After moving:** A sound plays (if "Play user interface sound effects" is on in System Settings) and the next image is shown (or the previous one, if it was the last).
+- **Folder just moved:** If the folder was renamed or moved and Arnuo hasn't followed it yet, the image is moved to the Trash from the folder's new location.
 - **Not available:** During a slideshow, while comparing and while editing.
 
 ## 13. Editing
@@ -433,8 +434,8 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **The original file:**
   - When editing starts, the original file is kept open.
   - A copy can still be saved if the original is renamed, moved or deleted while editing.
-  - Before the disk with the original is ejected, its content is saved aside and the disk is released.
-  - While the edited copy is being saved, the disk with the original isn't ejected: macOS says the disk is in use. It can be ejected once saving ends.
+  - Before the disk with the original is ejected, its content is saved aside and the disk is released. If it can't be saved aside (e.g. the startup disk is full), the disk isn't ejected, so the edits can still be saved.
+  - While the edited copy is being saved, the disk with the original isn't ejected: macOS says the disk is in use. It can be ejected once saving ends. For an image opened through a symbolic link, this also holds for the disk with the link.
 - **Ending:**
   - Cancel and Esc ask "Discard your edits?" if there are edits.
   - Reset undoes all edits.
