@@ -52,14 +52,51 @@ struct OriginalFileTests {
         let original = OriginalFile(url: url)
         let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
 
-        #expect(!original.release(ifOn: URL(fileURLWithPath: "/Volumes/NotThisOne")))   // Not closed for another disk
-        #expect(original.release(ifOn: volume))
-        #expect(!original.release(ifOn: volume))   // The second time does nothing
+        #expect(original.release(ifOn: URL(fileURLWithPath: "/Volumes/NotThisOne")) == .notHeld)   // Not closed for another disk
+        #expect(original.release(ifOn: volume) == .released)
+        #expect(original.release(ifOn: volume) == .notHeld)   // The second time does nothing
 
         let source = try #require(original.readableURL())
         #expect(!source.isTemporary)   // OriginalFile owns the copy and removes it when it goes away
         #expect(source.url != url)
         let destination = folder.file("edited.png")
         #expect(EditRenderer.export(from: source.url, settings: EditSettings(), to: destination, format: .png))
+    }
+
+    @Test("While a save reads it on its disk, the disk isn't released for ejecting, and it is once the save ends")
+    func doesNotReleaseWhileReading() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url)
+        let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
+
+        let destination = folder.file("edited.png")
+        let saved = original.read { source -> Bool in
+            // Its location on the disk (F_GETPATH gives /private/var for /var)
+            #expect(source.resolvingSymlinksInPath() == url.resolvingSymlinksInPath())
+            // An eject asked for in the middle of the save is refused, and the file stays where the save reads it
+            #expect(original.release(ifOn: volume) == .busy)
+            return EditRenderer.export(from: source, settings: EditSettings(), to: destination, format: .png)
+        }
+        #expect(saved == true)
+        #expect(original.release(ifOn: volume) == .released)
+    }
+
+    @Test("A save reading a temporary copy (the original was deleted) doesn't hold the disk, and the copy is removed afterward")
+    func readingTemporaryCopyDoesNotHoldDisk() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url)
+        let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
+        try FileManager.default.removeItem(at: url)
+
+        let copy = original.read { source -> URL in
+            #expect(source.resolvingSymlinksInPath() != url.resolvingSymlinksInPath())
+            #expect(FileManager.default.fileExists(atPath: source.path))
+            #expect(original.release(ifOn: volume) == .released)
+            return source
+        }
+        let used = try #require(copy)
+        #expect(!FileManager.default.fileExists(atPath: used.path))
     }
 }

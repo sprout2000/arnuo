@@ -20,6 +20,18 @@ final class OriginalFile: @unchecked Sendable {
     private var descriptor: Int32
     /// The contents copied when the file was closed to eject its disk
     private var detachedCopy: URL?
+    /// How many reads (saves) are reading the file at its location on its disk. Meanwhile the disk isn't released
+    private var readersOnDisk = 0
+
+    /// What release(ifOn:) did
+    enum Release: Equatable {
+        /// Not open on that disk (another disk, or already closed): nothing to do
+        case notHeld
+        /// Copied aside and closed: the disk can be ejected
+        case released
+        /// Being read on that disk (a save is running): the disk shouldn't be ejected until it ends
+        case busy
+    }
 
     init(url: URL) {
         self.url = url
@@ -44,31 +56,54 @@ final class OriginalFile: @unchecked Sendable {
     /// - If it was closed to eject its disk, the copied contents
     /// - If it was deleted, its open contents written to a temporary folder (isTemporary is true; remove the folder when done)
     func readableURL() -> (url: URL, isTemporary: Bool)? {
-        lock.withLock {
-            if let current = currentURLLocked { return (current, false) }
-            if let detachedCopy { return (detachedCopy, false) }
-            guard let copy = copyContentsLocked() else { return nil }
-            return (copy, true)
-        }
+        lock.withLock { readableURLLocked }
     }
 
-    /// If that volume is being ejected, copies the contents to a temporary folder and closes the file (so the eject isn't blocked)
-    /// - Returns: Whether it was closed
+    /// Runs body with where the full-size image can be read (as readableURL), and removes a temporary copy afterward.
+    /// Saving reads the file several times (decoding, the subject mask, then the Exif information), so while body
+    /// reads it at its location, its disk isn't released for ejecting (release(ifOn:) says busy).
+    /// nil if it can't be read
+    func read<T>(_ body: (URL) -> T) -> T? {
+        let source: (url: URL, isTemporary: Bool, isOnDisk: Bool)? = lock.withLock {
+            guard let source = readableURLLocked else { return nil }
+            // Its location on the disk (not the copy made for an eject, nor a temporary copy of a deleted file)
+            let isOnDisk = !source.isTemporary && source.url != detachedCopy
+            if isOnDisk { readersOnDisk += 1 }
+            return (source.url, source.isTemporary, isOnDisk)
+        }
+        guard let source else { return nil }
+        defer {
+            if source.isOnDisk { lock.withLock { readersOnDisk -= 1 } }
+            if source.isTemporary { try? FileManager.default.removeItem(at: source.url.deletingLastPathComponent()) }
+        }
+        return body(source.url)
+    }
+
+    /// If that volume is being ejected, copies the contents to a temporary folder and closes the file (so the eject isn't blocked).
+    /// While a save reads the file on that volume, nothing is done and busy is returned: the eject should wait for it
     @discardableResult
-    func release(ifOn volume: URL) -> Bool {
+    func release(ifOn volume: URL) -> Release {
         guard let mine = self.volume,
               mine.resolvingSymlinksInPath().standardizedFileURL.path
-                == volume.resolvingSymlinksInPath().standardizedFileURL.path else { return false }
+                == volume.resolvingSymlinksInPath().standardizedFileURL.path else { return .notHeld }
         return lock.withLock {
-            guard descriptor >= 0 else { return false }
+            if readersOnDisk > 0 { return .busy }
+            guard descriptor >= 0 else { return .notHeld }
             detachedCopy = copyContentsLocked()
             close(descriptor)
             descriptor = -1
-            return true
+            return .released
         }
     }
 
     // MARK: - Used while holding lock
+
+    private var readableURLLocked: (url: URL, isTemporary: Bool)? {
+        if let current = currentURLLocked { return (current, false) }
+        if let detachedCopy { return (detachedCopy, false) }
+        guard let copy = copyContentsLocked() else { return nil }
+        return (copy, true)
+    }
 
     private var currentURLLocked: URL? {
         guard descriptor >= 0 else {
