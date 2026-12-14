@@ -367,7 +367,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **Crop frame:** Drag the corners, edges or inside of the frame to resize or move it.
   - When an aspect ratio is chosen, only the corners can be dragged.
   - The smallest frame is 5% of the image.
-- **Aspect ratio:** Free, Original, Square, 4:3, 3:2 or 16:9. Portrait and landscape can be switched for 4:3, 3:2 and 16:9. Original follows the image's own orientation (a portrait image is cropped in portrait).
+- **Aspect ratio:** Free, Original, Square, 4:3, 3:2 or 16:9. Portrait and landscape can be switched for 4:3, 3:2 and 16:9. Original follows the image's own orientation (a portrait image is cropped in portrait). The ratio is worked out from the original's size, so the saved copy has it exactly, also for very wide or tall images.
 - **Rotating and flipping:**
   - Rotate left or right by 90°.
   - Flip horizontally or vertically. Even when the image is flipped, it turns in the direction of the button pressed.
@@ -525,7 +525,7 @@ Images can be saved as JPEG, PNG, HEIC and TIFF.
 - **Choosing the language:** Arnuo follows the language set in macOS. To use a different language for Arnuo only, choose it in System Settings > General > Language & Region > Applications.
 - **Languages (30):** English, Arabic, Chinese (Simplified), Chinese (Traditional), Czech, Danish, Dutch, Finnish, French, German, Greek, Hebrew, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Malay, Norwegian Bokmål, Polish, Portuguese, Romanian, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese.
 - **Right-to-left languages:** In Arabic and Hebrew, left and right on the screen and the arrow keys are swapped.
-- **VoiceOver and Voice Control:** The shown image (each image while comparing) is read as an image with its file name, and the new name is read when the image changes or is renamed. Thumbnails are buttons named after their files, with the shown image marked as selected; each comparison checkbox is read with its file name. The editor's sliders are read with their names and values as shown.
+- **VoiceOver and Voice Control:** The shown image (each image while comparing) is read as an image with its file name, and the new name is read when the image changes or is renamed. Thumbnails are buttons named after their files, with the shown image marked as selected; each comparison checkbox is read with its file name. The previous and next buttons aren't offered while they're hidden (at the first or last image, or during a slideshow). The editor's sliders are read with their names and values as shown.
 
 ## 18. Key Values
 

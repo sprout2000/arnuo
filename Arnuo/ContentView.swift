@@ -881,6 +881,9 @@ private struct SideNavButton: View {
         .buttonStyle(.plain)
         .opacity(disabled ? 0 : (hovering ? 1 : 0.6))
         .allowsHitTesting(!disabled)
+        // Hidden from VoiceOver too, so it doesn't offer a button that does nothing (at the first or last image, or
+        // during a slideshow)
+        .accessibilityHidden(disabled)
         .scaleEffect(hovering && !disabled ? 1.06 : 1)
         .animation(.easeOut(duration: 0.15), value: hovering)
         .animation(.easeOut(duration: 0.15), value: disabled)
