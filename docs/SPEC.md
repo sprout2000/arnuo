@@ -123,7 +123,7 @@ For a folder on a volume outside the Mac, such as a file server:
 2. The folder is listed in the background.
 3. When the listing is done, the other images are added to the list.
 
-A rotation set while the folder is being listed is kept. If another image is opened meanwhile, the earlier listing isn't used. If the opened image is removed from the list meanwhile (moved to the Trash, or it couldn't be moved there or read), the other images are still shown when the listing is done, starting with the image after it.
+A rotation set while the folder is being listed is kept. If another image is opened meanwhile, the earlier listing isn't used. If the opened image is removed from the list meanwhile (moved to the Trash, or it couldn't be moved there or read), the other images are still shown when the listing is done, starting with the image after it. If it's renamed meanwhile, it's shown under its new name, keeping its rotation.
 
 ### 4.5 Checking the Content
 
@@ -177,7 +177,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **Zoom:** Rotating fits the image to the window again.
 - **Output:**
   - Share, Copy Image, Save As, Resize Image, Print, Set as Desktop Picture and Recognize Text use the rotated orientation.
-  - After saving over an image with the same name, the saved file is already rotated, so its on-screen rotation is reset. Turns made while the file was being written are kept.
+  - After saving over an image with the same name, the saved file is already rotated, so its on-screen rotation is reset and the saved file is shown at once. Turns made while the file was being written are kept.
 
 ### 5.5 Moving Between Images
 

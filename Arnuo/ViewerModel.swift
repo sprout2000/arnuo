@@ -358,10 +358,13 @@ final class ViewerModel: ObservableObject {
             guard let self, generation == self.openGeneration else { return }
             self.isListingOpenedFolder = false
             if let listing, self.currentURL == url {
-                // Keep the rotation set while the folder was being listed
+                // Keep the rotation set while the folder was being listed (also when the image was renamed meanwhile)
                 let turns = self.rotations[url]
-                self.applyOpenedListing(listing, opened: url)
-                if let turns, let current = self.currentURL { self.rotations[current] = turns }
+                self.applyOpenedListing(listing, opened: url, identifier: self.fileIdentifiers[url])
+                if let turns, let current = self.currentURL {
+                    self.rotations[current] = turns
+                    if current != url { self.rotations[url] = nil }
+                }
                 self.validateFilesInBackground()
             } else if let listing, self.files.isEmpty {
                 self.applyListing(listing, withoutRemoved: url)
@@ -403,7 +406,9 @@ final class ViewerModel: ObservableObject {
     }
 
     /// Lists the images of the opened image's folder and shows the opened image among them
-    private func applyOpenedListing(_ listing: FolderListing?, opened url: URL) {
+    /// - Parameter identifier: The opened file's identifier read when it was opened, for a folder listed in the
+    ///   background: if the image was renamed meanwhile, it's shown under its new name (found as a folder reread would)
+    private func applyOpenedListing(_ listing: FolderListing?, opened url: URL, identifier: UInt64? = nil) {
         let name = url.lastPathComponent
         var list = (listing?.files ?? []).filter { rejectedFiles[$0] == nil }
         var dates = listing?.dates ?? [:]
@@ -411,6 +416,11 @@ final class ViewerModel: ObservableObject {
         // can differ from the name on the usual case-insensitive disks, and still open the same file)
         var i = list.firstIndex { $0.lastPathComponent == name }
             ?? list.firstIndex { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
+        if i == nil, let identifier, let listing {
+            let tracker = FileTracker(from: ListedFiles(files: [url], identifiers: [url: identifier]),
+                                      to: ListedFiles(files: list, identifiers: listing.identifiers))
+            if let renamed = tracker.location(of: url) { i = list.firstIndex(of: renamed) }
+        }
         if i == nil {
             // If the folder can't be listed (e.g. because of the sandbox), show the image alone
             list.append(url)
