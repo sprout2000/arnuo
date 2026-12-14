@@ -30,6 +30,7 @@ final class CanvasView: NSView {
     var source = Source() {
         didSet {
             guard source != oldValue else { return }
+            if source.url != oldValue.url { accessibilityNameDidChange(hadImage: oldValue.url != nil) }
             // When it was only renamed, keep showing it as it is (without reloading or resetting the zoom)
             if source.isSameImage(as: oldValue), let old = oldValue.url, let new = source.url {
                 if new != old {
@@ -186,6 +187,14 @@ final class CanvasView: NSView {
     override func isAccessibilityElement() -> Bool { url != nil }
     override func accessibilityRole() -> NSAccessibility.Role? { .image }
     override func accessibilityLabel() -> String? { url?.lastPathComponent }
+
+    /// Tells VoiceOver that the name changed (another image, or the image renamed), so it reads the new name
+    /// rather than the one it read last. When the view starts or stops being an element (an image opened or
+    /// closed), the layout changed instead
+    private func accessibilityNameDidChange(hadImage: Bool) {
+        let notification: NSAccessibility.Notification = hadImage == (url != nil) ? .titleChanged : .layoutChanged
+        NSAccessibility.post(element: self, notification: notification)
+    }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     // MARK: - Layers (drawn on the GPU)
