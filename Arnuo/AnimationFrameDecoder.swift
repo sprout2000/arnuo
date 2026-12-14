@@ -13,8 +13,14 @@ import ImageIO
 /// has nothing left to do with it on the main thread: given an sRGB frame on a P3 display, it converted every
 /// frame there, which took 31 ms for each 4000 × 3000 frame.
 ///
+/// Reading a frame and converting it to the window's colors run on two serial queues, one after the other, so
+/// one frame is converted while the next is read. ImageIO reads a GIF's frames one after another (each is drawn
+/// over the one before), so reading can't be split across threads, but the conversion can run beside it: for a
+/// 4000 × 3000 GIF on an M4, reading a frame into a bitmap takes about 75 ms and converting it about 27 ms. Done one
+/// after the other they held playback to about 11 frames a second; side by side, about 13.
+///
 /// The main actor says when it has taken a frame (frameShown), which lets the next one be decoded: at most
-/// `aheadCount` frames wait, so a large image doesn't fill memory with frames decoded far ahead.
+/// `aheadCount` frames wait or are on their way, so a large image doesn't fill memory with frames decoded far ahead.
 /// @unchecked Sendable: the state that changes (freePlaces, cancelled) is guarded by the condition
 final class AnimationFrameDecoder: @unchecked Sendable {
     /// A decoded frame and its index in the file
@@ -28,7 +34,10 @@ final class AnimationFrameDecoder: @unchecked Sendable {
     private let orientation: Int
     /// The color space frames are drawn into: the window's, or nil to keep each frame's own
     private let colorSpace: CGColorSpace?
+    /// Reads the frames in order (ImageIO composites each over the one before)
     private let queue = DispatchQueue(label: "Arnuo.AnimationFrameDecoder", qos: .userInitiated)
+    /// Converts each frame read to the screen's colors and hands it over, in the order they were read
+    private let convertQueue = DispatchQueue(label: "Arnuo.AnimationFrameDecoder.convert", qos: .userInitiated)
     /// Guards freePlaces and cancelled, and wakes the decoder when either changes.
     /// (Not a DispatchSemaphore: one released while its count is below where it started traps)
     private let condition = NSCondition()
@@ -91,13 +100,19 @@ final class AnimationFrameDecoder: @unchecked Sendable {
             var failures = 0
             while true {
                 guard takePlace() else { return }
-                let image = autoreleasepool { Self.decodeFrame(source, at: next, orientation: orientation,
-                                                                  colorSpace: colorSpace) }
+                let read = autoreleasepool { Self.readFrame(source, at: next, orientation: orientation) }
                 if isCancelled { return }
-                if let image {
+                if let read {
                     failures = 0
-                    let frame = Frame(index: next, image: image)
-                    DispatchQueue.main.async { MainActor.assumeIsolated { deliver(frame) } }
+                    let index = next
+                    let colorSpace = colorSpace
+                    // The place stays taken until the main actor shows the frame (or it's dropped when cancelled)
+                    convertQueue.async { [self] in
+                        let image = autoreleasepool { Self.finishFrame(read, colorSpace: colorSpace) }
+                        if isCancelled { return }
+                        let frame = Frame(index: index, image: image)
+                        DispatchQueue.main.async { MainActor.assumeIsolated { deliver(frame) } }
+                    }
                 } else {
                     // A frame that can't be read is skipped (its place is free again).
                     // If none can be read, stop rather than spin
@@ -127,13 +142,27 @@ final class AnimationFrameDecoder: @unchecked Sendable {
     /// and decoded into a bitmap in `colorSpace` (nil: the frame's own)
     nonisolated static func decodeFrame(_ source: CGImageSource, at index: Int, orientation: Int,
                                         colorSpace: CGColorSpace? = nil) -> CGImage? {
+        readFrame(source, at: index, orientation: orientation).map { finishFrame($0, colorSpace: colorSpace) }
+    }
+
+    /// The first half of decodeFrame, on the reading queue: frame `index` composited by ImageIO, turned to the
+    /// EXIF orientation, scaled down to fit the GPU, and drawn into a bitmap in its own colors, so its pixels are
+    /// decoded here and not when the converting queue draws it. (Copying the pixel data out of ImageIO's image
+    /// would decode it with no extra draw, but ImageIO then keeps every decoded frame in the source:
+    /// over 1 GB for a 4000 × 3000 GIF)
+    nonisolated static func readFrame(_ source: CGImageSource, at index: Int, orientation: Int) -> CGImage? {
         guard let frame = CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCache: false] as CFDictionary)
         else { return nil }
         let shown = CanvasView.displayFrame(frame, orientation: orientation)
-        // displayFrame renders a new bitmap when it turns or scales the frame, in the frame's colors.
-        // Draw it again only if it isn't a bitmap yet or isn't in the screen's colors
-        if shown !== frame, colorSpace == nil || shown.colorSpace == colorSpace { return shown }
-        return decoded(shown, colorSpace: colorSpace)
+        // displayFrame renders a new bitmap when it turns or scales the frame
+        return shown !== frame ? shown : decoded(frame)
+    }
+
+    /// The second half of decodeFrame, on the converting queue: the frame drawn again in `colorSpace`
+    /// unless it's already in it (nil: kept in its own)
+    nonisolated static func finishFrame(_ frame: CGImage, colorSpace: CGColorSpace? = nil) -> CGImage {
+        if colorSpace == nil || frame.colorSpace == colorSpace { return frame }
+        return decoded(frame, colorSpace: colorSpace)
     }
 
     /// Draws the image into a bitmap in the layout the GPU takes as is (premultiplied BGRA), converting it to
