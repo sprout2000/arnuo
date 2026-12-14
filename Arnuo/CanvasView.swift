@@ -181,6 +181,11 @@ final class CanvasView: NSView {
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+
+    // For VoiceOver: an image named after its file (each image while comparing, too)
+    override func isAccessibilityElement() -> Bool { url != nil }
+    override func accessibilityRole() -> NSAccessibility.Role? { .image }
+    override func accessibilityLabel() -> String? { url?.lastPathComponent }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     // MARK: - Layers (drawn on the GPU)
