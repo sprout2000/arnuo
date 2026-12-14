@@ -141,15 +141,15 @@ struct FolderRenameTests {
         model.open(url: root.file("b.png"))
         let url = try #require(model.currentURL)
         let identifier = model.fileIdentifiers[url]
-        let listed = Set(model.fileIdentifiers.values)
+        let listed = model.listedFiles
         #expect(identifier != nil)
-        #expect(model.listedURL(of: url, identifier: identifier, listedIdentifiers: listed) == url)
+        #expect(model.listedURL(of: url, listedThen: listed) == url)
 
         try FileManager.default.moveItem(at: root.file("b.png"), to: root.file("z.png"))
         try await waitUntilFile(named: "z.png")
-        #expect(model.listedURL(of: url, identifier: identifier, listedIdentifiers: listed)?.lastPathComponent == "z.png")
+        #expect(model.listedURL(of: url, listedThen: listed)?.lastPathComponent == "z.png")
         // Not found once it's no longer listed
-        #expect(model.listedURL(of: url, identifier: nil, listedIdentifiers: listed) == nil)
+        #expect(model.listedURL(of: url, listedThen: ListedFiles(files: listed.files, identifiers: [:])) == nil)
     }
 
     @Test("Renaming a compared image keeps it in the comparison")
@@ -331,15 +331,15 @@ struct FolderRenameTests {
         try root.writeImage("b.png")
         model.open(url: root.file("a.png"))
         let a = try #require(model.currentURL)
-        let identifier = try #require(model.fileIdentifiers[a])
-        let listed = Set(model.fileIdentifiers.values)
+        #expect(model.fileIdentifiers[a] != nil)
+        let listed = model.listedFiles
 
         try rename(root.file("a.png"), to: root.file("swap"))
         try rename(root.file("b.png"), to: root.file("a.png"))
         try rename(root.file("swap"), to: root.file("b.png"))
         model.applyFolderListing(ViewerModel.listFolder(root.url))
 
-        #expect(model.listedURL(of: a, identifier: identifier, listedIdentifiers: listed)?.lastPathComponent == "b.png")
+        #expect(model.listedURL(of: a, listedThen: listed)?.lastPathComponent == "b.png")
     }
 
     @Test("A new file under the same name (e.g. saved over by another app) isn't taken for the image (Move to Trash asks again)")
@@ -351,7 +351,7 @@ struct FolderRenameTests {
         model.open(url: root.file("a.png"))
         let a = try #require(model.currentURL)
         let identifier = try #require(model.fileIdentifiers[a])
-        let listed = Set(model.fileIdentifiers.values)
+        let listed = model.listedFiles
 
         // Saved the usual way: written to a new file, then renamed over the old one
         try root.writeImage("new.tmp")
@@ -359,7 +359,7 @@ struct FolderRenameTests {
         model.applyFolderListing(ViewerModel.listFolder(root.url))
 
         #expect(model.fileIdentifiers[a] != identifier)
-        #expect(model.listedURL(of: a, identifier: identifier, listedIdentifiers: listed) == nil)
+        #expect(model.listedURL(of: a, listedThen: listed) == nil)
     }
 
     @Test("When another app keeps the old file as a backup and saves anew, the backup isn't taken for the image")
@@ -370,8 +370,8 @@ struct FolderRenameTests {
         try root.writeImage("b.png")
         model.open(url: root.file("a.png"))
         let a = try #require(model.currentURL)
-        let identifier = try #require(model.fileIdentifiers[a])
-        let listed = Set(model.fileIdentifiers.values)
+        #expect(model.fileIdentifiers[a] != nil)
+        let listed = model.listedFiles
 
         // a.png is kept as a~.png, and a new a.png is written
         try rename(root.file("a.png"), to: root.file("a~.png"))
@@ -380,6 +380,6 @@ struct FolderRenameTests {
 
         // The folder reread keeps showing a.png, and Move to Trash and Resize Image don't act on the backup
         #expect(model.currentURL?.lastPathComponent == "a.png")
-        #expect(model.listedURL(of: a, identifier: identifier, listedIdentifiers: listed) == nil)
+        #expect(model.listedURL(of: a, listedThen: listed) == nil)
     }
 }
