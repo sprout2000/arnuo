@@ -129,13 +129,35 @@ final class CanvasView: NSView {
     /// How far the animated image has played, so it continues from there after a pause
     /// (rather than starting over with its full loop count). nil until it starts playing
     private var frameProgress: FrameProgress?
-    private struct FrameProgress {
+    /// Internal (not private) so tests can check how plays are counted
+    struct FrameProgress: Equatable {
         /// The frame to continue from
         var nextIndex = 0
         /// The plays left, counting the one in progress (nil to repeat forever)
         var loopsLeft: Int?
         /// Whether it has played as many times as the file says (it stays on its last frame)
         var finished = false
+
+        /// Records that frame `index` of `frameCount` came next, and returns whether to show it.
+        /// A play ends at the last frame; after the last play, the animation is over and stays on that frame.
+        /// The decoder skips a frame it can't read, so if the last one is missing, a frame from the next play
+        /// (an index before the one expected) arrives instead: that play ended on the frame already shown,
+        /// and after the last play this frame isn't shown
+        mutating func advance(to index: Int, frameCount: Int) -> Bool {
+            if index < nextIndex, let loops = loopsLeft {
+                loopsLeft = loops - 1
+                if loops <= 1 {
+                    finished = true
+                    return false
+                }
+            }
+            nextIndex = (index + 1) % max(1, frameCount)
+            if index == frameCount - 1, let loops = loopsLeft {
+                loopsLeft = loops - 1
+                finished = loops <= 1
+            }
+            return true
+        }
     }
 
     /// Whether an animated image (GIF, APNG, WebP) is playing
@@ -841,20 +863,17 @@ final class CanvasView: NSView {
         guard isFrameAnimationRunning, !pendingFrames.isEmpty else { return }
         let frame = pendingFrames.removeFirst()
         frameDecoder?.frameShown()
-        animatedFrame = frame.image
-        shownFrameCount += 1
-        needsDisplay = true
-        // Remember the position. A play ends at the last frame; after the last play, the animation is over
-        let frameCount = frameAnimationInfo.count
+        // Remember the position and count the plays
         var progress = frameProgress ?? FrameProgress()
-        progress.nextIndex = (frame.index + 1) % frameCount
-        if frame.index == frameCount - 1, let loops = progress.loopsLeft {
-            progress.loopsLeft = loops - 1
-            progress.finished = loops <= 1
-        }
+        let shows = progress.advance(to: frame.index, frameCount: frameAnimationInfo.count)
         frameProgress = progress
+        if shows {
+            animatedFrame = frame.image
+            shownFrameCount += 1
+            needsDisplay = true
+        }
         if progress.finished {
-            stopAnimation()   // After the last play, it stays on this frame
+            stopAnimation()   // After the last play, it stays on the frame shown last
             return
         }
         let durations = frameAnimationInfo.durations

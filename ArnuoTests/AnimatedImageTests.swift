@@ -160,6 +160,45 @@ struct AnimatedImageTests {
         #expect(AnimationFrameDecoder.frameDurations(apng).allSatisfy { $0 > 0 })
     }
 
+    @Test("Plays are counted at the last frame, and also when the last frame was skipped because it couldn't be read")
+    func playCounting() {
+        // Plays twice through 3 frames: it ends on the last frame of the second play
+        var progress = CanvasView.FrameProgress(loopsLeft: 2)
+        for index in [0, 1, 2, 0, 1] {
+            let shown = progress.advance(to: index, frameCount: 3)
+            #expect(shown)
+        }
+        #expect(!progress.finished)
+        let shownLast = progress.advance(to: 2, frameCount: 3)
+        #expect(shownLast)
+        #expect(progress.finished)
+
+        // The last frame can't be read: frame 0 of the next play counts the play that ended on frame 1
+        var skipping = CanvasView.FrameProgress(loopsLeft: 2)
+        for index in [0, 1, 0, 1] {
+            let shown = skipping.advance(to: index, frameCount: 3)
+            #expect(shown)
+        }
+        #expect(skipping.loopsLeft == 1)
+        let shownAfterEnd = skipping.advance(to: 0, frameCount: 3)
+        #expect(!shownAfterEnd)   // Not shown: it stays on frame 1
+        #expect(skipping.finished)
+
+        // Repeating forever never finishes, skipped frames or not
+        var forever = CanvasView.FrameProgress()
+        for index in [0, 1, 2, 0, 1, 0, 1] {
+            let shown = forever.advance(to: index, frameCount: 3)
+            #expect(shown)
+        }
+        #expect(!forever.finished)
+
+        // Continuing after a pause starts at the frame it expects: no play is counted
+        var resumed = CanvasView.FrameProgress(nextIndex: 2, loopsLeft: 1)
+        let shownResumed = resumed.advance(to: 2, frameCount: 3)
+        #expect(shownResumed)
+        #expect(resumed.finished)
+    }
+
     @Test("Frames decoded ahead: as many as fit in the memory budget, between 1 and 3")
     func aheadCount() {
         #expect(AnimationFrameDecoder.aheadCount(width: 500, height: 500) == 3)
