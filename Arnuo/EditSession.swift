@@ -176,6 +176,10 @@ final class EditSession: ObservableObject {
 
     /// The original image scaled down for display
     private var source: SendableImage?
+    /// The original's size in pixels (with the EXIF orientation applied). The crop is kept relative to the image and
+    /// applied to the full-size image when saving, so aspect ratios are worked out from this size: the preview's
+    /// rounded size can be off for very wide or tall images (a square crop of a 30000×1000 panorama saved as 998×1000)
+    private var originalSize: CGSize?
     private var isRendering = false
     private var needsRender = false
 
@@ -204,18 +208,21 @@ final class EditSession: ObservableObject {
     private func load() {
         let url = url
         Task { [weak self] in
-            let loaded = await Task.detached(priority: .userInitiated) { () -> SendableImage? in
+            let loaded = await Task.detached(priority: .userInitiated) { () -> (image: SendableImage, size: CGSize)? in
                 guard let decoded = CanvasView.decodeImage(at: url, maxPixel: EditSession.previewPixelLength),
                       // GIF, SVG and ICO aren't scaled down when decoded, so make them the preview size here
                       let cgImage = decoded.processingImage(maxPixel: EditSession.previewPixelLength) else { return nil }
-                return SendableImage(cgImage: cgImage)
+                return (SendableImage(cgImage: cgImage), decoded.size)
             }.value
             guard let self else { return }
             guard let loaded else {
                 self.failedToLoad = true
                 return
             }
-            self.source = loaded
+            self.source = loaded.image
+            // A broken size (e.g. an SVG's) is left out: the preview's size is used then
+            let size = loaded.size
+            if size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 { self.originalSize = size }
             // An aspect ratio chosen before the image loaded was fitted to a square; fit it to the image now
             self.applyAspect()
             self.scheduleRender()
@@ -284,14 +291,14 @@ final class EditSession: ObservableObject {
         settings = initialSettings
     }
 
-    /// Width ÷ height of the image after rotating and flipping (from the image for display)
+    /// Width ÷ height of the image after rotating and flipping (from the original's size)
     var geometryAspect: CGFloat { geometryAspect(of: settings) }
 
     /// Width ÷ height of the image after the rotation in the given edits
     private func geometryAspect(of settings: EditSettings) -> CGFloat {
         guard let source else { return 1 }
-        let w = CGFloat(source.cgImage.width)
-        let h = CGFloat(source.cgImage.height)
+        let w = originalSize?.width ?? CGFloat(source.cgImage.width)
+        let h = originalSize?.height ?? CGFloat(source.cgImage.height)
         guard w > 0, h > 0 else { return 1 }
         return settings.quarterTurns % 2 == 0 ? w / h : h / w
     }

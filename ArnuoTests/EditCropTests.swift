@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import Testing
 @testable import Arnuo
 
@@ -128,6 +129,24 @@ struct EditCropTests {
         session.setAspect(.free)
         #expect(session.settings.crop == before)
         #expect(session.currentCropRatio == nil)
+    }
+
+    @Test("A square crop of a very wide image is saved square (the ratio comes from the original's size, not the preview's)")
+    @MainActor
+    func squareCropOfPanoramaIsSquare() async throws {
+        let folder = try TemporaryFolder()
+        // Its preview is 2048×68 (68.27 rounded), which is wider than 30:1: a square worked out from it was saved 998×1000
+        let url = try folder.writeImage("panorama.png", width: 30000, height: 1000)
+        let session = EditSession(url: url, quarterTurns: 0)
+        try await waitForPreview(session)
+
+        session.setAspect(.square)
+        let destination = folder.file("square.png")
+        #expect(EditRenderer.export(from: url, settings: session.settings, to: destination, format: .png, previewMask: nil))
+        let saved = try #require(CGImageSourceCreateWithURL(destination as CFURL, nil))
+        let props = try #require(CGImageSourceCopyPropertiesAtIndex(saved, 0, nil) as? [CFString: Any])
+        #expect(props[kCGImagePropertyPixelWidth] as? Int == 1000)
+        #expect(props[kCGImagePropertyPixelHeight] as? Int == 1000)
     }
 
     @Test("Original crops a portrait image in portrait, and follows the image when it's rotated")
