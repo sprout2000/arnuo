@@ -162,7 +162,8 @@ final class ViewerModel: ObservableObject {
     /// Files whose content was checked and found readable, with their modification dates at the time
     var validatedFiles: [URL: Date] = [:]
     /// Files removed from the list (e.g. unreadable or couldn't be moved to the Trash), with their modification dates at the time.
-    /// They aren't added back when the folder is reread (they are again if overwritten with a new modification date)
+    /// They aren't added back when the folder is reread (they are again if overwritten with a new modification date,
+    /// or if another file replaces them with the same date, which `fileIdentifiers` tells)
     var rejectedFiles: [URL: Date] = [:]
     /// The listed images' file identifiers, used to recognize renamed files when the folder is reread
     var fileIdentifiers: [URL: UInt64] = [:]

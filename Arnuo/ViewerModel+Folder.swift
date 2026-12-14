@@ -243,9 +243,15 @@ extension ViewerModel {
         }
         let listed = listing.files
         let allDates = listing.dates
-        // Images removed from the list don't come back, except those overwritten with a new modification date
-        for (url, date) in rejectedFiles where allDates[url] != date {
-            rejectedFiles[url] = nil
+        // Images removed from the list don't come back, except those overwritten with a new modification date,
+        // or replaced by another file with the same date (e.g. the original restored from a backup)
+        // (the removed file's identifier stays in fileIdentifiers, since the listing has every file)
+        for (url, date) in rejectedFiles {
+            if allDates[url] != date {
+                rejectedFiles[url] = nil
+            } else if let old = fileIdentifiers[url], let new = listing.identifiers[url], new != old {
+                rejectedFiles[url] = nil
+            }
         }
         // (each step below goes through every image, so skip what isn't needed: it runs on every change in the folder)
         let list = rejectedFiles.isEmpty ? listed : listed.filter { rejectedFiles[$0] == nil }
@@ -254,20 +260,24 @@ extension ViewerModel {
         // Treat renamed files as the same images (keeping the shown image, the compared images and the rotation).
         // A renamed file leaves the old list and joins the new one, or (renamed over another file, or names swapped)
         // the list stays the same but the names hold other files
-        let renamed = isListChanged || listing.identifiers != fileIdentifiers
+        let identifiersChanged = listing.identifiers != fileIdentifiers
+        let renamed = isListChanged || identifiersChanged
             ? Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
             : [:]
-        guard isListChanged || dates != modificationDates || !renamed.isEmpty else {
-            // Only file identifiers changed: a name now holds another file with the same date (e.g. a copy that kept
-            // its date replaced it). fileIdentifiers isn't published, so tell the views, which show images by it
-            let identifiersChanged = listing.identifiers != fileIdentifiers
-            if identifiersChanged { objectWillChange.send() }
-            // The file now under such a name hasn't been checked: its date matching the old file's says nothing
-            // about its contents, so forget that the name was checked (a damaged copy would otherwise stay listed
-            // as a blank image)
-            for (url, identifier) in listing.identifiers where fileIdentifiers[url] != identifier {
+        if identifiersChanged {
+            // A name that now holds another file (e.g. a copy that kept the old file's date replaced it) hasn't been
+            // checked: its date matching the old file's says nothing about its contents, so forget that the name
+            // was checked (a damaged copy would otherwise stay listed as a blank image). This is done whether or
+            // not other files changed in the same reread. A renamed file's mark moves with it below, so the names
+            // it left keep theirs until then
+            for (url, identifier) in listing.identifiers where renamed[url] == nil && fileIdentifiers[url] != identifier {
                 validatedFiles[url] = nil
             }
+        }
+        guard isListChanged || dates != modificationDates || !renamed.isEmpty else {
+            // Only file identifiers changed: a name now holds another file with the same date.
+            // fileIdentifiers isn't published, so tell the views, which show images by it
+            if identifiersChanged { objectWillChange.send() }
             fileIdentifiers = listing.identifiers
             if identifiersChanged {
                 // A rotated copy for sharing was made from the file that was replaced: make it again

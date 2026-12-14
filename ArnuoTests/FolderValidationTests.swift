@@ -55,21 +55,34 @@ struct FolderValidationTests {
         #expect(names == ["a.png", "b.png", "c.png"])
     }
 
-    @Test("A file that replaces an image under the same name and date is checked again, and removed if it can't be read")
-    func sameDateReplacementIsChecked() async throws {
-        // A whole second, which setting the date on the replacement keeps exactly (finer parts may be rounded)
-        let date = Date(timeIntervalSince1970: 1_700_000_000)
-        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: folder.file("c.png").path)
+    /// A whole second, which setting the date on a replacement keeps exactly (finer parts may be rounded)
+    private let sameDate = Date(timeIntervalSince1970: 1_700_000_000)
+
+    /// Opens a.png with c.png dated `sameDate`, and waits until both listed images are checked
+    private func openWithCheckedImages() async throws -> URL {
+        try FileManager.default.setAttributes([.modificationDate: sameDate], ofItemAtPath: folder.file("c.png").path)
         model.open(url: folder.file("a.png"))
         try await waitUntil { model.files.count == 2 && model.validatedFiles.count == 2 }
         #expect(model.validatedFiles.count == 2)
-        let c = try #require(model.files.first { $0.lastPathComponent == "c.png" })
+        return try #require(model.files.first { $0.lastPathComponent == "c.png" })
+    }
 
-        // A damaged file (a new file, so a new identifier) takes c.png's place with the same date (e.g. `cp -p`)
-        let damaged = folder.url.appendingPathComponent("damaged.tmp")
-        try Data("not an image".utf8).write(to: damaged)
-        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: damaged.path)
-        _ = try FileManager.default.replaceItemAt(c, withItemAt: damaged)
+    /// Puts a new file (so a new identifier) in c.png's place with the same date, as `ditto` or `rsync -a` do
+    private func replaceWithSameDate(_ c: URL, readable: Bool) throws {
+        let source = folder.url.appendingPathComponent("replacement.tmp")
+        if readable {
+            try folder.writeImage("replacement.tmp")   // Saved as PNG whatever the extension
+        } else {
+            try Data("not an image".utf8).write(to: source)
+        }
+        try FileManager.default.setAttributes([.modificationDate: sameDate], ofItemAtPath: source.path)
+        _ = try FileManager.default.replaceItemAt(c, withItemAt: source)
+    }
+
+    @Test("A file that replaces an image under the same name and date is checked again, and removed if it can't be read")
+    func sameDateReplacementIsChecked() async throws {
+        let c = try await openWithCheckedImages()
+        try replaceWithSameDate(c, readable: false)
         let listing = try #require(ViewerModel.listFolder(folder.url))
         #expect(listing.dates[c] == model.modificationDates[c])
         #expect(listing.identifiers[c] != model.fileIdentifiers[c])
@@ -77,6 +90,35 @@ struct FolderValidationTests {
         model.applyFolderListing(listing)
         try await waitUntil { model.files.count == 1 }
         #expect(names == ["a.png"])
+    }
+
+    @Test("A same-date replacement is checked also when the same reread sees another change")
+    func sameDateReplacementIsCheckedAmongOtherChanges() async throws {
+        let c = try await openWithCheckedImages()
+        try replaceWithSameDate(c, readable: false)
+        try folder.writeImage("d.png")   // Added at the same time, so the list changes too
+
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        try await waitUntil { names == ["a.png", "d.png"] }
+        #expect(names == ["a.png", "d.png"])
+    }
+
+    @Test("A removed image is listed again when a readable file replaces it with the same date")
+    func restoredSameDateFileIsListedAgain() async throws {
+        let c = try await openWithCheckedImages()
+        try replaceWithSameDate(c, readable: false)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        try await waitUntil { model.files.count == 1 }
+        #expect(model.rejectedFiles[c] != nil)
+
+        // The original is restored (e.g. from a backup) with its date
+        try replaceWithSameDate(c, readable: true)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(names == ["a.png", "c.png"])
+        #expect(model.rejectedFiles[c] == nil)
+        try await waitUntil { model.validatedFiles[c] != nil }
+        #expect(names == ["a.png", "c.png"])
+        #expect(model.validatedFiles[c] == sameDate)
     }
 
     @Test("When the shown image and the one before it disappear together, the image after them is shown")
