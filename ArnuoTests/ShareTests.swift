@@ -159,4 +159,32 @@ struct ShareTests {
         #expect(second != first)
         #expect(second != url)
     }
+
+    @Test("When the rotated image is replaced by a file with the same date, a new rotated copy is made")
+    func shareRotatedCopyAfterSameDateReplacement() async throws {
+        let folder = try TemporaryFolder()
+        folder.closesBeforeRemoval(model)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let original = try folder.writeImage("a.png", width: 40, height: 20)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: original.path)
+        model.open(url: original)
+        model.rotateRight()
+        for _ in 0..<100 where model.shareURL == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let first = try #require(model.shareURL)
+        #expect(try displayedSize(of: first) == CGSize(width: 20, height: 40))
+
+        // A copy that kept its date replaces it (only the file identifier tells them apart), and the folder is reread
+        let replacement = try folder.writeImage("new.tmp", width: 60, height: 10)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: replacement.path)
+        _ = try FileManager.default.replaceItemAt(original, withItemAt: replacement)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(model.shareURL != first)   // The copy of the replaced file isn't shared
+        for _ in 0..<100 where model.shareURL == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let second = try #require(model.shareURL)
+        #expect(try displayedSize(of: second) == CGSize(width: 10, height: 60))
+    }
 }

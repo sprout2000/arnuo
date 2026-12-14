@@ -199,7 +199,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 | An image is added | It's added at its place in name order |
 | An image that isn't shown disappears | It's removed from the list silently |
 | The shown image disappears | The next image still in the folder (or the last one, if none is left after it) is shown |
-| An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again. A file that replaces it with the same date (e.g. a copy that kept its date) is noticed by its file identifier, and the image, its thumbnail, the image information and the Exif information are made again too |
+| An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again. A file that replaces it with the same date (e.g. a copy that kept its date) is noticed by its file identifier, and the image, its thumbnail, the image information, the Exif information and the rotated copy for sharing are made again too. On a network volume, opening the image again notices it before the folder is listed |
 | An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display (without reloading it or resetting the zoom and position), rotation and comparison |
 | An image is renamed over another, or two names are swapped | The same: each image keeps its rotation and comparison, and the shown image stays shown. The rotation of a file that was replaced is dropped. When a file is kept under a new name and a new file is saved under its name (a backup), the shown name stays |
 | The folder is moved | Arnuo follows it to its new location and keeps showing it |
@@ -309,7 +309,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 - **When rotated:**
   - A rotated copy is made in the background and shared instead. Making it starts 0.4 seconds after rotating.
   - The copy is removed when moving to another image, and at the next launch.
-  - When the image is overwritten, the copy is made again.
+  - When the image is overwritten, the copy is made again (also when the new file kept the old one's date).
 
 ### 12.5 Set as Desktop Picture
 

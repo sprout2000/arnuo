@@ -101,8 +101,7 @@ extension ViewerModel {
         guard FileManager.default.fileExists(atPath: target.path) else { return nil }
         // It must still be the same file. Its identifier is read afresh, as the folder may not have been reread yet
         guard let identifier = listedThen.identifiers[url] else { return target }
-        let current = (try? URL(fileURLWithPath: target.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
-        return current == identifier ? target : nil
+        return Self.fileIdentifier(of: target) == identifier ? target : nil
     }
 
     /// The size of the current image to resize from (pixels, with the EXIF orientation and the on-screen rotation applied)

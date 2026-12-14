@@ -72,6 +72,15 @@ struct BackgroundListingTests {
         #expect(model.currentURL?.lastPathComponent == "x.png")
     }
 
+    @Test("The opened image's file identifier is known right away, before the folder is listed")
+    func openedImageIdentifierIsKnownRightAway() throws {
+        model.open(url: folder.file("b.png"))
+        let b = try #require(model.currentURL)
+        #expect(model.files.count == 1)
+        #expect(model.fileIdentifiers[b] == ViewerModel.fileIdentifier(of: b))
+        #expect(model.fileIdentifiers[b] != nil)
+    }
+
     /// Waits until the list holds that many images (up to 3 seconds)
     private func waitUntil(count: Int) async throws {
         for _ in 0..<60 where model.files.count != count {
