@@ -246,6 +246,9 @@ extension ViewerModel {
             ? Self.renamedFiles(from: files, identifiers: fileIdentifiers, to: list, identifiers: listing.identifiers)
             : [:]
         guard isListChanged || dates != modificationDates || !renamed.isEmpty else {
+            // Only file identifiers changed: a name now holds another file with the same date (e.g. a copy that kept
+            // its date replaced it). fileIdentifiers isn't published, so tell the views, which show images by it
+            if listing.identifiers != fileIdentifiers { objectWillChange.send() }
             fileIdentifiers = listing.identifiers
             return
         }

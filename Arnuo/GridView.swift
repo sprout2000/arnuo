@@ -25,6 +25,7 @@ struct ThumbnailStrip: View {
                     ForEach(Array(model.files.enumerated()), id: \.element) { item in
                         let isChecked = checked.contains(item.element)
                         ThumbnailCell(url: item.element, modified: model.modificationDates[item.element],
+                                      identity: model.fileIdentifiers[item.element],
                                       // While comparing, don't mark the current image (orange border)
                                       isSelected: !model.isComparing && item.offset == model.index,
                                       isChecked: isChecked,
@@ -105,6 +106,8 @@ private struct ThumbnailCell: View {
     let url: URL
     /// The file's modification date. When it changes (overwritten), the thumbnail is made again
     let modified: Date?
+    /// The file's identifier. When it changes (replaced by another file with the same date), the thumbnail is made again
+    let identity: UInt64?
     let isSelected: Bool
     /// Whether the image is checked for comparison (checkbox)
     let isChecked: Bool
@@ -161,8 +164,8 @@ private struct ThumbnailCell: View {
             .onHover { isHovering = $0 }
             .onTapGesture(perform: action)
             .help(url.lastPathComponent)
-            .task(id: ThumbnailKey(url: url, modified: modified)) {
-                let image = await Thumbnailer.thumbnail(for: url, modified: modified)
+            .task(id: ThumbnailKey(url: url, modified: modified, identity: identity)) {
+                let image = await Thumbnailer.thumbnail(for: url, modified: modified, identity: identity)
                 // Don't write if cancelled (scrolled out of view, or overwritten and being made again),
                 // so a late nil from the cancelled side doesn't clear the new thumbnail
                 guard !Task.isCancelled else { return }
@@ -298,13 +301,15 @@ private struct HorizontalWheelScroller: NSViewRepresentable {
     }
 }
 
-/// The key for loading and caching thumbnails (the file and its modification date)
+/// The key for loading and caching thumbnails (the file, its modification date and its file identifier).
+/// The identifier tells apart a file that replaced another under the same name with the same date (e.g. a copy that kept its date)
 struct ThumbnailKey: Hashable {
     let url: URL
     let modified: Date?
+    var identity: UInt64? = nil
 
     var cacheKey: NSString {
-        "\(url.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)" as NSString
+        "\(url.path)|\(modified?.timeIntervalSinceReferenceDate ?? 0)|\(identity.map(String.init) ?? "-")" as NSString
     }
 }
 
@@ -456,10 +461,10 @@ enum Thumbnailer {
             || fits(width, expected: CGFloat(height) * CGFloat(imageWidth) / CGFloat(imageHeight))
     }
 
-    /// The modification date is part of the cache key, so an overwritten file gets a new thumbnail
-    static func thumbnail(for url: URL, modified: Date? = nil,
+    /// The modification date and file identifier are part of the cache key, so an overwritten or replaced file gets a new thumbnail
+    static func thumbnail(for url: URL, modified: Date? = nil, identity: UInt64? = nil,
                           maxPixel: CGFloat = Thumbnailer.defaultMaxPixel) async -> NSImage? {
-        let key = ThumbnailKey(url: url, modified: modified).cacheKey
+        let key = ThumbnailKey(url: url, modified: modified, identity: identity).cacheKey
         if let cached = cache.object(forKey: key) { return cached }
         // Don't start loading thumbnails that scrolled out of view quickly
         // (so loading thumbnails scrolled past doesn't get ahead of the ones now visible)

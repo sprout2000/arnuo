@@ -13,17 +13,27 @@ final class CanvasView: NSView {
         /// The file identifier (inode). A file renamed or moved with its folder keeps it
         var identity: UInt64?
 
-        /// Whether it's the same image, also when only renamed (same file identifier and modification date,
-        /// and the other name no longer exists; hard links to the same file are separate images).
-        /// A change only in letter case is a rename too (on the usual case-insensitive disks, the old spelling still opens the file)
-        /// (only the file identifier changing, e.g. once the folder has been listed, is the same image too)
+        /// Whether it's the same image, also when only renamed (same file identifier and modification date, and the other
+        /// name no longer holds that file: it's gone, or holds another file after two names were swapped; a hard link,
+        /// where both names hold the same file, is a separate image).
+        /// A change only in letter case is a rename too (on the usual case-insensitive disks, the old spelling still opens the file).
+        /// The file identifier becoming known (e.g. once the folder has been listed) is the same image too, but two known,
+        /// different identifiers are two files, also under the same name with the same date (e.g. a copy that kept its date)
         func isSameImage(as other: Source) -> Bool {
             if self == other { return true }
             guard let url, let otherURL = other.url, modified == other.modified else { return false }
+            if let identity, let otherIdentity = other.identity, identity != otherIdentity { return false }
             if url == otherURL { return true }
             guard let identity, identity == other.identity else { return false }
             if url.path.compare(otherURL.path, options: .caseInsensitive) == .orderedSame { return true }
-            return !FileManager.default.fileExists(atPath: otherURL.path)
+            return Self.fileIdentifier(at: otherURL) != identity
+        }
+
+        /// The identifier of the file now at that location (nil if there's none). Read afresh: a URL keeps the resource
+        /// values it read before, which would still name the file that was there. For a symbolic link, the link's own,
+        /// as the folder listing records it
+        private static func fileIdentifier(at url: URL) -> UInt64? {
+            (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
         }
     }
 
@@ -36,7 +46,7 @@ final class CanvasView: NSView {
                 if new != old {
                     renameLoaded(from: old, to: new)
                 } else if source.identity != oldValue.identity {
-                    // Only the file identifier became known (or changed): keep what's loaded under it
+                    // Only the file identifier became known (or unknown): keep what's loaded under it
                     let oldIdentity = oldValue.identity
                     func updated(_ key: DecodedKey) -> DecodedKey {
                         key.url == new && key.identity == oldIdentity

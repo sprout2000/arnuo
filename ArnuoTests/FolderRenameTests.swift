@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
@@ -381,5 +382,46 @@ struct FolderRenameTests {
         // The folder reread keeps showing a.png, and Move to Trash and Resize Image don't act on the backup
         #expect(model.currentURL?.lastPathComponent == "a.png")
         #expect(model.listedURL(of: a, listedThen: listed) == nil)
+    }
+
+    @Test("A file that replaces an image under the same name and date updates the views (they show images by file identifier)")
+    func replacementWithSameDateUpdatesViews() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try root.writeImage("a.png")
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: root.file("a.png").path)
+        model.open(url: root.file("a.png"))
+        let a = try #require(model.currentURL)
+        let identifier = try #require(model.fileIdentifiers[a])
+        var changes = 0
+        let observer = model.objectWillChange.sink { changes += 1 }
+        defer { observer.cancel() }
+
+        // Rereading an unchanged folder doesn't redraw
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+        #expect(changes == 0)
+
+        // A copy that kept its date replaces it: only the file identifier changes
+        try root.writeImage("new.tmp", width: 80, height: 80)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: root.file("new.tmp").path)
+        try rename(root.file("new.tmp"), to: root.file("a.png"))
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+
+        #expect(model.modificationDates[a] == date)
+        #expect(model.fileIdentifiers[a] != identifier)
+        #expect(changes > 0)
+        #expect(model.currentURL == a)
+    }
+
+    @Test("Thumbnails are cached by file identifier too, so a file that replaced another with the same date gets its own")
+    func thumbnailKeyIncludesIdentity() {
+        let url = URL(fileURLWithPath: "/tmp/a.png")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let first = ThumbnailKey(url: url, modified: date, identity: 1)
+        let second = ThumbnailKey(url: url, modified: date, identity: 2)
+        #expect(first != second)
+        #expect(first.cacheKey != second.cacheKey)
+        #expect(first.cacheKey == ThumbnailKey(url: url, modified: date, identity: 1).cacheKey)
     }
 }

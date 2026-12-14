@@ -195,37 +195,88 @@ struct CanvasViewTests {
         let fixture = try await makeCanvas()
         let canvas = fixture.canvas
         let url = fixture.folder.file("image.png")
+        let identity = try fileIdentifier(of: url)
         // The file identifier becomes known (e.g. once the folder is listed). It's the same image
-        canvas.show(.init(url: url, modified: nil, identity: 42), quarterTurns: 0)
+        canvas.show(.init(url: url, modified: nil, identity: identity), quarterTurns: 0)
         canvas.zoom(by: 2, animated: false)
         let renamed = fixture.folder.file("renamed.png")
         try FileManager.default.moveItem(at: url, to: renamed)
-        canvas.show(.init(url: renamed, modified: nil, identity: 42), quarterTurns: 0)
+        canvas.show(.init(url: renamed, modified: nil, identity: identity), quarterTurns: 0)
         try await Task.sleep(for: .milliseconds(300))
         #expect(isClose(canvas.zoomLevel, 2))
 
         // Changing only the letter case is a rename too (on case-insensitive disks the old spelling still opens the file)
         let recased = fixture.folder.file("RENAMED.png")
         try FileManager.default.moveItem(at: renamed, to: recased)
-        canvas.show(.init(url: recased, modified: nil, identity: 42), quarterTurns: 0)
+        canvas.show(.init(url: recased, modified: nil, identity: identity), quarterTurns: 0)
         try await Task.sleep(for: .milliseconds(300))
         #expect(isClose(canvas.zoomLevel, 2))
         try FileManager.default.moveItem(at: recased, to: renamed)
-        canvas.show(.init(url: renamed, modified: nil, identity: 42), quarterTurns: 0)
+        canvas.show(.init(url: renamed, modified: nil, identity: identity), quarterTurns: 0)
 
-        // A hard link to the same file (same identifier, but the other name still exists) is another image
+        // A hard link to the same file (same identifier, and the other name still holds it) is another image
         let link = fixture.folder.file("link.png")
         try FileManager.default.linkItem(at: renamed, to: link)
-        canvas.show(.init(url: link, modified: nil, identity: 42), quarterTurns: 0)
+        canvas.show(.init(url: link, modified: nil, identity: identity), quarterTurns: 0)
         try await waitUntilFitted(canvas)
         #expect(canvas.isFittedToWindow)
         canvas.zoom(by: 2, animated: false)
 
         // Another file (a different identifier) is loaded and fitted again
         let other = try fixture.folder.writeImage("other.png", width: 4000, height: 3000)
-        canvas.show(.init(url: other, modified: nil, identity: 7), quarterTurns: 0)
+        canvas.show(.init(url: other, modified: nil, identity: try fileIdentifier(of: other)), quarterTurns: 0)
         try await waitUntilFitted(canvas)
         #expect(canvas.isFittedToWindow)
+    }
+
+    @Test("Swapping the shown image's name with another's keeps it as it is, without reloading or resetting the zoom")
+    func nameSwapKeepsView() async throws {
+        let fixture = try await makeCanvas()
+        let canvas = fixture.canvas
+        let a = fixture.folder.file("image.png")
+        let b = try fixture.folder.writeImage("other.png", width: 2000, height: 2000)
+        let identity = try fileIdentifier(of: a)
+        canvas.show(.init(url: a, modified: nil, identity: identity), quarterTurns: 0)
+        canvas.zoom(by: 2, animated: false)
+
+        // Swap the names: the shown file is now other.png, and image.png holds the other file
+        let temporary = fixture.folder.file("swap")
+        try FileManager.default.moveItem(at: a, to: temporary)
+        try FileManager.default.moveItem(at: b, to: a)
+        try FileManager.default.moveItem(at: temporary, to: b)
+        canvas.show(.init(url: b, modified: nil, identity: identity), quarterTurns: 0)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(isClose(canvas.zoomLevel, 2))
+        #expect(!canvas.isFittedToWindow)
+    }
+
+    @Test("A file that replaced the shown image under the same name and date is loaded (e.g. a copy that kept its date)")
+    func replacementWithSameDateIsLoaded() async throws {
+        let fixture = try await makeCanvas()
+        let canvas = fixture.canvas
+        let url = fixture.folder.file("image.png")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        canvas.show(.init(url: url, modified: date, identity: try fileIdentifier(of: url)), quarterTurns: 0)
+        try await Task.sleep(for: .milliseconds(300))
+        // 4000 × 3000 fitted into 1000 × 800 is 25%
+        #expect(isClose(canvas.displayScale, 0.25))
+
+        // Another image (a new file) replaces it, with the same date
+        let other = try fixture.folder.writeImage("other.png", width: 2000, height: 2000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: other.path)
+        _ = try FileManager.default.replaceItemAt(url, withItemAt: other)
+        canvas.show(.init(url: url, modified: date, identity: try fileIdentifier(of: url)), quarterTurns: 0)
+        // 2000 × 2000 fitted into 1000 × 800 is 40%
+        for _ in 0..<100 where !isClose(canvas.displayScale, 0.4) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(isClose(canvas.displayScale, 0.4))
+    }
+
+    /// The file identifier of the file now at that location, as the folder listing records it
+    private func fileIdentifier(of url: URL) throws -> UInt64 {
+        try #require(try URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]).fileIdentifier)
     }
 
     @Test("A zoom animation ends even if the area changes while it runs")
