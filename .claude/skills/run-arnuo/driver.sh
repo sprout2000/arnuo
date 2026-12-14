@@ -1,7 +1,7 @@
 #!/bin/bash
 # Drives a Debug build of Arnuo for agents: build, launch, open files, press keys, screenshot, measure, quit.
 # Usage: driver.sh <command> [args]   (run from anywhere; paths are resolved from the repo)
-#   build                 Debug build into $ARNUO_RUN/dd (quiet; prints errors only)
+#   build                 Debug build into $ARNUO_RUN/dd (quiet; prints errors only; full log in build.log)
 #   launch [file...]      start a new instance of the built app (optionally opening files); remembers its pid
 #   open <file>           show a file in the running instance (the same window)
 #   key <name|char> [mods]  press a key in Arnuo: left right up down space return escape delete, or one character;
@@ -20,7 +20,24 @@ PIDFILE="$ARNUO_RUN/pid"
 mkdir -p "$ARNUO_RUN"
 
 wait_s() { perl -e "select(undef,undef,undef,$1)"; }   # foreground `sleep` is blocked in some agent shells
-pid() { [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null && cat "$PIDFILE" || { echo "not running (use launch)" >&2; exit 1; }; }
+# Canonical path of a file (resolves /var -> /private/var and doubled slashes), for comparing executables.
+canon() { (cd "$(dirname "$1")" 2>/dev/null && echo "$(pwd -P)/$(basename "$1")"); }
+EXE=$(canon "$APP/Contents/MacOS/Arnuo" || echo "$APP/Contents/MacOS/Arnuo")
+# The pid file holds the pid and its start time. It outlives the app (Arnuo quits when its last window
+# closes, on ⌘Q or on a crash) and pids are reused, so a live pid alone could be any other process:
+# only trust it while the process still runs this build's executable and started at the recorded time.
+# Start time in one fixed form: ps pads it with spaces and localizes it, and `read` would trim the padding.
+started() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | awk '{$1=$1; print}'; }
+is_ours() { local c; c=$(ps -o comm= -p "$1" 2>/dev/null) && [ -n "$c" ] && [ "$(canon "$c")" = "$EXE" ]; }
+pid() {
+  local p="" s=""
+  if [ -f "$PIDFILE" ]; then
+    { read -r p; read -r s; } < "$PIDFILE" || true
+    if [ -n "$p" ] && is_ours "$p" && [ "$(started "$p")" = "$s" ]; then echo "$p"; return; fi
+    rm -f "$PIDFILE"   # stale: the instance is gone, or its pid now belongs to another process
+  fi
+  echo "not running (use launch)" >&2; exit 1
+}
 
 # Window id of the pid's main (layer 0) on-screen window, for screencapture -l.
 winid() {
@@ -42,9 +59,14 @@ E
 cmd=${1:-}; shift || true
 case "$cmd" in
 build)
+  # Judge by xcodebuild's own status: a bundle left by an earlier build would otherwise pass for this one.
+  log="$ARNUO_RUN/build.log"; status=0
   xcodebuild build -project "$REPO/Arnuo.xcodeproj" -scheme Arnuo -destination 'platform=macOS' \
-    -derivedDataPath "$ARNUO_RUN/dd" -quiet 2>&1 | grep -E "error|warning: .*Arnuo/" || true
-  [ -d "$APP" ] && echo "built $APP" || { echo "build failed" >&2; exit 1; } ;;
+    -derivedDataPath "$ARNUO_RUN/dd" -quiet > "$log" 2>&1 || status=$?
+  grep -E "error|warning: .*Arnuo/" "$log" || { [ "$status" -eq 0 ] || tail -20 "$log"; }
+  [ "$status" -eq 0 ] || { echo "build failed (xcodebuild exit $status; full log: $log)" >&2; exit 1; }
+  [ -d "$APP" ] || { echo "build failed: no $APP" >&2; exit 1; }
+  echo "built $APP" ;;
 launch)
   [ -d "$APP" ] || { echo "no build; run: driver.sh build" >&2; exit 1; }
   before=$(pgrep -f "$APP/Contents/MacOS/Arnuo" || true)
@@ -54,7 +76,7 @@ launch)
     [ -n "$p" ] && [ -n "$(winid "$p")" ] && break; wait_s 0.25
   done
   [ -n "${p:-}" ] || { echo "launch failed" >&2; exit 1; }
-  echo "$p" > "$PIDFILE"; wait_s 0.5; echo "pid $p" ;;
+  { echo "$p"; started "$p"; } > "$PIDFILE"; wait_s 0.5; echo "pid $p" ;;
 open)
   pid >/dev/null; open -a "$APP" "$1"; wait_s 1 ;;
 key)
@@ -83,7 +105,9 @@ busy)
 gifs)
   swift "$SKILL/makegifs.swift" "${1:-$ARNUO_RUN/gifs}" ;;
 quit)
-  if [ -f "$PIDFILE" ]; then kill "$(cat "$PIDFILE")" 2>/dev/null || true; rm -f "$PIDFILE"; fi; echo stopped ;;
+  # pid() checks the recorded process is still this build's instance, so a reused pid is never killed.
+  if p=$(pid 2>/dev/null); then kill "$p" 2>/dev/null || true; echo "stopped $p"; else echo "not running"; fi
+  rm -f "$PIDFILE" ;;
 *)
   sed -n '2,15p' "$0"; exit 1 ;;
 esac

@@ -71,7 +71,13 @@ xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo -destination 'platform=ma
   process, so `launch` reported "launch failed" and left an instance running. The
   driver strips the slash. If you set `ARNUO_RUN` yourself, give it no trailing slash.
 - **`launch` always starts a new instance** (`open -n`). Instances the user
-  started are left alone, and `quit` stops only the pid in `$R/pid`.
+  started are left alone, and `quit` stops only the pid in `$R/pid`. That file also
+  records the start time; the driver trusts it only while that pid still runs
+  `$R/dd/.../Arnuo` and started then, so a pid reused by another app is never
+  touched, and a stale file is removed.
+- **`build` goes by xcodebuild's exit status**, not by whether `Arnuo.app` exists,
+  so a failed build never passes for the bundle an earlier build left. The full
+  log is in `$R/build.log`.
 - Use `ss`, not a full-screen capture. `ss` uses `screencapture -l <window id>`,
   which only needs the window id. The driver compiles a small helper,
   `$R/winid`, to look the id up.
