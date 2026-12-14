@@ -95,33 +95,77 @@ struct AnimatedImageTests {
         #expect(!CanvasView.hasAnimationFrames(source))
     }
 
-    @Test("ImageIO delivers the APNG frames in order")
+    @Test("The decoder delivers frames in order, going round after the last, and only a few ahead of the one shown")
     @MainActor
-    func imageIODeliversFrames() async throws {
+    func decoderDeliversFramesAhead() async throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeAPNG("anim.png")
-        let counter = FrameCounter()
-        let status = CGAnimateImageAtURLWithBlock(url as CFURL, nil) { _, _, stop in
-            counter.count += 1
-            if counter.count >= 2 { stop.pointee = true }
+        let decoder = AnimationFrameDecoder(url: url, frameCount: 2, orientation: 1, aheadCount: 2)
+        defer { decoder.cancel() }
+        let received = FrameCounter()
+        decoder.start(at: 1) { received.indices.append($0.index) }
+        // Nothing has been shown, so it stops after two frames
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(received.indices == [1, 0])
+
+        // Each frame shown lets one more be decoded
+        decoder.frameShown()
+        decoder.frameShown()
+        for _ in 0..<50 where received.indices.count < 4 {
+            try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(status == noErr)
-        for _ in 0..<40 where counter.count < 2 {
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        #expect(counter.count >= 2)
+        #expect(received.indices == [1, 0, 1, 0])
+
+        // After cancelling, nothing more arrives
+        decoder.cancel()
+        decoder.frameShown()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(received.indices.count == 4)
     }
 
-    @Test("Repeating forever passes ImageIO an infinite loop count, so the file's own count isn't used")
-    func animationOptionsLoopForever() throws {
-        let forever = CanvasView.animationOptions(startIndex: 0, loopsLeft: nil)
-        let loops = try #require(forever[kCGImageAnimationLoopCount] as? NSNumber)
-        #expect(loops.doubleValue == .infinity)
-        #expect(forever[kCGImageAnimationStartIndex] == nil)
+    @Test("A decoded frame is ImageIO's composited frame, as a bitmap in the GPU's layout")
+    func decodedFrameMatchesImageIO() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let frame = try #require(AnimationFrameDecoder.decodeFrame(source, at: 1, orientation: 1))
+        let original = try #require(CGImageSourceCreateImageAtIndex(source, 1, nil))
+        #expect(frame.width == original.width && frame.height == original.height)
+        #expect(frame.alphaInfo == .premultipliedFirst)
+        #expect(frame.bitmapInfo.contains(.byteOrder32Little))
+        #expect(rgba(frame) == rgba(original))
 
-        let limited = CanvasView.animationOptions(startIndex: 3, loopsLeft: 2)
-        #expect(limited[kCGImageAnimationLoopCount] as? Int == 2)
-        #expect(limited[kCGImageAnimationStartIndex] as? Int == 3)
+        // A frame that needs turning comes back turned
+        let turned = try #require(AnimationFrameDecoder.decodeFrame(source, at: 0, orientation: 6))
+        #expect(turned.width == original.height && turned.height == original.width)
+
+        // Frames come in the screen's color space, turned or not, with the same colors
+        let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let inP3 = try #require(AnimationFrameDecoder.decodeFrame(source, at: 1, orientation: 1, colorSpace: p3))
+        #expect(inP3.colorSpace?.name == CGColorSpace.displayP3)
+        #expect(zip(rgba(inP3), rgba(original)).allSatisfy { abs(Int($0) - Int($1)) <= 2 })
+        let turnedP3 = try #require(AnimationFrameDecoder.decodeFrame(source, at: 0, orientation: 6, colorSpace: p3))
+        #expect(turnedP3.colorSpace?.name == CGColorSpace.displayP3)
+    }
+
+    @Test("Frame durations: as the file says, with GIF frames of 0 or 0.01 seconds shown for 0.1 seconds")
+    func frameDurations() throws {
+        let folder = try TemporaryFolder()
+        let gif = try #require(CGImageSourceCreateWithURL(try writeGIF(folder.file("a.gif")) as CFURL, nil))
+        #expect(AnimationFrameDecoder.frameDurations(gif).map { ($0 * 1000).rounded() } == [50, 50])
+        let fast = try #require(CGImageSourceCreateWithURL(try writeGIF(folder.file("fast.gif"), delay: 0.01) as CFURL, nil))
+        #expect(AnimationFrameDecoder.frameDurations(fast).map { ($0 * 1000).rounded() } == [100, 100])
+        let apng = try #require(CGImageSourceCreateWithURL(try folder.writeAPNG("anim.png") as CFURL, nil))
+        #expect(AnimationFrameDecoder.frameDurations(apng).count == 2)
+        #expect(AnimationFrameDecoder.frameDurations(apng).allSatisfy { $0 > 0 })
+    }
+
+    @Test("Frames decoded ahead: as many as fit in the memory budget, between 1 and 3")
+    func aheadCount() {
+        #expect(AnimationFrameDecoder.aheadCount(width: 500, height: 500) == 3)
+        #expect(AnimationFrameDecoder.aheadCount(width: 4000, height: 3000) == 2)   // 48 MB a frame
+        #expect(AnimationFrameDecoder.aheadCount(width: 10000, height: 7500) == 1)
+        #expect(AnimationFrameDecoder.aheadCount(width: 0, height: 0) == 3)
     }
 }
 
@@ -141,21 +185,33 @@ func writeGIF(_ url: URL, netscapeRepeats repeats: UInt16) throws -> URL {
     return url
 }
 
-/// Writes a GIF with two frames of 0.05 seconds (loopCount: how many times the file says it plays, 0 forever.
+/// Writes a GIF with two frames of `delay` seconds (loopCount: how many times the file says it plays, 0 forever.
 /// ImageIO writes no NETSCAPE block for 1, which per the GIF spec means it plays once)
-func writeGIF(_ url: URL, loopCount: Int = 0) throws -> URL {
+func writeGIF(_ url: URL, loopCount: Int = 0, delay: Double = 0.05) throws -> URL {
     let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
     CGImageDestinationSetProperties(destination,
                                     [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loopCount]] as CFDictionary)
     for _ in 0..<2 {
         CGImageDestinationAddImage(destination, try TestImage.make(width: 40, height: 20),
-                                   [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]] as CFDictionary)
+                                   [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay]] as CFDictionary)
     }
     #expect(CGImageDestinationFinalize(destination))
     return url
 }
 
-/// Counts the frames received (frames arrive on the main queue)
+/// The frame indices received, in order (frames arrive on the main queue)
 private final class FrameCounter {
-    var count = 0
+    var indices: [Int] = []
+}
+
+/// An image's pixels as premultiplied RGBA bytes in sRGB, to compare images whatever their own layout
+private func rgba(_ image: CGImage) -> [UInt8] {
+    var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    pixels.withUnsafeMutableBytes { buffer in
+        let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    }
+    return pixels
 }
