@@ -336,7 +336,9 @@ final class ViewerModel: ObservableObject {
     /// Shows the opened image alone until its folder has been listed
     private func showOpenedImageAlone(_ url: URL) {
         files = [url]
-        fileIdentifiers = [:]
+        // The opened file's identifier, read now like its date: without it, a file that replaced the one shown before
+        // under the same name and date would pass for it until the listing is done, and then for the same image again
+        fileIdentifiers = Self.fileIdentifier(of: url).map { [url: $0] } ?? [:]
         modificationDates = Self.modificationDates(of: [url])
         validatedFiles[url] = modificationDates[url] ?? .distantPast   // The opened file has been checked
         stopSlideshow()
@@ -447,6 +449,13 @@ final class ViewerModel: ObservableObject {
             }
         }
         return dates
+    }
+
+    /// The identifier of the file now at that location, as the folder listing records it (for a symbolic link, the
+    /// link's own). nil if there's none. Read afresh: a URL keeps the resource values it read before, which would
+    /// still name the file that was there
+    nonisolated static func fileIdentifier(of url: URL) -> UInt64? {
+        (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
     }
 
     /// Whether the file is hidden (name starts with "." or hidden in Finder)
@@ -678,9 +687,10 @@ final class ViewerModel: ObservableObject {
         return location
     }
 
-    private func trash(_ url: URL) {
+    /// Moves an image to the Trash (internal so tests can use it)
+    func trash(_ url: URL) {
         do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            try movesItemToTrash(locationAfterFolderMove(of: url))
         } catch {
             // Even if it fails, remove the image from the list (the file remains, so remember it so it isn't listed again)
             showTrashFailedAlert(for: url, error: error)
@@ -691,6 +701,25 @@ final class ViewerModel: ObservableObject {
         removeFromList(url)
         // A reread already under way may have listed the folder before the move, and would put the image back
         discardPendingReread()
+    }
+
+    /// Moves a file to the Trash. Tests replace it, so they don't fill the real Trash
+    var movesItemToTrash: (URL) throws -> Void = {
+        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    }
+
+    /// Where a listed image of the watched folder is now, if the folder was renamed or moved and Arnuo hasn't followed
+    /// it yet (the reread waits for changes to settle): the same file under its name in the folder's new location.
+    /// Otherwise the URL itself. Without this, Move to Trash right after the folder moved would fail and hide the image
+    func locationAfterFolderMove(of url: URL) -> URL {
+        // Listed images are the watched folder's (their paths can't be compared with it once it has moved:
+        // a path that no longer exists keeps its spelling, e.g. /var or /private/var)
+        guard watchedFolder != nil, files.contains(url), !FileManager.default.fileExists(atPath: url.path),
+              let moved = movedFolderLocation() else { return url }
+        let candidate = moved.appendingPathComponent(url.lastPathComponent)
+        // Only the same file (another one may have taken the name in the new location)
+        guard let identifier = fileIdentifiers[url], Self.fileIdentifier(of: candidate) == identifier else { return url }
+        return candidate
     }
 
     /// The sound for moving to the Trash (the same as dragging to the Trash in the Dock).
@@ -754,11 +783,13 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - Sharing
 
-    /// Identifies a file for sharing (the image, the number of turns and the modification date)
+    /// Identifies a file for sharing (the image, the number of turns, the modification date and the file identifier,
+    /// which tells apart a file that replaced another under the same name with the same date)
     private struct ShareKey: Hashable {
         let url: URL
         let quarterTurns: Int
         let modified: Date?
+        let identity: UInt64?
     }
 
     /// Files for sharing, made in the rotated orientation
@@ -790,7 +821,8 @@ final class ViewerModel: ObservableObject {
 
     private var currentShareKey: ShareKey? {
         guard let url = currentURL else { return nil }
-        return ShareKey(url: url, quarterTurns: rotations[url] ?? 0, modified: modificationDates[url])
+        return ShareKey(url: url, quarterTurns: rotations[url] ?? 0, modified: modificationDates[url],
+                        identity: fileIdentifiers[url])
     }
 
     /// The file to share (the toolbar's Share button).
@@ -805,8 +837,9 @@ final class ViewerModel: ObservableObject {
 
     /// If the current image is rotated on screen, makes a rotated file for sharing in the background.
     /// Waits a little first, so nothing is made when rotating several times in a row or moving to another image right away.
-    /// Removes the ones for other images (so they don't pile up in the temporary folder)
-    private func prepareShareFile() {
+    /// Removes the ones for other images (so they don't pile up in the temporary folder).
+    /// Called when the list, the shown image, a rotation, a modification date or a file identifier changes
+    func prepareShareFile() {
         // Remove stale copies once the current change is done: the list, the index and the rotations are updated
         // one after another, and in between the current image can look like another one (its copy would be removed)
         if !isShareCleanupScheduled {

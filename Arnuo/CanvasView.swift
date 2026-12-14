@@ -26,14 +26,7 @@ final class CanvasView: NSView {
             if url == otherURL { return true }
             guard let identity, identity == other.identity else { return false }
             if url.path.compare(otherURL.path, options: .caseInsensitive) == .orderedSame { return true }
-            return Self.fileIdentifier(at: otherURL) != identity
-        }
-
-        /// The identifier of the file now at that location (nil if there's none). Read afresh: a URL keeps the resource
-        /// values it read before, which would still name the file that was there. For a symbolic link, the link's own,
-        /// as the folder listing records it
-        private static func fileIdentifier(at url: URL) -> UInt64? {
-            (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
+            return ViewerModel.fileIdentifier(of: otherURL) != identity
         }
     }
 

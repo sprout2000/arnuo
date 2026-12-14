@@ -64,7 +64,7 @@ extension ViewerModel {
     func saveAs() {
         guard canExport, let url = currentURL else { return }
         let quarterTurns = currentRotation
-        presentSavePanel(for: url, size: nil, export: { destination, format in
+        presentSavePanel(for: url, size: nil, savedTurns: quarterTurns, export: { destination, format in
             ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: nil,
                                     to: destination, format: format)
         })
@@ -85,7 +85,7 @@ extension ViewerModel {
         }
         let quarterTurns = rotation(of: url)
         let maxPixel = max(width, height)
-        presentSavePanel(for: url, size: (width, height), export: { destination, format in
+        presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, export: { destination, format in
             ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: maxPixel,
                                     to: destination, format: format)
         })
@@ -101,8 +101,7 @@ extension ViewerModel {
         guard FileManager.default.fileExists(atPath: target.path) else { return nil }
         // It must still be the same file. Its identifier is read afresh, as the folder may not have been reread yet
         guard let identifier = listedThen.identifiers[url] else { return target }
-        let current = (try? URL(fileURLWithPath: target.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
-        return current == identifier ? target : nil
+        return Self.fileIdentifier(of: target) == identifier ? target : nil
     }
 
     /// The size of the current image to resize from (pixels, with the EXIF orientation and the on-screen rotation applied)
@@ -116,10 +115,12 @@ extension ViewerModel {
     ///   - url: The original image (for the suggested name and format, and the folder to save in)
     ///   - directory: The folder to open first (url's folder if omitted). Opens Pictures if it no longer exists
     ///   - export: The writing work (runs on a background thread)
+    ///   - savedTurns: The on-screen rotation of url written into the file (nil if the file isn't url's image as shown,
+    ///     e.g. an edited copy)
     ///   - started: Called when the destination is chosen and writing starts
     ///   - completion: Called when writing finishes (whether it was saved)
     func presentSavePanel(for url: URL, directory: URL? = nil, size: (width: Int, height: Int)?, suffix: String? = nil,
-                                  preferredFormat: ExportFormat? = nil,
+                                  preferredFormat: ExportFormat? = nil, savedTurns: Int? = nil,
                                   started: (() -> Void)? = nil,
                                   export: @escaping @Sendable (URL, ExportFormat) -> Bool,
                                   completion: ((Bool) -> Void)? = nil) {
@@ -137,26 +138,43 @@ extension ViewerModel {
         started?()
         Task { [weak self] in
             let saved = await Task.detached(priority: .userInitiated) { export(destination, format) }.value
-            if saved { self?.didSave(to: destination) }
+            if saved { self?.didSave(to: destination, from: url, savedTurns: savedTurns) }
             completion?(saved)
             if !saved { self?.showSaveFailedAlert(for: destination) }
         }
     }
 
     /// After saving over a listed image (e.g. Save As with the same name), the saved file already has the on-screen rotation,
-    /// so its on-screen rotation is reset (otherwise it would be shown rotated twice)
-    func didSave(to destination: URL) {
+    /// so its on-screen rotation is reset (otherwise it would be shown rotated twice).
+    /// When the image saved over itself and was rotated further while the file was written, only the turns written
+    /// into the file are taken off, so those later turns stay
+    /// - Parameters:
+    ///   - source: The image that was saved
+    ///   - savedTurns: Its on-screen rotation written into the file (nil: reset the rotation)
+    func didSave(to destination: URL, from source: URL? = nil, savedTurns: Int? = nil) {
         let saved = destination.resolvingSymlinksInPath()
         let path = saved.path
         // On a case-insensitive volume, saving as Photo.JPG replaces the listed photo.jpg, so compare the files themselves
         let savedID = (try? saved.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier
         for url in rotations.keys {
             let listed = url.resolvingSymlinksInPath()
+            let isSaved: Bool
             if listed.path == path {
-                rotations[url] = nil
+                isSaved = true
             } else if listed.path.lowercased() == path.lowercased(), let savedID,
                       let id = (try? listed.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier,
                       id.isEqual(savedID) {
+                isSaved = true
+            } else {
+                isSaved = false
+            }
+            guard isSaved else { continue }
+            // Saved over itself: keep turns made while the file was being written. Another image saved over this one
+            // holds that image now, so this one's rotation no longer applies
+            if url == source, let savedTurns {
+                let left = (((rotations[url] ?? 0) - savedTurns) % 4 + 4) % 4
+                rotations[url] = left == 0 ? nil : left
+            } else {
                 rotations[url] = nil
             }
         }

@@ -177,7 +177,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **Zoom:** Rotating fits the image to the window again.
 - **Output:**
   - Share, Copy Image, Save As, Resize Image, Print, Set as Desktop Picture and Recognize Text use the rotated orientation.
-  - After saving over an image with the same name, the saved file is already rotated, so its on-screen rotation is reset.
+  - After saving over an image with the same name, the saved file is already rotated, so its on-screen rotation is reset. Turns made while the file was being written are kept.
 
 ### 5.5 Moving Between Images
 
@@ -199,7 +199,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 | An image is added | It's added at its place in name order |
 | An image that isn't shown disappears | It's removed from the list silently |
 | The shown image disappears | The next image still in the folder (or the last one, if none is left after it) is shown |
-| An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again. A file that replaces it with the same date (e.g. a copy that kept its date) is noticed by its file identifier, and the image, its thumbnail, the image information and the Exif information are made again too |
+| An image is overwritten | The new modification date is noticed, and the image and its thumbnail are made again. A file that replaces it with the same date (e.g. a copy that kept its date) is noticed by its file identifier, and the image, its thumbnail, the image information, the Exif information and the rotated copy for sharing are made again too. On a network volume, opening the image again notices it before the folder is listed |
 | An image is renamed | It's treated as the same image by its file identifier (inode), keeping the display (without reloading it or resetting the zoom and position), rotation and comparison |
 | An image is renamed over another, or two names are swapped | The same: each image keeps its rotation and comparison, and the shown image stays shown. The rotation of a file that was replaced is dropped. When a file is kept under a new name and a new file is saved under its name (a backup), the shown name stays |
 | The folder is moved | Arnuo follows it to its new location and keeps showing it |
@@ -309,7 +309,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 - **When rotated:**
   - A rotated copy is made in the background and shared instead. Making it starts 0.4 seconds after rotating.
   - The copy is removed when moving to another image, and at the next launch.
-  - When the image is overwritten, the copy is made again.
+  - When the image is overwritten, the copy is made again (also when the new file kept the old one's date).
 
 ### 12.5 Set as Desktop Picture
 
@@ -344,6 +344,7 @@ Prints the image in the rotated orientation, with its long side limited to 8192 
 - **Confirmation:** By default, Arnuo asks before moving a file to the Trash. This can be turned off in Settings.
 - **Holding the key:** Holding ⌘Delete moves only one image per press; key repeats are ignored.
 - **After moving:** A sound plays (if "Play user interface sound effects" is on in System Settings) and the next image is shown (or the previous one, if it was the last).
+- **Folder just moved:** If the folder was renamed or moved and Arnuo hasn't followed it yet, the image is moved to the Trash from the folder's new location.
 - **Not available:** During a slideshow, while comparing and while editing.
 
 ## 13. Editing
@@ -433,8 +434,8 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **The original file:**
   - When editing starts, the original file is kept open.
   - A copy can still be saved if the original is renamed, moved or deleted while editing.
-  - Before the disk with the original is ejected, its content is saved aside and the disk is released.
-  - While the edited copy is being saved, the disk with the original isn't ejected: macOS says the disk is in use. It can be ejected once saving ends.
+  - Before the disk with the original is ejected, its content is saved aside and the disk is released. If it can't be saved aside (e.g. the startup disk is full), the disk isn't ejected, so the edits can still be saved.
+  - While the edited copy is being saved, the disk with the original isn't ejected: macOS says the disk is in use. It can be ejected once saving ends. For an image opened through a symbolic link, this also holds for the disk with the link.
 - **Ending:**
   - Cancel and Esc ask "Discard your edits?" if there are edits.
   - Reset undoes all edits.

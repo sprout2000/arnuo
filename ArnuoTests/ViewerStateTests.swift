@@ -68,6 +68,28 @@ struct ViewerStateTests {
         #expect(model.rotation(of: b) == 2)
     }
 
+    @Test("Turns made while the image was being saved over itself are kept; only the saved turns are taken off")
+    func rotationDuringSaveIsKept() throws {
+        model.open(url: folder.file("a.png"))
+        let a = try #require(model.currentURL)
+        let b = try #require(model.files.first { $0.lastPathComponent == "b.png" })
+        model.rotateRight()                  // Saved with one turn
+        model.rotateRight()                  // Rotated once more while the file was being written
+        model.rotations[b] = 2
+        model.didSave(to: folder.file("a.png"), from: a, savedTurns: 1)
+        #expect(model.rotation(of: a) == 1)  // The file has one turn; one more is still shown on top of it
+
+        // Saved with all its turns: nothing is left
+        model.didSave(to: folder.file("a.png"), from: a, savedTurns: 1)
+        #expect(model.rotation(of: a) == 0)
+
+        // a.png saved over b.png: b.png now holds a.png's image, so its own rotation goes
+        model.rotateRight()
+        model.didSave(to: b, from: a, savedTurns: 1)
+        #expect(model.rotation(of: b) == 0)
+        #expect(model.rotation(of: a) == 1)
+    }
+
     @Test("Rotating left goes from 0 to 3")
     func rotateLeftWraps() {
         model.open(url: folder.file("a.png"))

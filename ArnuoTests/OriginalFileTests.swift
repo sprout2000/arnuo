@@ -99,4 +99,46 @@ struct OriginalFileTests {
         let used = try #require(copy)
         #expect(!FileManager.default.fileExists(atPath: used.path))
     }
+
+    @Test("If the contents can't be copied aside, the disk isn't released, so the edits can still be saved")
+    func doesNotReleaseWithoutCopy() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        // A folder for copies that can't be made (as when the startup disk is full)
+        let original = OriginalFile(url: url, copyRoot: URL(fileURLWithPath: "/dev/null/copies"))
+        let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
+
+        #expect(original.release(ifOn: volume) == .busy)
+        // Still open at its location, so it can be saved from
+        let source = try #require(original.readableURL())
+        #expect(!source.isTemporary)
+        #expect(source.url.resolvingSymlinksInPath() == url.resolvingSymlinksInPath())
+    }
+
+    @Test("Opened through a link on another disk: ejecting the link's disk waits for a save, and isn't blocked otherwise")
+    func linkDiskIsHeldWhileReading() throws {
+        let folder = try TemporaryFolder()
+        let target = try folder.writeImage("a.png", width: 40, height: 20)
+        let links = folder.file("links")
+        try FileManager.default.createDirectory(at: links, withIntermediateDirectories: true)
+        let link = links.appendingPathComponent("a.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        // The link is on one disk and the image it points to on another
+        let linkDisk = URL(fileURLWithPath: "/Volumes/LinkDisk"), imageDisk = URL(fileURLWithPath: "/Volumes/ImageDisk")
+        let linksPath = links.resolvingSymlinksInPath().path
+        let original = OriginalFile(url: link) { location in
+            location.resolvingSymlinksInPath().path == linksPath ? linkDisk : imageDisk
+        }
+
+        let saved = original.read { source -> Bool in
+            #expect(source == link)   // Read through the link
+            #expect(original.release(ifOn: linkDisk) == .busy)
+            #expect(original.release(ifOn: imageDisk) == .busy)
+            return true
+        }
+        #expect(saved == true)
+        // No save running: the link's disk can go (nothing is open on it), and the image's disk is released as before
+        #expect(original.release(ifOn: linkDisk) == .notHeld)
+        #expect(original.release(ifOn: imageDisk) == .released)
+    }
 }

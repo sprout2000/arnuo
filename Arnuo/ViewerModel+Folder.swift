@@ -260,8 +260,11 @@ extension ViewerModel {
         guard isListChanged || dates != modificationDates || !renamed.isEmpty else {
             // Only file identifiers changed: a name now holds another file with the same date (e.g. a copy that kept
             // its date replaced it). fileIdentifiers isn't published, so tell the views, which show images by it
-            if listing.identifiers != fileIdentifiers { objectWillChange.send() }
+            let identifiersChanged = listing.identifiers != fileIdentifiers
+            if identifiersChanged { objectWillChange.send() }
             fileIdentifiers = listing.identifiers
+            // A rotated copy for sharing was made from the file that was replaced: make it again
+            if identifiersChanged { prepareShareFile() }
             return
         }
         fileIdentifiers = listing.identifiers

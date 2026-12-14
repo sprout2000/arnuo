@@ -13,6 +13,11 @@ final class OriginalFile: @unchecked Sendable {
     /// Whether it was opened through a symbolic link. Its location is then the link's: the open file's own path
     /// is the target's, which isn't where the image was opened from
     private let isLink: Bool
+    /// For a symbolic link, the volume holding the link itself. Saves read through the link, so while one runs,
+    /// ejecting this volume is refused too, even when the file it points to is on another one
+    private let linkVolume: URL?
+    /// Where the contents are copied when the file is closed for an eject, or read after a deletion
+    private let copyRoot: URL
 
     // Protected by lock (saving happens on a background thread, eject notifications on the main thread)
     private let lock = NSLock()
@@ -29,15 +34,23 @@ final class OriginalFile: @unchecked Sendable {
         case notHeld
         /// Copied aside and closed: the disk can be ejected
         case released
-        /// Being read on that disk (a save is running): the disk shouldn't be ejected until it ends
+        /// Being read on that disk (a save is running), or its contents couldn't be copied aside:
+        /// the disk shouldn't be ejected yet
         case busy
     }
 
-    init(url: URL) {
+    /// - Parameters:
+    ///   - copyRoot: The folder for copies of the contents (tests use one that can't be written)
+    ///   - volumeOf: Finds the volume holding a location (tests use made-up volumes, as their files share one)
+    init(url: URL, copyRoot: URL = FileManager.default.temporaryDirectory,
+         volumeOf: (URL) -> URL? = { (try? $0.resourceValues(forKeys: [.volumeURLKey]))?.volume }) {
         self.url = url
+        self.copyRoot = copyRoot
         isLink = ViewerModel.isSymbolicLink(url)
         let file = isLink ? url.resolvingSymlinksInPath() : url
-        volume = (try? file.resourceValues(forKeys: [.volumeURLKey]))?.volume
+        volume = volumeOf(file)
+        // The link's own volume is its folder's (a link's resource values would describe the file it points to)
+        linkVolume = isLink ? volumeOf(url.deletingLastPathComponent()) : nil
         descriptor = Darwin.open(url.path, O_RDONLY | O_CLOEXEC)
     }
 
@@ -80,16 +93,24 @@ final class OriginalFile: @unchecked Sendable {
     }
 
     /// If that volume is being ejected, copies the contents to a temporary folder and closes the file (so the eject isn't blocked).
-    /// While a save reads the file on that volume, nothing is done and busy is returned: the eject should wait for it
+    /// Returns busy, doing nothing, while a save reads the file on that volume (also through a symbolic link on it),
+    /// or if the contents couldn't be copied (e.g. the startup disk is full): closing the file then would leave
+    /// nothing to save the edits from. The eject should wait
     @discardableResult
     func release(ifOn volume: URL) -> Release {
-        guard let mine = self.volume,
-              mine.resolvingSymlinksInPath().standardizedFileURL.path
-                == volume.resolvingSymlinksInPath().standardizedFileURL.path else { return .notHeld }
+        func isSame(_ mine: URL?) -> Bool {
+            guard let mine else { return false }
+            return mine.resolvingSymlinksInPath().standardizedFileURL.path
+                == volume.resolvingSymlinksInPath().standardizedFileURL.path
+        }
+        let holdsFile = isSame(self.volume)
+        guard holdsFile || isSame(linkVolume) else { return .notHeld }
         return lock.withLock {
             if readersOnDisk > 0 { return .busy }
-            guard descriptor >= 0 else { return .notHeld }
-            detachedCopy = copyContentsLocked()
+            // Only the link is on that volume: nothing is open there. Once it's gone, the open contents are read
+            guard holdsFile, descriptor >= 0 else { return .notHeld }
+            guard let copy = copyContentsLocked() else { return .busy }
+            detachedCopy = copy
             close(descriptor)
             descriptor = -1
             return .released
@@ -130,7 +151,7 @@ final class OriginalFile: @unchecked Sendable {
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
         guard (try? handle.seek(toOffset: 0)) != nil,
               let data = try? handle.readToEnd(), !data.isEmpty else { return nil }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = copyRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let copy = folder.appendingPathComponent(url.lastPathComponent)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
