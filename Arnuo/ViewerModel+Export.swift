@@ -72,11 +72,11 @@ extension ViewerModel {
 
     /// Saves an image scaled down to the given size (the original file isn't changed).
     /// The image is the one the Resize Image panel was opened for (even if the shown image changed meanwhile),
-    /// followed by its file identifier if it was renamed while the panel was open
-    /// - Parameter listedIdentifiers: The identifiers of all the images listed when the panel was opened
-    func saveResized(_ url: URL, identifier: UInt64?, listedIdentifiers: Set<UInt64>, width: Int, height: Int) {
+    /// followed to its new name if it was renamed while the panel was open
+    /// - Parameter listedThen: The listed images when the panel was opened
+    func saveResized(_ url: URL, listedThen: ListedFiles, width: Int, height: Int) {
         guard !isComparing, !isSlideshowRunning, !isEditing else { return }
-        let url = listedURL(of: url, identifier: identifier, listedIdentifiers: listedIdentifiers) ?? url
+        let url = listedURL(of: url, listedThen: listedThen) ?? url
         // If it's gone meanwhile (e.g. deleted, or its disk ejected), say so rather than doing nothing
         // (the list isn't changed here: the folder may just not have been reread yet)
         guard FileManager.default.fileExists(atPath: url.path) else {

@@ -600,16 +600,14 @@ final class ViewerModel: ObservableObject {
         alert.suppressionButton?.title = String(localized: "Don’t show this warning again")
 
         // The file may be renamed (or its folder moved) while the confirmation is shown, so find it again afterwards
-        let identifier = fileIdentifiers[url]
-        let listedIdentifiers = Set(fileIdentifiers.values)
+        let listedThen = listedFiles
         let completion: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .alertFirstButtonReturn else { return }
             if alert.suppressionButton?.state == .on {
                 UserDefaults.standard.set(true, forKey: Self.skipTrashConfirmationKey)
             }
             guard let self else { return }
-            guard let target = self.listedURL(of: url, identifier: identifier,
-                                                  listedIdentifiers: listedIdentifiers) else {
+            guard let target = self.listedURL(of: url, listedThen: listedThen) else {
                 // Another file took its name meanwhile (e.g. another app saved over it): it isn't the image that was
                 // confirmed, so ask again for the file now under that name rather than moving it without asking
                 if self.files.contains(url), self.currentURL == url {
@@ -626,21 +624,21 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// Where a listed image is now: the same URL, or the one it was renamed or moved to (by file identifier).
-    /// nil if it's no longer listed, or if its name now holds a new file (internal so tests can use it)
-    /// - Parameter listedIdentifiers: The identifiers of all the images listed when the action began
-    func listedURL(of url: URL, identifier: UInt64?, listedIdentifiers: Set<UInt64>) -> URL? {
-        let isListed = files.contains(url)
-        if isListed, identifier == nil || fileIdentifiers[url] == nil || fileIdentifiers[url] == identifier {
-            return url
+    /// The listed images and their file identifiers now (to find an image again after the folder changes)
+    var listedFiles: ListedFiles { ListedFiles(files: files, identifiers: fileIdentifiers) }
+
+    /// Where an image listed earlier is now: the same URL, or the one it was renamed to (judged by FileTracker,
+    /// as the folder reread does). nil if it's no longer listed, or if its name now holds a file saved anew
+    /// (internal so tests can use it)
+    /// - Parameter listedThen: The listed images when the action began
+    func listedURL(of url: URL, listedThen: ListedFiles) -> URL? {
+        guard let location = FileTracker(from: listedThen, to: listedFiles).location(of: url) else { return nil }
+        // The image stays at its name, but the name holds a new file (saved over by another app):
+        // it isn't the image the action was for
+        if location == url, let then = listedThen.identifiers[url], let now = fileIdentifiers[url], then != now {
+            return nil
         }
-        // The name holds another file. If that file was listed before (names swapped, or another image renamed over it),
-        // the image went to another name: find it there. If it's a new file (saved over by another app, also when the
-        // old one was kept as a backup under another name), it isn't the image, and the shown image stays at its name
-        // as the folder reread treats it (renamedFiles), so don't follow the old file to the backup
-        if isListed, let current = fileIdentifiers[url], !listedIdentifiers.contains(current) { return nil }
-        guard let identifier else { return nil }
-        return files.first { fileIdentifiers[$0] == identifier }
+        return location
     }
 
     private func trash(_ url: URL) {

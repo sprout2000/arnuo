@@ -81,10 +81,8 @@ struct ResizeView: View {
 
     /// The image to resize (the image shown when the panel opened)
     @State private var url: URL?
-    /// Its file identifier (to find it if it's renamed while the panel is open)
-    @State private var identifier: UInt64?
-    /// The identifiers of all the images listed when the panel was opened (to tell a rename from a file saved anew)
-    @State private var listedIdentifiers: Set<UInt64> = []
+    /// The listed images when the panel was opened (to find the image again if it's renamed while the panel is open)
+    @State private var listedThen = ListedFiles(files: [], identifiers: [:])
     /// The original size (pixels, with the EXIF orientation and the on-screen rotation applied)
     @State private var original: (width: Int, height: Int) = (0, 0)
     @State private var width = 0
@@ -161,10 +159,9 @@ struct ResizeView: View {
                     let size = (width, height)
                     dismiss()
                     // Close the panel before showing the save dialog
-                    let identifier = identifier, listedIdentifiers = listedIdentifiers
+                    let listedThen = listedThen
                     DispatchQueue.main.async {
-                        model.saveResized(url, identifier: identifier, listedIdentifiers: listedIdentifiers,
-                                          width: size.0, height: size.1)
+                        model.saveResized(url, listedThen: listedThen, width: size.0, height: size.1)
                     }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -175,8 +172,7 @@ struct ResizeView: View {
         .frame(width: 360)
         .onAppear {
             url = model.currentURL
-            identifier = model.currentURL.flatMap { model.fileIdentifiers[$0] }
-            listedIdentifiers = Set(model.fileIdentifiers.values)
+            listedThen = model.listedFiles
             guard let size = model.currentExportSize else { return }
             original = size
             width = size.width

@@ -67,27 +67,16 @@ extension ViewerModel {
     /// Files that left their old name and appeared under another with the same file identifier (renamed).
     /// A name also counts as left and appeared when another file took it: renamed over an existing file
     /// (the old name is then gone, or holds another file), or two files whose names were swapped.
+    /// A file saved anew under a name (also keeping the old one as a backup) isn't a rename. Judged by FileTracker.
     /// Returns a map from the old URL to the new URL
     nonisolated static func renamedFiles(from old: [URL], identifiers oldIdentifiers: [URL: UInt64],
                                          to new: [URL], identifiers newIdentifiers: [URL: UInt64]) -> [URL: URL] {
-        let oldSet = Set(old), newSet = Set(new)
-        let oldIDs = Set(oldIdentifiers.values)
-        // Names that are new, or that now hold a different file
-        var added: [UInt64: URL] = [:]
-        for url in new {
-            guard let identifier = newIdentifiers[url] else { continue }
-            if !oldSet.contains(url) || oldIdentifiers[url] != identifier { added[identifier] = url }
-        }
-        guard !added.isEmpty else { return [:] }
+        let tracker = FileTracker(from: ListedFiles(files: old, identifiers: oldIdentifiers),
+                                  to: ListedFiles(files: new, identifiers: newIdentifiers))
+        guard tracker.hasArrivals else { return [:] }
         var renamed: [URL: URL] = [:]
         for url in old {
-            guard let identifier = oldIdentifiers[url], let newURL = added[identifier], newURL != url else { continue }
-            // The file left this name: the name is gone, or (names swapped) holds another file that was listed before.
-            // A name that holds a new file while the old one went to another name is a file saved anew after backing up the old one
-            // (e.g. a.jpg kept as a~.jpg, also replacing an earlier backup); the shown image stays at its name then
-            if !newSet.contains(url) || (newIdentifiers[url].map { $0 != identifier && oldIDs.contains($0) } ?? false) {
-                renamed[url] = newURL
-            }
+            if let location = tracker.location(of: url), location != url { renamed[url] = location }
         }
         return renamed
     }
