@@ -35,6 +35,12 @@ Each frame shows "frame / count   delay ms", a white bar that moves one step per
 frame, and eight pure sRGB patches (to spot color shifts). SPEC: every GIF
 loops forever whatever its loop count; frames under 0.02 s show for 0.1 s.
 
+The patches are exact 255/0 values in the files. An `ss` screenshot is in the
+display's color space, so on a wide-gamut display they read as other values;
+compare against a screenshot of a known-good build,
+not against 255/0. `$D gifs` takes about 6 s and about 270 MB: the large GIF is
+encoded one frame at a time (ImageIO would hold all 60 frames, about 8 GB).
+
 | File | What it checks |
 |---|---|
 | 1-infinite-loop | 20 × 100 ms, plain loop |
