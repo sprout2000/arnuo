@@ -1312,7 +1312,7 @@ final class CanvasView: NSView {
     // MARK: - Trackpad swipes to the previous or next image
 
     /// The image a swipe can move to (1 = next, -1 = previous). nil if there's none or it can't move (during a slideshow)
-    var swipeNeighbor: ((Int) -> (url: URL, modified: Date?, quarterTurns: Int)?)?
+    var swipeNeighbor: ((Int) -> (url: URL, modified: Date?, identity: UInt64?, quarterTurns: Int)?)?
     /// Called when a swipe decides to move to the previous or next image (1 = next, -1 = previous). true if it moved
     var onSwipeCommit: ((Int) -> Bool)?
 
@@ -1341,6 +1341,8 @@ final class CanvasView: NSView {
         let url: URL
         /// The modification date it was made for (a preview of an overwritten image isn't used)
         let modified: Date?
+        /// The file identifier it was made for (a preview of a file replaced with the same date isn't used)
+        let identity: UInt64?
         let image: CGImage
         /// The original image's size (pixels), so the fitted size is the same as the real image's
         let size: CGSize
@@ -1533,27 +1535,32 @@ final class CanvasView: NSView {
                 continue
             }
             if let preview = neighborPreviews[direction],
-               preview.url == neighbor.url, preview.modified == neighbor.modified,
+               preview.url == neighbor.url, preview.modified == neighbor.modified, preview.identity == neighbor.identity,
                preview.quarterTurns == neighbor.quarterTurns { continue }
             neighborPreviews[direction] = nil
-            // If prefetched, use that image (more detailed than the thumbnail)
-            if let decoded = decodedCache.first(where: { $0.key.url == neighbor.url
-                                                         && $0.key.modified == neighbor.modified })?.value,
+            // If prefetched, use that image (more detailed than the thumbnail). The file identifier may have become
+            // known after it was prefetched; only two known, different identifiers are another file
+            if let decoded = decodedCache.first(where: { key, _ in
+                   key.url == neighbor.url && key.modified == neighbor.modified
+                       && (key.identity == nil || neighbor.identity == nil || key.identity == neighbor.identity)
+               })?.value,
                let cg = decoded.processingImage {
                 neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
-                                                              image: cg, size: decoded.size,
+                                                              identity: neighbor.identity, image: cg, size: decoded.size,
                                                               quarterTurns: neighbor.quarterTurns)
                 continue
             }
             Task { @MainActor [weak self] in
-                let image = await Thumbnailer.thumbnail(for: neighbor.url, modified: neighbor.modified)
+                // With the file identifier, as the thumbnail strip asks, so its thumbnail is reused
+                let image = await Thumbnailer.thumbnail(for: neighbor.url, modified: neighbor.modified,
+                                                        identity: neighbor.identity)
                 guard let self, let image,
                       let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
                       self.swipeNeighbor?(direction)?.url == neighbor.url,
                       self.neighborPreviews[direction] == nil else { return }
                 let size = Self.pixelSize(of: neighbor.url) ?? image.size
                 self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
-                                                                   image: cg, size: size,
+                                                                   identity: neighbor.identity, image: cg, size: size,
                                                                    quarterTurns: neighbor.quarterTurns)
                 if self.swipeOffset != 0 { self.needsDisplay = true }
             }
