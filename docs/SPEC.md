@@ -161,7 +161,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 ### 5.3 Animated Images
 
 - **Formats:** Animated GIF, APNG and animated WebP are played.
-- **Playback:** All three are played by ImageIO, which composites the frames. After a pause, playback continues from the frame where it stopped.
+- **Playback:** ImageIO composites the frames of all three. The frames are decoded, and converted to the window's color space, in the background a few frames ahead of the one shown, so playing a large animation doesn't slow the rest of the app. A frame that isn't ready in time is shown as soon as it is. After a pause, playback continues from the frame where it stopped.
 - **GIF:** A frame shorter than 0.02 seconds (0 or 0.01) is shown for 0.1 seconds; others for their own duration. GIFs repeat forever, whatever loop count the file has.
   - A GIF without a `.gif` extension is played the same way as other GIFs.
 - **APNG and WebP:** Frame durations and the loop count follow the file.

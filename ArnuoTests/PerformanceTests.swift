@@ -254,7 +254,8 @@ struct PerformanceTests {
 
     /// The main thread's load while a large animated GIF plays, against the same canvas paused: its CPU time,
     /// how late it answers, and how many of the file's 20 frames a second actually reach the screen.
-    /// ImageIO delivers the frames on the main queue, so whatever decoding it does there counts here too.
+    /// The frames are decoded and converted to the window's colors in the background (AnimationFrameDecoder),
+    /// so playing should take little more of the main thread than being paused.
     /// The canvas is in a window, so updateLayer runs for each frame as it does in the app
     @Test("Main thread load while a large animated GIF plays", arguments: [(1500, 1000), (4000, 3000)])
     func animatedGIFMainThreadLoad(width: Int, height: Int) async throws {

@@ -107,16 +107,25 @@ final class CanvasView: NSView {
     private var lastDragPoint: CGPoint = .zero
     /// The frame currently shown for an animated image (nil if not animating frames)
     private var animatedFrame: CGImage?
-    /// Whether the current image is an animated image whose frames ImageIO steps through (GIF, APNG, animated WebP)
+    /// Whether the current image is an animated image whose frames are played (GIF, APNG, animated WebP)
     private var isFrameAnimated = false
     /// The EXIF orientation applied to each animation frame
     private var frameOrientation = 1
-    /// The frame animation number. Stopping or switching images ends the previous animation at its next frame
+    /// The frame animation number. Stopping or switching images ignores frames still arriving from the previous one
     private var frameAnimationGeneration = 0
     /// Whether animation frames are being stepped through
     private var isFrameAnimationRunning = false
-    /// The current image's number of frames and how many times it plays (nil to repeat forever)
-    private var frameAnimationInfo: (count: Int, loops: Int?) = (0, nil)
+    /// The current image's number of frames, how many times it plays (nil to repeat forever)
+    /// and how long each frame is shown (seconds)
+    private var frameAnimationInfo: (count: Int, loops: Int?, durations: [Double]) = (0, nil, [])
+    /// Decodes the playing animation's frames in the background. nonisolated(unsafe) so deinit can cancel it
+    nonisolated(unsafe) private var frameDecoder: AnimationFrameDecoder?
+    /// Shows the next frame when the current one's duration is up. nil while waiting for the next frame to be decoded
+    nonisolated(unsafe) private var frameTimer: Timer?
+    /// Frames decoded and waiting for their turn, in order
+    private var pendingFrames: [AnimationFrameDecoder.Frame] = []
+    /// The color space the playing animation's frames are decoded into (the window's when it started)
+    private var frameColorSpace: CGColorSpace?
     /// How far the animated image has played, so it continues from there after a pause
     /// (rather than starting over with its full loop count). nil until it starts playing
     private var frameProgress: FrameProgress?
@@ -244,6 +253,8 @@ final class CanvasView: NSView {
         // The timers are nonisolated(unsafe), so they can be stopped in deinit (outside the main actor)
         resetTimer?.invalidate()
         zoomTimer?.invalidate()
+        frameTimer?.invalidate()
+        frameDecoder?.cancel()   // Otherwise its queue would wait for a place forever
         fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
@@ -541,7 +552,7 @@ final class CanvasView: NSView {
         isFrameAnimated = decoded?.isAnimated ?? false
         frameOrientation = decoded?.frameOrientation ?? 1
         // A new image: show its first frame and play it from the start
-        frameAnimationInfo = (decoded?.frameCount ?? 0, decoded?.loopCount)
+        frameAnimationInfo = (decoded?.frameCount ?? 0, decoded?.loopCount, decoded?.frameDurations ?? [])
         frameProgress = nil
         animatedFrame = nil
         shownFrameCount = 0
@@ -584,9 +595,11 @@ final class CanvasView: NSView {
         var isAnimated = false
         /// The EXIF orientation (1 to 8). ImageIO delivers animation frames without it, so it's applied to each frame
         var frameOrientation = 1
-        /// For an animated image: the number of frames and how many times the file plays (nil to repeat forever)
+        /// For an animated image: the number of frames, how many times the file plays (nil to repeat forever)
+        /// and how long each frame is shown (seconds)
         var frameCount = 0
         var loopCount: Int?
+        var frameDurations: [Double] = []
     }
 
     /// Loads an image and returns the image for display and its actual size (pixels)
@@ -629,7 +642,8 @@ final class CanvasView: NSView {
                                     isAnimated: animated,
                                     frameOrientation: (1...8).contains(orientation) ? orientation : 1,
                                     frameCount: animated ? CGImageSourceGetCount(source) : 0,
-                                    loopCount: animated ? animationLoopCount(source) : nil)
+                                    loopCount: animated ? animationLoopCount(source) : nil,
+                                    frameDurations: animated ? AnimationFrameDecoder.frameDurations(source) : [])
             }
         }
         guard let img = NSImage(contentsOf: url) else { return nil }
@@ -639,13 +653,12 @@ final class CanvasView: NSView {
         let size = CGSize(width: pixels.width, height: pixels.height)
         var decoded = DecodedImage(image: img, size: size, isReduced: false,
                                    loadedPixelLength: max(size.width, size.height))
-        // An animated GIF (whatever its extension) is played with ImageIO, which decodes its frames off the main
-        // thread. Stepping through NSBitmapImageRep's frames decoded each one on the main thread as it was drawn,
-        // which took most of it for a large GIF. It repeats forever, as before (loopCount stays nil, and
-        // startFrameAnimation passes ImageIO an infinite loop count so the file's own count isn't used)
+        // An animated GIF (whatever its extension) is played like APNG, its frames decoded in the background
+        // (AnimationFrameDecoder). It repeats forever, as before, whatever the file says (loopCount stays nil)
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil), isAnimatedGIF(source) {
             decoded.isAnimated = true
             decoded.frameCount = CGImageSourceGetCount(source)
+            decoded.frameDurations = AnimationFrameDecoder.frameDurations(source)
         }
         return decoded
     }
@@ -770,8 +783,7 @@ final class CanvasView: NSView {
     }
 
     /// How many times an APNG or animated WebP plays, as the file says (nil to repeat forever, also without a count).
-    /// nil for anything else, such as GIF: animated GIFs repeat forever, whatever the file says, and with no loop
-    /// count passed ImageIO repeats them (passing 0 would play them once)
+    /// nil for anything else, such as GIF: animated GIFs repeat forever, whatever the file says
     nonisolated static func animationLoopCount(_ source: CGImageSource) -> Int? {
         let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
         let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
@@ -792,66 +804,75 @@ final class CanvasView: NSView {
         CGImageSourceGetType(source) as String? == UTType.gif.identifier && CGImageSourceGetCount(source) > 1
     }
 
-    /// Frame animation for GIF, APNG and animated WebP. Frame compositing, durations and the loop count are
-    /// handled by ImageIO (CGAnimateImageAtURLWithBlock) as the file specifies, and frames arrive on the main queue.
-    /// The frames are decoded off the main thread. For GIF, ImageIO shows a frame shorter than 0.02 seconds
-    /// (0 or 0.01) for 0.1 seconds, as NSImage did
+    /// Frame animation for GIF, APNG and animated WebP. ImageIO composites the frames; AnimationFrameDecoder decodes
+    /// them in the background a few ahead, and the main actor only puts each one on the layer when its turn comes.
+    /// Each frame stays for its duration from the file (for GIF, 0 or 0.01 seconds is 0.1 seconds, as ImageIO reads it).
+    /// A frame not decoded in time is shown as soon as it is, and its own duration counts from then
     private func startFrameAnimation() {
         // Only for the image shown: while the next image loads, url is already the next one's
-        guard let url, displayedGeneration == loadGeneration else { return }
+        guard let url, displayedGeneration == loadGeneration, frameAnimationInfo.count > 1 else { return }
         // Continue from where it was paused, with the plays it has left. Once it has played them all, it stays on its last frame
         let progress = frameProgress ?? FrameProgress(loopsLeft: frameAnimationInfo.loops)
         guard !progress.finished else { return }
-        let options = Self.animationOptions(startIndex: progress.nextIndex, loopsLeft: progress.loopsLeft)
         frameProgress = progress
-        let frameCount = frameAnimationInfo.count
         frameAnimationGeneration += 1
         let generation = frameAnimationGeneration
         isFrameAnimationRunning = true
-        let status = CGAnimateImageAtURLWithBlock(url as CFURL, options as CFDictionary) { [weak self] index, frame, stop in
-            let keepsGoing = MainActor.assumeIsolated { () -> Bool in
-                // Don't use frames after stopping, switching images or closing the view; end the animation
-                guard let self, generation == self.frameAnimationGeneration else { return false }
-                self.animatedFrame = Self.displayFrame(frame, orientation: self.frameOrientation)
-                self.shownFrameCount += 1
-                self.needsDisplay = true
-                // Remember the position. A play ends at the last frame; after the last play, the animation is over
-                var progress = self.frameProgress ?? FrameProgress()
-                progress.nextIndex = frameCount > 0 ? (index + 1) % frameCount : 0
-                if index == frameCount - 1, let loops = progress.loopsLeft {
-                    progress.loopsLeft = loops - 1
-                    if loops <= 1 {
-                        progress.finished = true
-                        self.isFrameAnimationRunning = false
-                    }
-                }
-                self.frameProgress = progress
-                return !progress.finished   // After the last play, it stays on this frame
-            }
-            if !keepsGoing { stop.pointee = true }
-        }
-        if status != noErr {
-            isFrameAnimationRunning = false
+        let pixels = baseSize.integerPixelSize
+        let ahead = AnimationFrameDecoder.aheadCount(width: pixels?.width ?? 0, height: pixels?.height ?? 0)
+        // Frames in the screen's colors, so Core Animation doesn't convert each one on the main thread
+        frameColorSpace = window?.colorSpace?.cgColorSpace
+        let decoder = AnimationFrameDecoder(url: url, frameCount: frameAnimationInfo.count,
+                                            orientation: frameOrientation, colorSpace: frameColorSpace,
+                                            aheadCount: ahead)
+        frameDecoder = decoder
+        decoder.start(at: progress.nextIndex) { [weak self] frame in
+            // Frames after stopping, switching images or closing the view are dropped
+            guard let self, generation == self.frameAnimationGeneration else { return }
+            self.pendingFrames.append(frame)
+            // Nothing is on screen waiting for its time to end: this frame is due now
+            if self.frameTimer == nil { self.showNextFrame() }
         }
     }
 
-    /// The options for CGAnimateImageAtURLWithBlock. A loop count is always passed: without one, ImageIO uses
-    /// the file's own count, so a GIF whose file says to play once (or has no NETSCAPE block) could stop.
-    /// Repeating forever (loopsLeft nil) is asked for with kCFNumberPositiveInfinity, as the ImageIO header says
-    nonisolated static func animationOptions(startIndex: Int, loopsLeft: Int?) -> [CFString: Any] {
-        var options: [CFString: Any] = [:]
-        if startIndex > 0 { options[kCGImageAnimationStartIndex] = startIndex }
-        if let loopsLeft {
-            options[kCGImageAnimationLoopCount] = loopsLeft
-        } else if let infinity = kCFNumberPositiveInfinity {
-            options[kCGImageAnimationLoopCount] = infinity
+    /// Shows the next decoded frame, and waits for its duration before the one after.
+    /// With none decoded yet, the next to arrive is shown at once
+    private func showNextFrame() {
+        guard isFrameAnimationRunning, !pendingFrames.isEmpty else { return }
+        let frame = pendingFrames.removeFirst()
+        frameDecoder?.frameShown()
+        animatedFrame = frame.image
+        shownFrameCount += 1
+        needsDisplay = true
+        // Remember the position. A play ends at the last frame; after the last play, the animation is over
+        let frameCount = frameAnimationInfo.count
+        var progress = frameProgress ?? FrameProgress()
+        progress.nextIndex = (frame.index + 1) % frameCount
+        if frame.index == frameCount - 1, let loops = progress.loopsLeft {
+            progress.loopsLeft = loops - 1
+            progress.finished = loops <= 1
         }
-        return options
+        frameProgress = progress
+        if progress.finished {
+            stopAnimation()   // After the last play, it stays on this frame
+            return
+        }
+        let durations = frameAnimationInfo.durations
+        let duration = durations.indices.contains(frame.index) ? durations[frame.index] : 0.1
+        let timer = makeMainTimer(interval: duration, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.frameTimer = nil
+            self.showNextFrame()
+        }
+        // Common modes: keep playing while a scroll, a drag or a menu is tracking
+        RunLoop.main.add(timer, forMode: .common)
+        frameTimer = timer
     }
 
     /// Makes an animation frame ready to show: applies the EXIF orientation (ImageIO delivers frames without it)
-    /// and scales it down so its long side fits the GPU's limit. Returns the frame as is when neither is needed
-    static func displayFrame(_ frame: CGImage, orientation: Int) -> CGImage {
+    /// and scales it down so its long side fits the GPU's limit. Returns the frame as is when neither is needed.
+    /// nonisolated: AnimationFrameDecoder calls it on its background queue
+    nonisolated static func displayFrame(_ frame: CGImage, orientation: Int) -> CGImage {
         let longest = max(frame.width, frame.height)
         guard orientation != 1 || longest > maxTextureLength else { return frame }
         var image = CIImage(cgImage: frame)
@@ -873,13 +894,18 @@ final class CanvasView: NSView {
     }
 
     /// The context for orienting and scaling animation frames (reused for every frame)
-    private static let frameContext = CIContext(options: [.cacheIntermediates: false])
+    nonisolated private static let frameContext = CIContext(options: [.cacheIntermediates: false])
 
     func stopAnimation() {
-        // Frame animation ends when the next frame arrives. The frame it stopped on stays shown
-        // (playing again continues from there; a new image resets it)
+        // The frame it stopped on stays shown (playing again continues from there; a new image resets it).
+        // Frames decoded ahead are dropped: playing again decodes from the next one to show
         frameAnimationGeneration += 1
         isFrameAnimationRunning = false
+        frameTimer?.invalidate()
+        frameTimer = nil
+        frameDecoder?.cancel()
+        frameDecoder = nil
+        pendingFrames = []
     }
 
     // MARK: - Zoom and pan
@@ -1856,6 +1882,11 @@ final class CanvasView: NSView {
         // Moved to a sharper screen (e.g. from an external display to a Retina one): the image loaded to fit the
         // other screen may now lack detail at the same size on screen, so reload it at the original size if so
         loadFullResolutionIfNeeded()
+        // Moved to a screen with other colors: decode the frames still to come in its color space
+        // (playing continues from the frame it's on)
+        if isFrameAnimationRunning, window?.colorSpace?.cgColorSpace != frameColorSpace {
+            startAnimationIfNeeded()
+        }
     }
 
     /// Screen pixels per point. Tests set backingScaleOverride, as a view outside a window has no screen
