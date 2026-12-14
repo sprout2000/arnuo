@@ -260,6 +260,30 @@ struct FolderWatchingTests {
         #expect(names == ["a.png", "c.png"])
         #expect(currentName == "c.png")
     }
+
+    @Test("A reread that can't list the folder because it was just moved follows it, rather than emptying the list")
+    func rereadFailingAfterFolderMoveFollowsIt() async throws {
+        let root = try TemporaryFolder()
+        let photos = root.file("photos"), moved = root.file("moved")
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        for name in ["a.png", "b.png", "c.png"] {
+            try FileManager.default.copyItem(at: folder.file(name), to: photos.appendingPathComponent(name))
+        }
+        root.closesBeforeRemoval(model)
+        model.open(url: photos.appendingPathComponent("b.png"))
+        var emptied = false
+        let observer = model.$files.sink { if $0.isEmpty { emptied = true } }
+        defer { observer.cancel() }
+
+        // The folder is renamed after a reread checked it hadn't moved, and before it listed it: the listing fails
+        try FileManager.default.moveItem(at: photos, to: moved)
+        model.applyFolderListing(nil)
+
+        try await waitUntil { model.currentURL?.path.contains("/moved/") == true }
+        #expect(!emptied)
+        #expect(names == ["a.png", "b.png", "c.png"])
+        #expect(currentName == "b.png")
+    }
 }
 
 /// True only the first time it's asked (from any thread)
