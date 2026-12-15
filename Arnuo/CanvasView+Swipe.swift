@@ -46,6 +46,9 @@ extension CanvasView {
         userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
     }
 
+    /// Whether a swipe is in progress (or one whose end never arrived is left)
+    var isSwiping: Bool { swipe.gestureMode == .swipe }
+
     /// Whether a swipe may start (Slide is chosen in Settings and the image fits the window)
     private var canSwipe: Bool {
         allowsSwipe && TransitionStyle.current == .slide
@@ -169,10 +172,10 @@ extension CanvasView {
     }
 
     /// Returns a swipe whose end never arrived (e.g. a sheet took the events mid-gesture) to its place.
-    /// Called when the next gesture begins, also one that can't swipe (e.g. zoomed in): otherwise the image would stay
-    /// moved aside. Not on zooming, as a slight pinch during a live swipe would cancel it and zoom with its remaining movement
-    private func abandonSwipe() {
-        guard swipe.gestureMode == .swipe else { return }
+    /// Called when the next scroll gesture begins, also one that can't swipe (e.g. zoomed in), and on zooming with keys,
+    /// the menu or the mouse wheel: otherwise the image would stay moved aside
+    func abandonSwipe() {
+        guard isSwiping else { return }
         endSwipe(cancelled: true)
     }
 
