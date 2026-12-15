@@ -150,7 +150,8 @@ final class OriginalFile: @unchecked Sendable {
         let start = Date().timeIntervalSince1970
         guard let before = Self.contentStamp(of: reading) else { return nil }
         let age = start - before.modified
-        if settleTime > 0, age < settleTime { return settleTime - max(age, 0) }
+        // A time ahead of this Mac's clock (a network disk's clock running ahead) waits until it's settleTime old too
+        if settleTime > 0, age < settleTime { return settleTime - age }
         guard let copy = copyContents(of: reading, shouldContinue: {
             afterEachPiece()
             return lock.withLock { !stopsCopying }
@@ -221,12 +222,16 @@ final class OriginalFile: @unchecked Sendable {
         let holdsFile = isSame(self.volume)
         guard holdsFile || isSame(linkVolume) else { return .notHeld }
         return lock.withLock {
-            // A copy being made in the background keeps the disk in use with its own descriptor: wait until it ends,
-            // then use it. That takes less time than copying the file again here
-            while isCopying { lock.wait() }
             if readersOnDisk > 0 { return .busy }
             // Only the link is on that volume: nothing is open there. Once it's gone, the open contents are read
             guard holdsFile, descriptor >= 0 else { return .notHeld }
+            // A copy being made in the background keeps the disk in use with its own descriptor: wait until it ends,
+            // then use it. That takes less time than copying the file again here. (Only once the answer depends on
+            // it: the eject is approved on the main thread, which waits meanwhile)
+            while isCopying { lock.wait() }
+            // A save may have started while waiting
+            if readersOnDisk > 0 { return .busy }
+            guard descriptor >= 0 else { return .notHeld }
             // The copy made in the background, if the file hasn't changed since; otherwise copy it now
             var reused: URL?
             if let prepared = preparedCopy {
