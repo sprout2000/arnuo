@@ -315,9 +315,15 @@ final class ViewerModel: ObservableObject {
         }
         // An image opened through a symbolic link is listed (other links in the folder aren't)
         if Self.isSymbolicLink(url) { listedLinkNames.insert(name) }
-        // An image the user opened is listed again, even if it had been removed from the list. Letter case is ignored,
-        // as the listing finds the opened image (a name typed by hand can differ in case and still open the same file)
-        rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent.compare(name, options: .caseInsensitive) != .orderedSame }
+        // An image the user opened is listed again, even if it had been removed from the list. On a disk that ignores
+        // letter case, a name typed by hand in another case opens the same file, so its record goes too (on one that
+        // doesn't, that name is another file, whose record stays)
+        let ignoresCase = (try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?
+            .volumeSupportsCaseSensitiveNames == false
+        rejectedFiles = rejectedFiles.filter { key, _ in
+            let other = key.lastPathComponent
+            return ignoresCase ? other.compare(name, options: .caseInsensitive) != .orderedSame : other != name
+        }
 
         // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1
