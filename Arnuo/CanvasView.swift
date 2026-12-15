@@ -124,6 +124,9 @@ final class CanvasView: NSView {
     nonisolated(unsafe) private var frameTimer: Timer?
     /// Frames decoded and waiting for their turn, in order
     private var pendingFrames: [AnimationFrameDecoder.Frame] = []
+    /// How long the frame on screen still had to stay when the animation stopped (e.g. paused under the editor).
+    /// Playing again keeps it that long before the next frame, so a pause doesn't cut a frame short. nil if none
+    private var heldFrameTimeLeft: TimeInterval?
     /// The color space the playing animation's frames are decoded into (the window's when it started)
     private var frameColorSpace: CGColorSpace?
     /// How far the animated image has played, so it continues from there after a pause
@@ -510,6 +513,9 @@ final class CanvasView: NSView {
         prefetching = Dictionary(prefetching.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
         // The neighbors may have new names too (e.g. the folder was renamed), so prefetch them under those
         prefetchNeighbors()
+        // A playing animation's frames are read from the old name, which may no longer open: continue from the frame
+        // on screen, reading the new name
+        if isFrameAnimationRunning { startAnimationIfNeeded() }
         // A RAW file showing its embedded preview: its development is still reading the old name, so develop it again
         // from the new name, keeping the preview shown (and its scale and position) until then
         if showingRawPreview {
@@ -576,6 +582,7 @@ final class CanvasView: NSView {
         // A new image: show its first frame and play it from the start
         frameAnimationInfo = (decoded?.frameCount ?? 0, decoded?.loopCount, decoded?.frameDurations ?? [])
         frameProgress = nil
+        heldFrameTimeLeft = nil
         animatedFrame = nil
         shownFrameCount = 0
         image = decoded?.image
@@ -848,6 +855,9 @@ final class CanvasView: NSView {
                                             orientation: frameOrientation, colorSpace: frameColorSpace,
                                             aheadCount: ahead)
         frameDecoder = decoder
+        // The frame on screen when it stopped keeps the time it had left; frames arriving meanwhile wait for it
+        if let timeLeft = heldFrameTimeLeft, timeLeft > 0 { scheduleNextFrame(after: timeLeft) }
+        heldFrameTimeLeft = nil
         decoder.start(at: progress.nextIndex) { [weak self] frame in
             // Frames after stopping, switching images or closing the view are dropped
             guard let self, generation == self.frameAnimationGeneration else { return }
@@ -877,7 +887,11 @@ final class CanvasView: NSView {
             return
         }
         let durations = frameAnimationInfo.durations
-        let duration = durations.indices.contains(frame.index) ? durations[frame.index] : 0.1
+        scheduleNextFrame(after: durations.indices.contains(frame.index) ? durations[frame.index] : 0.1)
+    }
+
+    /// Shows the next frame once the one on screen has stayed its time
+    private func scheduleNextFrame(after duration: TimeInterval) {
         let timer = makeMainTimer(interval: duration, repeats: false) { [weak self] _ in
             guard let self else { return }
             self.frameTimer = nil
@@ -919,6 +933,10 @@ final class CanvasView: NSView {
         // The frame it stopped on stays shown (playing again continues from there; a new image resets it).
         // Frames decoded ahead are dropped: playing again decodes from the next one to show
         frameAnimationGeneration += 1
+        // Remember how long the frame on screen still had to stay (playing again keeps it that long)
+        if isFrameAnimationRunning, let frameTimer, frameTimer.isValid {
+            heldFrameTimeLeft = max(0, frameTimer.fireDate.timeIntervalSinceNow)
+        }
         isFrameAnimationRunning = false
         frameTimer?.invalidate()
         frameTimer = nil

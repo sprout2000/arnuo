@@ -45,6 +45,43 @@ struct OriginalFileTests {
         #expect(source.isTemporary)
     }
 
+    @Test("A copy made in the background beforehand is used when its disk is ejected")
+    func usesPreparedCopyOnEject() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url)
+        let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
+
+        original.makePreparedCopy()
+        #expect(original.hasPreparedCopy)
+        #expect(original.release(ifOn: volume) == .released)
+        #expect(!original.hasPreparedCopy)   // Taken for the eject
+
+        let source = try #require(original.readableURL())
+        #expect(!source.isTemporary)
+        #expect(try Data(contentsOf: source.url) == Data(contentsOf: url))
+    }
+
+    @Test("A copy made beforehand isn't used if the file changed since: the eject copies it again")
+    func copiesAgainIfChanged() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url)
+        let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
+
+        original.makePreparedCopy()
+        #expect(original.hasPreparedCopy)
+        // Changed in place (the open file sees it)
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([1, 2, 3, 4]))
+        try handle.close()
+
+        #expect(original.release(ifOn: volume) == .released)
+        let source = try #require(original.readableURL())
+        #expect(try Data(contentsOf: source.url) == Data(contentsOf: url))
+    }
+
     @Test("When its disk is ejected, the contents are copied before closing, and saving still works afterward")
     func releasesBeforeUnmount() throws {
         let folder = try TemporaryFolder()

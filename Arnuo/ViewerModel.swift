@@ -735,11 +735,15 @@ final class ViewerModel: ObservableObject {
                 UserDefaults.standard.set(true, forKey: Self.skipTrashConfirmationKey)
             }
             guard let self else { return }
+            // Where the image is listed now (its new name if it was renamed meanwhile), found before
+            // confirmedTrashTarget notes a file that replaced it there
+            let shown = self.listedURL(of: url, listedThen: listedThen) ?? url
             guard let target = self.confirmedTrashTarget(of: url, listedThen: listedThen) else {
-                // Another file took its name meanwhile (e.g. another app saved over it): it isn't the image that was
-                // confirmed, so ask again for the file now under that name rather than moving it without asking
-                if self.files.contains(url), self.currentURL == url {
-                    DispatchQueue.main.async { [weak self] in self?.confirmTrash(url) }
+                // Another file took its name meanwhile (e.g. another app saved over it, also after it was renamed):
+                // it isn't the image that was confirmed, so ask again for the file now under that name rather than
+                // moving it without asking
+                if self.files.contains(shown), self.currentURL == shown {
+                    DispatchQueue.main.async { [weak self] in self?.confirmTrash(shown) }
                 }
                 return
             }
