@@ -186,6 +186,19 @@ struct OriginalFileTests {
         #expect(!session.original.hasPreparedCopy)
     }
 
+    @Test("Editing starts copying the original aside only once the preview has loaded, so the two don't share the disk")
+    @MainActor
+    func preparesAfterPreviewLoads() async throws {
+        let folder = try TemporaryFolder()
+        let session = EditSession(url: try folder.writeImage("a.png", width: 40, height: 20), quarterTurns: 0)
+        #expect(!session.original.hasStartedPreparing)
+        for _ in 0..<250 where session.preview == nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(session.preview != nil)
+        #expect(session.original.hasStartedPreparing)
+    }
+
     @Test("When its disk is ejected, the contents are copied before closing, and saving still works afterward")
     func releasesBeforeUnmount() throws {
         let folder = try TemporaryFolder()

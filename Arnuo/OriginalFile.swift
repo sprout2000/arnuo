@@ -39,6 +39,13 @@ final class OriginalFile: @unchecked Sendable {
     private var isCopying = false
     /// Set when editing ends: a copy being made in the background stops at its next piece, and no new one starts
     private var stopsCopying = false
+    /// Whether prepareForEject was called (for tests)
+    private var startedPreparing = false
+
+    /// The priority of the copy made in the background. Not utility: its reads would be throttled when the disk is busy,
+    /// and an eject that arrives meanwhile waits for the copy on the main thread (an NSCondition doesn't raise the
+    /// copy's priority while waiting). It starts once the preview has loaded, so it doesn't slow that down
+    private static let preparationQoS = DispatchQoS.QoSClass.userInitiated
 
     /// The open file's size and modification time, to tell whether a copy made earlier still has its contents
     private struct ContentStamp: Equatable {
@@ -88,7 +95,8 @@ final class OriginalFile: @unchecked Sendable {
     /// If the file is on a disk that can be ejected (an external or network disk), copies its contents aside in the
     /// background, so ejecting the disk later only has to close the file (see preparedCopy)
     func prepareForEject() {
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        lock.withLock { startedPreparing = true }
+        DispatchQueue.global(qos: Self.preparationQoS).async { [weak self] in
             guard let self, let volume = self.volume,
                   let values = try? volume.resourceValues(forKeys: [.volumeIsInternalKey, .volumeIsEjectableKey,
                                                                     .volumeIsRemovableKey, .volumeIsLocalKey]),
@@ -101,7 +109,7 @@ final class OriginalFile: @unchecked Sendable {
     /// Makes the copy for an eject, trying again later (a few times) while the file has changed too recently
     private func prepareCopy(attemptsLeft: Int) {
         guard let wait = makePreparedCopy(), attemptsLeft > 1 else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + wait) { [weak self] in
+        DispatchQueue.global(qos: Self.preparationQoS).asyncAfter(deadline: .now() + wait) { [weak self] in
             self?.prepareCopy(attemptsLeft: attemptsLeft - 1)
         }
     }
@@ -150,7 +158,8 @@ final class OriginalFile: @unchecked Sendable {
         let start = Date().timeIntervalSince1970
         guard let before = Self.contentStamp(of: reading) else { return nil }
         let age = start - before.modified
-        if settleTime > 0, age < settleTime { return settleTime - max(age, 0) }
+        // A time ahead of this Mac's clock (a network disk's clock running ahead) waits until it's settleTime old too
+        if settleTime > 0, age < settleTime { return settleTime - age }
         guard let copy = copyContents(of: reading, shouldContinue: {
             afterEachPiece()
             return lock.withLock { !stopsCopying }
@@ -162,6 +171,11 @@ final class OriginalFile: @unchecked Sendable {
         }
         made = (copy, before)
         return nil
+    }
+
+    /// Whether prepareForEject was called (for tests)
+    var hasStartedPreparing: Bool {
+        lock.withLock { startedPreparing }
     }
 
     /// Whether a copy is being made in the background (for tests)
@@ -221,12 +235,16 @@ final class OriginalFile: @unchecked Sendable {
         let holdsFile = isSame(self.volume)
         guard holdsFile || isSame(linkVolume) else { return .notHeld }
         return lock.withLock {
-            // A copy being made in the background keeps the disk in use with its own descriptor: wait until it ends,
-            // then use it. That takes less time than copying the file again here
-            while isCopying { lock.wait() }
             if readersOnDisk > 0 { return .busy }
             // Only the link is on that volume: nothing is open there. Once it's gone, the open contents are read
             guard holdsFile, descriptor >= 0 else { return .notHeld }
+            // A copy being made in the background keeps the disk in use with its own descriptor: wait until it ends,
+            // then use it. That takes less time than copying the file again here. (Only once the answer depends on
+            // it: the eject is approved on the main thread, which waits meanwhile)
+            while isCopying { lock.wait() }
+            // A save may have started while waiting
+            if readersOnDisk > 0 { return .busy }
+            guard descriptor >= 0 else { return .notHeld }
             // The copy made in the background, if the file hasn't changed since; otherwise copy it now
             var reused: URL?
             if let prepared = preparedCopy {
