@@ -18,9 +18,12 @@ final class OriginalFile: @unchecked Sendable {
     private let linkVolume: URL?
     /// Where the contents are copied when the file is closed for an eject, or read after a deletion
     private let copyRoot: URL
+    /// How long ago the file must have last changed for a copy made in the background to be trusted (see makePreparedCopy)
+    private let settleTime: TimeInterval
 
-    // Protected by lock (saving happens on a background thread, eject notifications on the main thread)
-    private let lock = NSLock()
+    // Protected by lock (saving happens on a background thread, eject notifications on the main thread).
+    // A condition, so an eject can wait for a copy being made in the background to end
+    private let lock = NSCondition()
     /// The open file (-1 if it couldn't be opened or after closing)
     private var descriptor: Int32
     /// The contents copied when the file was closed to eject its disk
@@ -31,12 +34,20 @@ final class OriginalFile: @unchecked Sendable {
     /// time it was made from. An eject then only has to close the file: copying a large file while the eject waits
     /// would hold up the main thread, where the eject is approved. Not used if the file changed since
     private var preparedCopy: (url: URL, stamp: ContentStamp)?
+    /// Whether a copy is being made in the background. It reads a duplicate of the descriptor, which also keeps the
+    /// disk in use, so an eject waits until it ends (see release(ifOn:))
+    private var isCopying = false
+    /// Set when editing ends: a copy being made in the background stops at its next piece, and no new one starts
+    private var stopsCopying = false
 
     /// The open file's size and modification time, to tell whether a copy made earlier still has its contents
     private struct ContentStamp: Equatable {
         let size: off_t
         let seconds: Int
         let nanoseconds: Int
+
+        /// The modification time, in seconds since 1970
+        var modified: TimeInterval { TimeInterval(seconds) + TimeInterval(nanoseconds) / 1_000_000_000 }
     }
 
     /// What release(ifOn:) did
@@ -53,10 +64,13 @@ final class OriginalFile: @unchecked Sendable {
     /// - Parameters:
     ///   - copyRoot: The folder for copies of the contents (tests use one that can't be written)
     ///   - volumeOf: Finds the volume holding a location (tests use made-up volumes, as their files share one)
+    ///   - settleTime: See makePreparedCopy (tests use 0 for files they just wrote)
     init(url: URL, copyRoot: URL = FileManager.default.temporaryDirectory,
-         volumeOf: (URL) -> URL? = { (try? $0.resourceValues(forKeys: [.volumeURLKey]))?.volume }) {
+         volumeOf: (URL) -> URL? = { (try? $0.resourceValues(forKeys: [.volumeURLKey]))?.volume },
+         settleTime: TimeInterval = 10) {
         self.url = url
         self.copyRoot = copyRoot
+        self.settleTime = settleTime
         isLink = ViewerModel.isSymbolicLink(url)
         let file = isLink ? url.resolvingSymlinksInPath() : url
         volume = volumeOf(file)
@@ -80,25 +94,79 @@ final class OriginalFile: @unchecked Sendable {
                                                                     .volumeIsRemovableKey, .volumeIsLocalKey]),
                   values.volumeIsEjectable == true || values.volumeIsRemovable == true
                     || values.volumeIsInternal == false || values.volumeIsLocal == false else { return }
-            self.makePreparedCopy()
+            self.prepareCopy(attemptsLeft: 3)
         }
     }
 
-    /// Copies the contents aside for an eject (on a background thread). The lock isn't held while copying, so an eject
-    /// or a save isn't held up meanwhile; the copy reads its own descriptor at explicit offsets
-    /// (internal so tests can make one without an ejectable disk)
-    func makePreparedCopy() {
-        let reading: Int32 = lock.withLock { descriptor >= 0 && preparedCopy == nil ? dup(descriptor) : -1 }
-        guard reading >= 0 else { return }
-        defer { close(reading) }
-        guard let stamp = Self.contentStamp(of: reading), let copy = copyContents(of: reading) else { return }
-        let kept = lock.withLock { () -> Bool in
-            // Closed for an eject meanwhile (that made its own copy), or another copy was made
-            guard descriptor >= 0, preparedCopy == nil else { return false }
-            preparedCopy = (copy, stamp)
-            return true
+    /// Makes the copy for an eject, trying again later (a few times) while the file has changed too recently
+    private func prepareCopy(attemptsLeft: Int) {
+        guard let wait = makePreparedCopy(), attemptsLeft > 1 else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + wait) { [weak self] in
+            self?.prepareCopy(attemptsLeft: attemptsLeft - 1)
         }
-        if !kept { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
+    }
+
+    /// Stops a copy being made in the background, and doesn't start another (when editing ends). The copy stops
+    /// at its next piece and closes its descriptor, so the disk isn't kept in use for a session that's gone
+    func stopPreparing() {
+        lock.withLock { stopsCopying = true }
+    }
+
+    /// Copies the contents aside for an eject (on a background thread). The lock isn't held while copying, so an eject
+    /// or a save isn't held up meanwhile; the copy reads its own descriptor at explicit offsets.
+    /// The copy is kept only if the file's size and modification time are the same before and after copying, and it
+    /// last changed at least settleTime before copying began. Some disks keep modification times only to the second
+    /// (HFS+) or two (FAT, exFAT), so a file rewritten with the same size soon after an earlier change could keep its
+    /// time; once that change is older than this, any later write gets a new time (the margin also allows for a
+    /// network disk's clock running a little behind). (Internal so tests can make one without an ejectable disk)
+    /// - Parameter afterEachPiece: Called after each piece is copied (tests pause the copy there)
+    /// - Returns: How long to wait before trying again, if the file changed too recently to copy now; otherwise nil
+    @discardableResult
+    func makePreparedCopy(afterEachPiece: () -> Void = {}) -> TimeInterval? {
+        let reading: Int32 = lock.withLock {
+            guard descriptor >= 0, preparedCopy == nil, !isCopying, !stopsCopying else { return -1 }
+            let reading = dup(descriptor)
+            isCopying = reading >= 0
+            return reading
+        }
+        guard reading >= 0 else { return nil }
+        // The copy made, and the stamp it was made from (if it should be kept)
+        var made: (url: URL, stamp: ContentStamp)?
+        // Closes the duplicate before an eject waiting for it goes on (so the disk is no longer in use by it),
+        // and keeps the copy in the same step, so that eject can use it
+        defer {
+            let unused: URL? = lock.withLock {
+                close(reading)
+                isCopying = false
+                lock.broadcast()
+                guard let made else { return nil }
+                // Closed for an eject meanwhile (that made its own copy), another copy was made, or editing ended
+                guard descriptor >= 0, preparedCopy == nil, !stopsCopying else { return made.url }
+                preparedCopy = made
+                return nil
+            }
+            if let unused { try? FileManager.default.removeItem(at: unused.deletingLastPathComponent()) }
+        }
+        let start = Date().timeIntervalSince1970
+        guard let before = Self.contentStamp(of: reading) else { return nil }
+        let age = start - before.modified
+        if settleTime > 0, age < settleTime { return settleTime - max(age, 0) }
+        guard let copy = copyContents(of: reading, shouldContinue: {
+            afterEachPiece()
+            return lock.withLock { !stopsCopying }
+        }) else { return nil }
+        // Changed while it was being copied: the copy may mix old and new contents
+        guard Self.contentStamp(of: reading) == before else {
+            try? FileManager.default.removeItem(at: copy.deletingLastPathComponent())
+            return nil
+        }
+        made = (copy, before)
+        return nil
+    }
+
+    /// Whether a copy is being made in the background (for tests)
+    var isMakingCopy: Bool {
+        lock.withLock { isCopying }
     }
 
     /// Whether a copy made in the background is ready for an eject (for tests)
@@ -153,6 +221,9 @@ final class OriginalFile: @unchecked Sendable {
         let holdsFile = isSame(self.volume)
         guard holdsFile || isSame(linkVolume) else { return .notHeld }
         return lock.withLock {
+            // A copy being made in the background keeps the disk in use with its own descriptor: wait until it ends,
+            // then use it. That takes less time than copying the file again here
+            while isCopying { lock.wait() }
             if readersOnDisk > 0 { return .busy }
             // Only the link is on that volume: nothing is open there. Once it's gone, the open contents are read
             guard holdsFile, descriptor >= 0 else { return .notHeld }
@@ -211,7 +282,8 @@ final class OriginalFile: @unchecked Sendable {
     /// Writes the contents of an open file to a new folder inside the temporary folder, a piece at a time (a large
     /// image isn't read into memory whole). Reads at explicit offsets, so the descriptor's position doesn't matter.
     /// nil if it can't be read, is empty, or can't be written
-    private func copyContents(of descriptor: Int32) -> URL? {
+    /// - Parameter shouldContinue: Asked after each piece; false stops the copy (it then returns nil)
+    private func copyContents(of descriptor: Int32, shouldContinue: () -> Bool = { true }) -> URL? {
         let folder = copyRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let copy = folder.appendingPathComponent(url.lastPathComponent)
         guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
@@ -232,6 +304,10 @@ final class OriginalFile: @unchecked Sendable {
                 break
             }
             offset += off_t(count)
+            if !shouldContinue() {
+                succeeded = false
+                break
+            }
         }
         try? output.close()
         guard succeeded, offset > 0 else {
