@@ -315,15 +315,9 @@ final class ViewerModel: ObservableObject {
         }
         // An image opened through a symbolic link is listed (other links in the folder aren't)
         if Self.isSymbolicLink(url) { listedLinkNames.insert(name) }
-        // An image the user opened is listed again, even if it had been removed from the list. On a disk that ignores
-        // letter case, a name typed by hand in another case opens the same file, so its record goes too (on one that
-        // doesn't, that name is another file, whose record stays)
-        let ignoresCase = (try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?
-            .volumeSupportsCaseSensitiveNames == false
-        rejectedFiles = rejectedFiles.filter { key, _ in
-            let other = key.lastPathComponent
-            return ignoresCase ? other.compare(name, options: .caseInsensitive) != .orderedSame : other != name
-        }
+        // An image the user opened is listed again, even if it had been removed from the list
+        // (one opened under a name in another letter case is found in the listing, in applyOpenedListing)
+        rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
 
         // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1
@@ -461,12 +455,18 @@ final class ViewerModel: ObservableObject {
     private func applyOpenedListing(_ listing: FolderListing?, opened url: URL, checked: FileStamp,
                                     identifier: UInt64? = nil) {
         let name = url.lastPathComponent
+        // By the exact name first, then ignoring letter case and how accents are written (a path typed by hand
+        // can differ from the name on the usual case-insensitive disks, and still open the same file; on a
+        // case-sensitive disk the exact name is found first, so another file differing only in case isn't taken)
+        func opened(in files: [URL]) -> Int? {
+            files.firstIndex { $0.lastPathComponent == name }
+                ?? files.firstIndex { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
+        }
+        // The opened image is listed again even if it had been removed, under the name the listing gives it
+        if let listed = listing?.files, let found = opened(in: listed) { rejectedFiles[listed[found]] = nil }
         var list = (listing?.files ?? []).filter { rejectedFiles[$0] == nil }
         var dates = listing?.dates ?? [:]
-        // By the exact name first, then ignoring letter case and how accents are written (a path typed by hand
-        // can differ from the name on the usual case-insensitive disks, and still open the same file)
-        var i = list.firstIndex { $0.lastPathComponent == name }
-            ?? list.firstIndex { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
+        var i = opened(in: list)
         if i == nil, let identifier, let listing {
             let tracker = FileTracker(from: ListedFiles(files: [url], identifiers: [url: identifier]),
                                       to: ListedFiles(files: list, identifiers: listing.identifiers))
