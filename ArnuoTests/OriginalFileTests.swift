@@ -192,10 +192,7 @@ struct OriginalFileTests {
         let folder = try TemporaryFolder()
         let session = EditSession(url: try folder.writeImage("a.png", width: 40, height: 20), quarterTurns: 0)
         #expect(!session.original.hasStartedPreparing)
-        for _ in 0..<250 where session.preview == nil {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        try #require(session.preview != nil)
+        try await waitForPreview(session)
         #expect(session.original.hasStartedPreparing)
     }
 

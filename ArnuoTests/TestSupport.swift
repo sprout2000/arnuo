@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import ImageIO
+import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
 
@@ -147,3 +148,12 @@ enum TestError: Error {
 let minimalSVG = """
 <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>
 """
+
+/// Waits until the edit session's image for display is loaded (up to 5 seconds)
+@MainActor
+func waitForPreview(_ session: EditSession) async throws {
+    for _ in 0..<250 where session.preview == nil {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    try #require(session.preview != nil)
+}

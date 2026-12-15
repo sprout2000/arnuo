@@ -235,16 +235,13 @@ final class OriginalFile: @unchecked Sendable {
         let holdsFile = isSame(self.volume)
         guard holdsFile || isSame(linkVolume) else { return .notHeld }
         return lock.withLock {
+            // A copy being made in the background keeps the disk in use with its own descriptor: wait until it ends,
+            // then use it. That takes less time than copying the file again here. Only while the answer depends on it
+            // (the eject is approved on the main thread, which waits meanwhile): not during a save, or for the link's disk
+            while isCopying, readersOnDisk == 0, holdsFile, descriptor >= 0 { lock.wait() }
             if readersOnDisk > 0 { return .busy }
             // Only the link is on that volume: nothing is open there. Once it's gone, the open contents are read
             guard holdsFile, descriptor >= 0 else { return .notHeld }
-            // A copy being made in the background keeps the disk in use with its own descriptor: wait until it ends,
-            // then use it. That takes less time than copying the file again here. (Only once the answer depends on
-            // it: the eject is approved on the main thread, which waits meanwhile)
-            while isCopying { lock.wait() }
-            // A save may have started while waiting
-            if readersOnDisk > 0 { return .busy }
-            guard descriptor >= 0 else { return .notHeld }
             // The copy made in the background, if the file hasn't changed since; otherwise copy it now
             var reused: URL?
             if let prepared = preparedCopy {
