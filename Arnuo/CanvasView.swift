@@ -1274,7 +1274,7 @@ final class CanvasView: NSView {
     override func magnify(with event: NSEvent) {
         // Not during a swipe, nor the rest of one called off before the fingers lifted: a slight pinch while swiping
         // would cancel it, and zoom an image that is moved aside or just appeared
-        guard !pinchIsInSwipeGesture(at: event.timestamp) else { return }
+        guard !swallowsPinch(at: event.timestamp) else { return }
         zoom(by: 1 + event.magnification, anchor: convert(event.locationInWindow, from: nil), animated: false)
     }
 

@@ -53,14 +53,24 @@ extension CanvasView {
     /// Whether a swipe is in progress (or one whose end never arrived is left)
     var isSwiping: Bool { swipe.gestureMode == .swipe }
 
-    /// Whether a pinch at that time is part of a swipe's gesture, and isn't zooming: while swiping, and for a swipe called
-    /// off before the fingers lifted (by zooming, or a new image appearing) while its scroll events still arrive.
-    /// One whose end never arrived (e.g. a sheet took the events) sends none, so pinching zooms again shortly after
-    func pinchIsInSwipeGesture(at time: TimeInterval) -> Bool {
+    /// Whether a pinch event at that time is part of a swipe's gesture, and isn't zooming: while swiping, and for a swipe
+    /// called off before the fingers lifted (by zooming, or a new image appearing) while that gesture's events still
+    /// arrive. A pinch that goes on counts as such an event too: it sends few scroll events, and would otherwise start
+    /// zooming halfway. A swipe whose end never arrived (e.g. a sheet took the events) sends none, so the first pinch
+    /// 0.3 seconds after its last event ends it, and zooms
+    func swallowsPinch(at time: TimeInterval) -> Bool {
         switch swipe.gestureMode {
-        case .swipe: true
-        case .abandoned: time - swipe.lastEventTime < 0.3
-        case .zoom, .undecided: false
+        case .swipe:
+            return true
+        case .abandoned:
+            if time - swipe.lastEventTime < 0.3 {
+                swipe.lastEventTime = time
+                return true
+            }
+            swipe.gestureMode = .zoom
+            return false
+        case .zoom, .undecided:
+            return false
         }
     }
 
