@@ -441,7 +441,6 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
   - While the edited copy is being saved, the disk with the original isn't ejected: macOS says the disk is in use. It can be ejected once saving ends. For an image opened through a symbolic link, this also holds for the disk with the link.
 - **Ending:**
   - Cancel and Esc ask "Discard your edits?" if there are edits.
-  - Once the copy is saved, the editor closes and the image that was shown is shown again. If no image is left to show, the saved copy is opened instead: when the list is empty (e.g. the original's disk was ejected while editing), or empties within 5 seconds after the editor closes (e.g. the only image was deleted or moved to another folder while editing, and the folder is reread). An original renamed while editing is shown again.
   - Reset undoes all edits.
 
 ## 14. Settings (⌘,)
