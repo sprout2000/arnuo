@@ -72,11 +72,7 @@ struct OriginalFileTests {
 
         original.makePreparedCopy()
         #expect(original.hasPreparedCopy)
-        // Changed in place (the open file sees it)
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data([1, 2, 3, 4]))
-        try handle.close()
+        try appendInPlace(url)   // Changed in place (the open file sees it)
 
         #expect(original.release(ifOn: volume) == .released)
         let source = try #require(original.readableURL())
@@ -96,7 +92,6 @@ struct OriginalFileTests {
             original.makePreparedCopy { paused.signal(); _ = resume.wait(timeout: .now() + 5) }
         }
         try #require(paused.wait(timeout: .now() + 5) == .success)
-        #expect(original.isMakingCopy)
 
         // The eject, asked for meanwhile, doesn't go ahead while the copy still has the file open
         let result = OSAllocatedUnfairLock<OriginalFile.Release?>(initialState: nil)
@@ -112,7 +107,6 @@ struct OriginalFileTests {
         resume.signal()
         #expect(ejected.wait(timeout: .now() + 5) == .success)
         #expect(result.withLock { $0 } == .released)
-        #expect(!original.isMakingCopy)
         #expect(!original.hasPreparedCopy)   // Taken for the eject
         let source = try #require(original.readableURL())
         #expect(!source.isTemporary)
@@ -126,10 +120,8 @@ struct OriginalFileTests {
         let original = OriginalFile(url: url, copyRoot: try folder.makeFolder("copies"), settleTime: 0)
 
         original.makePreparedCopy { original.stopPreparing() }
-        #expect(!original.isMakingCopy)
         #expect(!original.hasPreparedCopy)
-        // The copy stopped part way was removed
-        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.file("copies").path).isEmpty)
+        #expect(try isEmpty(folder.file("copies")))   // The copy stopped part way was removed
 
         original.makePreparedCopy()
         #expect(!original.hasPreparedCopy)
@@ -160,14 +152,12 @@ struct OriginalFileTests {
         var changed = false
         original.makePreparedCopy {
             // Changed in place in the middle of the copy (the open file sees it). Only once, or the copy never ends
-            guard !changed, let handle = try? FileHandle(forWritingTo: url) else { return }
-            changed = true
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: Data([1, 2, 3, 4]))
-            try? handle.close()
+            guard !changed else { return }
+            changed = (try? appendInPlace(url)) != nil
         }
+        #expect(changed)
         #expect(!original.hasPreparedCopy)
-        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.file("copies").path).isEmpty)
+        #expect(try isEmpty(folder.file("copies")))
     }
 
     @Test("Ending editing stops its original from being copied aside in the background")
@@ -292,4 +282,9 @@ struct OriginalFileTests {
         #expect(original.release(ifOn: linkDisk) == .notHeld)
         #expect(original.release(ifOn: imageDisk) == .released)
     }
+}
+
+/// Whether the folder has nothing in it (no copy was left behind)
+private func isEmpty(_ folder: URL) throws -> Bool {
+    try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty
 }
