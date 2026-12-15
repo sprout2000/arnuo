@@ -11,6 +11,7 @@ extension ViewerModel {
     func startEditing() {
         guard canExport, !isSheetShown, let url = currentURL else { return }
         closeExif()
+        savedCopyToShow = nil
         editSession = EditSession(url: url, quarterTurns: currentRotation)
         // The original is kept open while editing, so let it be closed when its external disk is ejected
         VolumeUnmountWatcher.shared.start()
@@ -138,15 +139,20 @@ extension ViewerModel {
 
     /// When saving the edited image finishes. If saved, ends that editing.
     /// If the editing that started the save was already closed and another one started, that one isn't closed.
-    /// If no image is left to return to, the saved copy is opened, rather than leaving an empty window
-    /// (internal so tests can use it). See isNothingLeftAfterEditing(_:)
+    /// If no image is left to return to, the saved copy is opened, rather than leaving an empty window (internal so tests can use it).
+    /// What's left is decided by what happens, not guessed beforehand: while editing, a deleted, moved or renamed original
+    /// (or a folder that was renamed or is gone) stays listed, and only the check after closing the editor and the next
+    /// folder reread sort it out, in the background. So if the list is empty now (e.g. the original's disk was ejected),
+    /// the copy opens now; otherwise it opens if the list empties within savedCopyWindow
     /// - Parameter destination: Where the copy was written
     func finishSavingEditedCopy(_ session: EditSession, saved: Bool, destination: URL? = nil) {
         session.isSaving = false
         if saved, editSession === session {
-            let nothingLeft = isNothingLeftAfterEditing(session)
+            if !quitsAfterSaving, let destination {
+                savedCopyToShow = (destination, ProcessInfo.processInfo.systemUptime + Self.savedCopyWindow)
+            }
             endEditing()
-            if nothingLeft, !quitsAfterSaving, let destination { open(url: destination) }
+            if files.isEmpty { showSavedCopyIfPending() }
         }
         // Quitting was asked while writing: quit now if it was saved
         if quitsAfterSaving {
@@ -155,18 +161,19 @@ extension ViewerModel {
         }
     }
 
-    /// Whether closing the editor would leave no image to show. Decided before it closes: while editing, the shown
-    /// original stays listed after it's deleted, and only the check after closing removes it, later, in the background.
-    /// - The list is empty (e.g. the original's disk was ejected while editing)
-    /// - Or the original is gone (deleted, or moved to the Trash) and nothing else is listed, or its folder is gone too.
-    ///   The original is found through the file kept open while editing, so a rename isn't taken for a deletion
-    ///   (closing the editor then shows the renamed original). Only the original and the folder are checked, not every
-    ///   listed image: on a disconnected network folder, each check can wait a long time on the main actor
-    private func isNothingLeftAfterEditing(_ session: EditSession) -> Bool {
-        if files.isEmpty { return true }
-        if let original = session.original.currentURL, !Self.isInTrash(original) { return false }
-        if files.count == 1 { return true }
-        guard let watchedFolder else { return false }
-        return !FileManager.default.fileExists(atPath: watchedFolder.path)
+    /// How long after saving an emptied list still opens the saved copy (seconds). Long enough for the check after
+    /// closing the editor and a folder reread; an image removed later doesn't bring up a copy saved long before
+    static let savedCopyWindow: TimeInterval = 5
+
+    /// Opens the edited copy just saved, if there is one and it's still within savedCopyWindow (called when the list is empty).
+    /// Opened after the change that emptied the list has been handled, not in the middle of it
+    func showSavedCopyIfPending() {
+        guard let pending = savedCopyToShow else { return }
+        savedCopyToShow = nil
+        guard ProcessInfo.processInfo.systemUptime <= pending.until else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.files.isEmpty, !self.isEditing else { return }
+            self.open(url: pending.url)
+        }
     }
 }

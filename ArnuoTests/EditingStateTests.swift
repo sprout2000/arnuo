@@ -265,65 +265,122 @@ struct EditingStateTests {
         #expect(!model.isEditing)
     }
 
+    /// Saves an edited copy into a folder of its own (so it isn't listed with the images being edited)
+    private func writeSavedCopy(_ name: String) throws -> (url: URL, folder: TemporaryFolder) {
+        let out = try TemporaryFolder()
+        out.closesBeforeRemoval(model)
+        return (try out.writeImage(name), out)
+    }
+
+    /// Waits until the given image is shown (or a while has passed)
+    private func waitUntilShown(_ url: URL) async throws {
+        for _ in 0..<100 where model.currentURL?.resolvingSymlinksInPath() != url.resolvingSymlinksInPath() {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// Opens a folder holding only `only.png`, starts editing it, and returns it with its folder
+    private func editOnlyImage() throws -> (original: URL, folder: TemporaryFolder, session: EditSession) {
+        let other = try TemporaryFolder()
+        let original = try other.writeImage("only.png")
+        other.closesBeforeRemoval(model)
+        model.open(url: original)
+        model.startEditing()
+        return (original, other, try #require(model.editSession))
+    }
+
     @Test("Once saved, the image that was shown is shown again, not the saved copy")
-    func finishingSaveKeepsShownImage() throws {
-        let saved = try folder.writeImage("b-edited.png")
+    func finishingSaveKeepsShownImage() async throws {
+        let saved = try writeSavedCopy("b-edited.png")
         model.startEditing()
         let session = try #require(model.editSession)
         session.isSaving = true
-        model.finishSavingEditedCopy(session, saved: true, destination: saved)
+        model.finishSavingEditedCopy(session, saved: true, destination: saved.url)
+        try await Task.sleep(for: .milliseconds(500))
         #expect(model.currentURL?.lastPathComponent == "b.png")
     }
 
     @Test("If the list was emptied while editing (e.g. the disk was ejected), the saved copy is opened")
-    func finishingSaveOpensCopyWhenListIsEmpty() throws {
+    func finishingSaveOpensCopyWhenListIsEmpty() async throws {
         model.startEditing()
         let session = try #require(model.editSession)
         model.close()   // As when the folder's disk is ejected: the list is emptied, and the editor stays open
         #expect(model.files.isEmpty)
         #expect(model.isEditing)
-        try FileManager.default.createDirectory(at: folder.file("saved"), withIntermediateDirectories: true)
-        let saved = try folder.writeImage("saved/b-edited.png")
+        let saved = try writeSavedCopy("b-edited.png")
         session.isSaving = true
-        model.finishSavingEditedCopy(session, saved: true, destination: saved)
+        model.finishSavingEditedCopy(session, saved: true, destination: saved.url)
         #expect(!model.isEditing)
-        #expect(model.currentURL?.resolvingSymlinksInPath() == saved.resolvingSymlinksInPath())
+        try await waitUntilShown(saved.url)
+        #expect(model.currentURL?.resolvingSymlinksInPath() == saved.url.resolvingSymlinksInPath())
     }
 
-    @Test("If the only listed image was deleted while editing, the saved copy is opened")
-    func finishingSaveOpensCopyWhenOriginalIsGone() throws {
-        let other = try TemporaryFolder()
-        let original = try other.writeImage("only.png")
-        other.closesBeforeRemoval(model)
-        model.open(url: original)
+    @Test("If the only listed image was deleted while editing, the saved copy is opened once it's removed from the list")
+    func finishingSaveOpensCopyWhenOriginalIsGone() async throws {
+        let edited = try editOnlyImage()
+        try FileManager.default.removeItem(at: edited.original)
+        let saved = try writeSavedCopy("only-edited.png")
+        edited.session.isSaving = true
+        model.finishSavingEditedCopy(edited.session, saved: true, destination: saved.url)
+        try await waitUntilShown(saved.url)
+        #expect(model.currentURL?.resolvingSymlinksInPath() == saved.url.resolvingSymlinksInPath())
+    }
+
+    @Test("If the only listed image was moved to another folder while editing, the saved copy is opened")
+    func finishingSaveOpensCopyWhenOriginalMovedAway() async throws {
+        let edited = try editOnlyImage()
+        let elsewhere = try TemporaryFolder()
+        try FileManager.default.moveItem(at: edited.original, to: elsewhere.file("only.png"))
+        let saved = try writeSavedCopy("only-edited.png")
+        edited.session.isSaving = true
+        model.finishSavingEditedCopy(edited.session, saved: true, destination: saved.url)
+        try await waitUntilShown(saved.url)
+        #expect(model.currentURL?.resolvingSymlinksInPath() == saved.url.resolvingSymlinksInPath())
+    }
+
+    @Test("If every listed image was deleted while editing (the folder stays), the saved copy is opened")
+    func finishingSaveOpensCopyWhenAllImagesAreGone() async throws {
         model.startEditing()
         let session = try #require(model.editSession)
-        try FileManager.default.removeItem(at: original)
-        let saved = try folder.writeImage("only-edited.png")
+        for name in ["a.png", "b.png", "c.png"] {
+            try FileManager.default.removeItem(at: folder.file(name))
+        }
+        let saved = try writeSavedCopy("b-edited.png")
         session.isSaving = true
-        model.finishSavingEditedCopy(session, saved: true, destination: saved)
-        #expect(!model.isEditing)
-        #expect(model.currentURL?.resolvingSymlinksInPath() == saved.resolvingSymlinksInPath())
+        model.finishSavingEditedCopy(session, saved: true, destination: saved.url)
+        try await waitUntilShown(saved.url)
+        #expect(model.currentURL?.resolvingSymlinksInPath() == saved.url.resolvingSymlinksInPath())
     }
 
     @Test("If the only listed image was renamed while editing, the renamed original is shown again, not the saved copy")
     func finishingSaveShowsRenamedOriginal() async throws {
-        let other = try TemporaryFolder()
-        let original = try other.writeImage("only.png")
-        other.closesBeforeRemoval(model)
-        model.open(url: original)
-        model.startEditing()
-        let session = try #require(model.editSession)
-        let renamed = other.file("renamed.png")
-        try FileManager.default.moveItem(at: original, to: renamed)
-        let saved = try folder.writeImage("only-edited.png")
-        session.isSaving = true
-        model.finishSavingEditedCopy(session, saved: true, destination: saved)
+        let edited = try editOnlyImage()
+        try FileManager.default.moveItem(at: edited.original, to: edited.folder.file("renamed.png"))
+        let saved = try writeSavedCopy("only-edited.png")
+        edited.session.isSaving = true
+        model.finishSavingEditedCopy(edited.session, saved: true, destination: saved.url)
         #expect(!model.isEditing)
         for _ in 0..<60 where model.currentURL?.lastPathComponent != "renamed.png" {
             try await Task.sleep(for: .milliseconds(50))
         }
+        try await Task.sleep(for: .milliseconds(500))   // ...and the copy isn't opened after that either
         #expect(model.currentURL?.lastPathComponent == "renamed.png")
+    }
+
+    @Test("A list emptied long after saving doesn't bring up the saved copy")
+    func emptiedLaterDoesNotOpenCopy() async throws {
+        let saved = try writeSavedCopy("b-edited.png")
+        model.savedCopyToShow = (saved.url, ProcessInfo.processInfo.systemUptime - 1)   // The window has passed
+        model.close()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.currentURL == nil)
+        // close() forgets it too; set it directly to check the window itself
+        model.savedCopyToShow = (saved.url, ProcessInfo.processInfo.systemUptime - 1)
+        model.files = []
+        model.showSavedCopyIfPending()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(model.currentURL == nil)
+        #expect(model.savedCopyToShow == nil)
     }
 
     @Test("If saving fails, editing can continue")
