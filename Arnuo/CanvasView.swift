@@ -642,6 +642,7 @@ final class CanvasView: NSView {
         guard !zoomLocked, image != nil, pointSize.width > 0 else { return }
         onUserZoom?()   // Show the zoom level even when it can't zoom further
         finishSlide()   // If in the middle of a slide, finish it before zooming
+        abandonSwipe()  // Nor zoom an image left moved aside by a swipe
         cancelResetAnimation()
         let area = imageArea
         let anchor = anchor ?? CGPoint(x: area.midX, y: area.midY)
