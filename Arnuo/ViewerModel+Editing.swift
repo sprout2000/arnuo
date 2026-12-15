@@ -120,9 +120,9 @@ extension ViewerModel {
                 EditRenderer.export(from: source, settings: settings, to: destination, format: format,
                                     previewMask: previewMask?.cgImage)
             } ?? false
-        }, completion: { [weak self, weak session] saved in
+        }, completion: { [weak self, weak session] saved, destination in
             guard let self, let session else { return }
-            self.finishSavingEditedCopy(session, saved: saved)
+            self.finishSavingEditedCopy(session, saved: saved, destination: destination)
         })
     }
 
@@ -137,11 +137,16 @@ extension ViewerModel {
     }
 
     /// When saving the edited image finishes. If saved, ends that editing.
-    /// If the editing that started the save was already closed and another one started, that one isn't closed
-    /// (internal so tests can use it)
-    func finishSavingEditedCopy(_ session: EditSession, saved: Bool) {
+    /// If the editing that started the save was already closed and another one started, that one isn't closed.
+    /// If no image is left to return to (e.g. the original's disk was ejected while editing, which empties the list),
+    /// the saved copy is opened, rather than leaving an empty window (internal so tests can use it)
+    /// - Parameter destination: Where the copy was written
+    func finishSavingEditedCopy(_ session: EditSession, saved: Bool, destination: URL? = nil) {
         session.isSaving = false
-        if saved, editSession === session { endEditing() }
+        if saved, editSession === session {
+            endEditing()
+            if files.isEmpty, !quitsAfterSaving, let destination { open(url: destination) }
+        }
         // Quitting was asked while writing: quit now if it was saved
         if quitsAfterSaving {
             quitsAfterSaving = false

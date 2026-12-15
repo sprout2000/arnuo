@@ -118,12 +118,12 @@ extension ViewerModel {
     ///   - savedTurns: The on-screen rotation of url written into the file (nil if the file isn't url's image as shown,
     ///     e.g. an edited copy)
     ///   - started: Called when the destination is chosen and writing starts
-    ///   - completion: Called when writing finishes (whether it was saved)
+    ///   - completion: Called when writing finishes (whether it was saved, and where it was written)
     func presentSavePanel(for url: URL, directory: URL? = nil, size: (width: Int, height: Int)?, suffix: String? = nil,
                                   preferredFormat: ExportFormat? = nil, savedTurns: Int? = nil,
                                   started: (() -> Void)? = nil,
                                   export: @escaping @Sendable (URL, ExportFormat) -> Bool,
-                                  completion: ((Bool) -> Void)? = nil) {
+                                  completion: ((_ saved: Bool, _ destination: URL) -> Void)? = nil) {
         let panel = NSSavePanel()
         let accessory = SaveFormatAccessory(panel: panel, format: preferredFormat ?? ExportFormat.matching(url))
         panel.accessoryView = accessory.view
@@ -139,7 +139,7 @@ extension ViewerModel {
         Task { [weak self] in
             let saved = await Task.detached(priority: .userInitiated) { export(destination, format) }.value
             if saved { self?.didSave(to: destination, from: url, savedTurns: savedTurns) }
-            completion?(saved)
+            completion?(saved, destination)
             if !saved { self?.showSaveFailedAlert(for: destination) }
         }
     }
