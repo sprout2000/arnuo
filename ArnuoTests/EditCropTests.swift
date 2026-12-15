@@ -95,15 +95,6 @@ struct EditCropTests {
 
     // MARK: - Choosing the aspect ratio (editing state)
 
-    /// Waits until the image for display is loaded (the aspect ratio calculation needs its size)
-    @MainActor
-    private func waitForPreview(_ session: EditSession) async throws {
-        for _ in 0..<250 where session.preview == nil {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        try #require(session.preview != nil)
-    }
-
     @Test("Choosing an aspect ratio makes the largest crop with that ratio, and it can be switched to portrait")
     @MainActor
     func chooseAspectRatios() async throws {

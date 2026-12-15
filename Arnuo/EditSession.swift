@@ -215,13 +215,14 @@ final class EditSession: ObservableObject {
                 return (SendableImage(cgImage: cgImage), decoded.size)
             }.value
             guard let self else { return }
-            // On a disk that can be ejected, copy the original aside in the background, so an eject needn't wait for it.
-            // Started only now, so reading it doesn't slow down loading the preview from the same disk
-            self.original.prepareForEject()
             guard let loaded else {
                 self.failedToLoad = true
                 return
             }
+            // On a disk that can be ejected, copy the original aside in the background, so an eject needn't wait for it.
+            // Started only now, so reading it doesn't slow down loading the preview from the same disk
+            // (and not if the image can't be read: nothing can be saved from it then)
+            self.original.prepareForEject()
             self.source = loaded.image
             // A broken size (e.g. an SVG's) is left out: the preview's size is used then
             let size = loaded.size
