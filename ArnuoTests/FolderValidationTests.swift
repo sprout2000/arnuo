@@ -236,6 +236,27 @@ struct FolderValidationTests {
         #expect(model.confirmedTrashTarget(of: c, listedThen: model.listedFiles) == c)
     }
 
+    @Test("Names swapped while Move to Trash is being confirmed aren't taken as a replacement, so the reread follows the swap")
+    func trashConfirmationLeavesSwapToReread() async throws {
+        let c = try await openWithCheckedImages()
+        let a = try #require(model.files.first { $0.lastPathComponent == "a.png" })
+        model.rotations[c] = 1
+        let listedThen = model.listedFiles
+        // a.png and c.png swap names before the folder is reread
+        let temporary = folder.file("swap.tmp")
+        try FileManager.default.moveItem(at: a, to: temporary)
+        try FileManager.default.moveItem(at: c, to: a)
+        try FileManager.default.moveItem(at: temporary, to: c)
+
+        // c.png now holds another listed image: not moved, and the listed identifiers are left for the reread
+        #expect(model.confirmedTrashTarget(of: c, listedThen: listedThen) == nil)
+        #expect(model.fileIdentifiers == listedThen.identifiers)
+        // The reread follows the swap: c.png's image, now named a.png, keeps its rotation
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(model.rotations[a] == 1)
+        #expect((model.rotations[c] ?? 0) == 0)
+    }
+
     @Test("Moving an image to the Trash doesn't restart the content check")
     func trashDoesNotRestartCheck() async throws {
         try folder.writeImage("d.png")

@@ -346,6 +346,10 @@ extension ViewerModel {
     /// reread would do
     func noteReplacedFile(_ url: URL, identifier: UInt64) {
         guard files.contains(url), fileIdentifiers[url] != identifier else { return }
+        // The file now there is another listed image (names swapped, or one renamed over the other): leave the
+        // identifiers to the reread, which follows the rename. Recording it here would lose the image's own
+        // identifier, so the reread couldn't tell where that image went
+        guard !fileIdentifiers.contains(where: { $0.key != url && $0.value == identifier }) else { return }
         // fileIdentifiers isn't published, so tell the views, which show images by it
         objectWillChange.send()
         fileIdentifiers[url] = identifier
