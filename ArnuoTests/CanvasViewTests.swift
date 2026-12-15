@@ -423,6 +423,55 @@ struct CanvasViewTests {
         #expect(canvas.isAnimating)
     }
 
+    @Test("A pause doesn't cut the frame on screen short: playing again keeps it for the time it had left")
+    func pauseKeepsFrameTimeLeft() async throws {
+        let folder = try TemporaryFolder()
+        // Two frames of 1 second each
+        let url = try writeGIF(folder.file("slow.gif"), delay: 1)
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        canvas.source = .init(url: url, modified: nil)
+        for _ in 0..<250 where canvas.shownFrameCount == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let shown = canvas.shownFrameCount
+        try #require(shown > 0)
+
+        canvas.isAnimationPaused = true
+        canvas.isAnimationPaused = false
+        // The frame on screen still has most of its second: the next one doesn't come right away
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(canvas.shownFrameCount == shown)
+        // ...but it does come once that time is up
+        for _ in 0..<100 where canvas.shownFrameCount == shown {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(canvas.shownFrameCount > shown)
+    }
+
+    @Test("An animated image renamed while it plays keeps playing from the new name")
+    func renamedAnimationKeepsPlaying() async throws {
+        let folder = try TemporaryFolder()
+        let url = try writeGIF(folder.file("anim.gif"))
+        let identity = ViewerModel.fileIdentifier(of: url)
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        canvas.source = .init(url: url, modified: nil, identity: identity)
+        for _ in 0..<250 where canvas.shownFrameCount == 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(canvas.shownFrameCount > 0)
+
+        let renamed = folder.file("renamed.gif")
+        try FileManager.default.moveItem(at: url, to: renamed)
+        canvas.source = .init(url: renamed, modified: nil, identity: identity)
+        let shown = canvas.shownFrameCount
+        // Frames of 0.05 seconds keep arriving
+        for _ in 0..<100 where canvas.shownFrameCount < shown + 4 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(canvas.isAnimating)
+        #expect(canvas.shownFrameCount >= shown + 4)
+    }
+
     @Test("An APNG that plays once stops at its end, and doesn't start over after a pause")
     func playOnceAnimationDoesNotRestart() async throws {
         let folder = try TemporaryFolder()

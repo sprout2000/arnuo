@@ -162,7 +162,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 ### 5.3 Animated Images
 
 - **Formats:** Animated GIF, APNG and animated WebP are played.
-- **Playback:** ImageIO composites the frames of all three. The frames are decoded, and converted to the window's color space, in the background a few frames ahead of the one shown, so playing a large animation doesn't slow the rest of the app. A frame that isn't ready in time is shown as soon as it is. After a pause, playback continues from the frame where it stopped.
+- **Playback:** ImageIO composites the frames of all three. The frames are decoded, and converted to the window's color space, in the background a few frames ahead of the one shown, so playing a large animation doesn't slow the rest of the app. A frame that isn't ready in time is shown as soon as it is. After a pause, playback continues from the frame where it stopped, which stays for the rest of its time first. An image renamed while it plays keeps playing.
 - **GIF:** A frame shorter than 0.02 seconds (0 or 0.01) is shown for 0.1 seconds; others for their own duration. GIFs repeat forever, whatever loop count the file has.
   - A GIF without a `.gif` extension is played the same way as other GIFs.
 - **APNG and WebP:** Frame durations and the loop count follow the file.
@@ -437,7 +437,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **The original file:**
   - When editing starts, the original file is kept open.
   - A copy can still be saved if the original is renamed, moved or deleted while editing.
-  - Before the disk with the original is ejected, its content is saved aside and the disk is released. If it can't be saved aside (e.g. the startup disk is full), the disk isn't ejected, so the edits can still be saved.
+  - Before the disk with the original is ejected, its content is saved aside and the disk is released. For an original on a disk that can be ejected (external or network), the copy is made in the background when editing starts, so the eject doesn't wait for it (unless the file changed since). If it can't be saved aside (e.g. the startup disk is full), the disk isn't ejected, so the edits can still be saved.
   - While the edited copy is being saved, the disk with the original isn't ejected: macOS says the disk is in use. It can be ejected once saving ends. For an image opened through a symbolic link, this also holds for the disk with the link.
 - **Ending:**
   - Cancel and Esc ask "Discard your edits?" if there are edits.

@@ -27,6 +27,17 @@ final class OriginalFile: @unchecked Sendable {
     private var detachedCopy: URL?
     /// How many reads (saves) are reading the file at its location on its disk. Meanwhile the disk isn't released
     private var readersOnDisk = 0
+    /// A copy of the contents made in the background (prepareForEject), and the open file's size and modification
+    /// time it was made from. An eject then only has to close the file: copying a large file while the eject waits
+    /// would hold up the main thread, where the eject is approved. Not used if the file changed since
+    private var preparedCopy: (url: URL, stamp: ContentStamp)?
+
+    /// The open file's size and modification time, to tell whether a copy made earlier still has its contents
+    private struct ContentStamp: Equatable {
+        let size: off_t
+        let seconds: Int
+        let nanoseconds: Int
+    }
 
     /// What release(ifOn:) did
     enum Release: Equatable {
@@ -57,6 +68,42 @@ final class OriginalFile: @unchecked Sendable {
     deinit {
         if descriptor >= 0 { close(descriptor) }
         if let detachedCopy { try? FileManager.default.removeItem(at: detachedCopy.deletingLastPathComponent()) }
+        if let preparedCopy { try? FileManager.default.removeItem(at: preparedCopy.url.deletingLastPathComponent()) }
+    }
+
+    /// If the file is on a disk that can be ejected (an external or network disk), copies its contents aside in the
+    /// background, so ejecting the disk later only has to close the file (see preparedCopy)
+    func prepareForEject() {
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let self, let volume = self.volume,
+                  let values = try? volume.resourceValues(forKeys: [.volumeIsInternalKey, .volumeIsEjectableKey,
+                                                                    .volumeIsRemovableKey, .volumeIsLocalKey]),
+                  values.volumeIsEjectable == true || values.volumeIsRemovable == true
+                    || values.volumeIsInternal == false || values.volumeIsLocal == false else { return }
+            self.makePreparedCopy()
+        }
+    }
+
+    /// Copies the contents aside for an eject (on a background thread). The lock isn't held while copying, so an eject
+    /// or a save isn't held up meanwhile; the copy reads its own descriptor at explicit offsets
+    /// (internal so tests can make one without an ejectable disk)
+    func makePreparedCopy() {
+        let reading: Int32 = lock.withLock { descriptor >= 0 && preparedCopy == nil ? dup(descriptor) : -1 }
+        guard reading >= 0 else { return }
+        defer { close(reading) }
+        guard let stamp = Self.contentStamp(of: reading), let copy = copyContents(of: reading) else { return }
+        let kept = lock.withLock { () -> Bool in
+            // Closed for an eject meanwhile (that made its own copy), or another copy was made
+            guard descriptor >= 0, preparedCopy == nil else { return false }
+            preparedCopy = (copy, stamp)
+            return true
+        }
+        if !kept { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
+    }
+
+    /// Whether a copy made in the background is ready for an eject (for tests)
+    var hasPreparedCopy: Bool {
+        lock.withLock { preparedCopy != nil }
     }
 
     /// The current location: where it was renamed or moved to. nil if it was deleted and can't be found
@@ -109,7 +156,17 @@ final class OriginalFile: @unchecked Sendable {
             if readersOnDisk > 0 { return .busy }
             // Only the link is on that volume: nothing is open there. Once it's gone, the open contents are read
             guard holdsFile, descriptor >= 0 else { return .notHeld }
-            guard let copy = copyContentsLocked() else { return .busy }
+            // The copy made in the background, if the file hasn't changed since; otherwise copy it now
+            var reused: URL?
+            if let prepared = preparedCopy {
+                preparedCopy = nil
+                if Self.contentStamp(of: descriptor) == prepared.stamp {
+                    reused = prepared.url
+                } else {
+                    try? FileManager.default.removeItem(at: prepared.url.deletingLastPathComponent())
+                }
+            }
+            guard let copy = reused ?? copyContentsLocked() else { return .busy }
             detachedCopy = copy
             close(descriptor)
             descriptor = -1
@@ -148,19 +205,48 @@ final class OriginalFile: @unchecked Sendable {
     /// Writes the open contents to a new folder inside the temporary folder
     private func copyContentsLocked() -> URL? {
         guard descriptor >= 0 else { return nil }
-        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
-        guard (try? handle.seek(toOffset: 0)) != nil,
-              let data = try? handle.readToEnd(), !data.isEmpty else { return nil }
+        return copyContents(of: descriptor)
+    }
+
+    /// Writes the contents of an open file to a new folder inside the temporary folder, a piece at a time (a large
+    /// image isn't read into memory whole). Reads at explicit offsets, so the descriptor's position doesn't matter.
+    /// nil if it can't be read, is empty, or can't be written
+    private func copyContents(of descriptor: Int32) -> URL? {
         let folder = copyRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let copy = folder.appendingPathComponent(url.lastPathComponent)
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try data.write(to: copy)
-        } catch {
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+              FileManager.default.createFile(atPath: copy.path, contents: nil),
+              let output = try? FileHandle(forWritingTo: copy) else {
+            try? FileManager.default.removeItem(at: folder)
+            return nil
+        }
+        let chunk = 4 * 1024 * 1024
+        var buffer = [UInt8](repeating: 0, count: chunk)
+        var offset: off_t = 0
+        var succeeded = true
+        while true {
+            let count = buffer.withUnsafeMutableBytes { pread(descriptor, $0.baseAddress, chunk, offset) }
+            if count == 0 { break }
+            guard count > 0, (try? output.write(contentsOf: Data(buffer[0..<count]))) != nil else {
+                succeeded = false
+                break
+            }
+            offset += off_t(count)
+        }
+        try? output.close()
+        guard succeeded, offset > 0 else {
             try? FileManager.default.removeItem(at: folder)
             return nil
         }
         return copy
+    }
+
+    /// The open file's size and modification time. nil if it can't be read
+    private static func contentStamp(of descriptor: Int32) -> ContentStamp? {
+        var info = stat()
+        guard fstat(descriptor, &info) == 0 else { return nil }
+        return ContentStamp(size: info.st_size, seconds: info.st_mtimespec.tv_sec,
+                            nanoseconds: info.st_mtimespec.tv_nsec)
     }
 
     /// Whether the file at that path is the one that's open (not replaced by another file with the same name)

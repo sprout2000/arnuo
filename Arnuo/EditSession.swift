@@ -198,6 +198,8 @@ final class EditSession: ObservableObject {
         self.url = url
         originalFormat = ExportFormat.matching(url)
         original = OriginalFile(url: url)
+        // On a disk that can be ejected, copy the original aside in the background, so an eject needn't wait for it
+        original.prepareForEject()
         var initial = EditSettings()
         initial.quarterTurns = ((quarterTurns % 4) + 4) % 4
         initialSettings = initial
