@@ -265,6 +265,31 @@ struct EditingStateTests {
         #expect(!model.isEditing)
     }
 
+    @Test("Once saved, the image that was shown is shown again, not the saved copy")
+    func finishingSaveKeepsShownImage() throws {
+        let saved = try folder.writeImage("b-edited.png")
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.isSaving = true
+        model.finishSavingEditedCopy(session, saved: true, destination: saved)
+        #expect(model.currentURL?.lastPathComponent == "b.png")
+    }
+
+    @Test("If the list was emptied while editing (e.g. the disk was ejected), the saved copy is opened")
+    func finishingSaveOpensCopyWhenListIsEmpty() throws {
+        model.startEditing()
+        let session = try #require(model.editSession)
+        model.close()   // As when the folder's disk is ejected: the list is emptied, and the editor stays open
+        #expect(model.files.isEmpty)
+        #expect(model.isEditing)
+        try FileManager.default.createDirectory(at: folder.file("saved"), withIntermediateDirectories: true)
+        let saved = try folder.writeImage("saved/b-edited.png")
+        session.isSaving = true
+        model.finishSavingEditedCopy(session, saved: true, destination: saved)
+        #expect(!model.isEditing)
+        #expect(model.currentURL?.resolvingSymlinksInPath() == saved.resolvingSymlinksInPath())
+    }
+
     @Test("If saving fails, editing can continue")
     func failedSaveKeepsEditing() throws {
         model.startEditing()
