@@ -316,8 +316,17 @@ final class ViewerModel: ObservableObject {
         // An image opened through a symbolic link is listed (other links in the folder aren't)
         if Self.isSymbolicLink(url) { listedLinkNames.insert(name) }
         // An image the user opened is listed again, even if it had been removed from the list
-        // (one opened under a name in another letter case is found in the listing, in applyOpenedListing)
         rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
+        // Also one removed under a name in another letter case, if it's the same file (as a path typed by hand opens it
+        // on the usual case-insensitive disks). Done here, not only where the listing finds it (applyOpenedListing), so
+        // it's listed again also when the folder can't be listed now and is reread later. Compared by file identifier,
+        // so on a case-sensitive disk another file differing only in case stays removed
+        if let identifier = opened.identifier {
+            rejectedFiles = rejectedFiles.filter { removed, _ in
+                removed.lastPathComponent.compare(name, options: .caseInsensitive) != .orderedSame
+                    || Self.fileIdentifier(of: removed) != identifier
+            }
+        }
 
         // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1

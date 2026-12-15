@@ -142,6 +142,29 @@ struct FolderValidationTests {
         #expect(names == ["a.png", "c.png"])
     }
 
+    @Test("A removed image opened again under a name in another letter case is listed again even before the folder is listed")
+    func rejectedImageReopenedInOtherCaseIsClearedRightAway() async throws {
+        // Only on case-insensitive disks (the usual setting) does the differently written name open the file
+        guard FileManager.default.fileExists(atPath: folder.file("C.png").path) else { return }
+        model.open(url: folder.file("a.png"))
+        try await waitUntil { model.files.count == 2 }
+        let listing = try #require(ViewerModel.listFolder(folder.url))
+        let c = try #require(listing.files.first { $0.lastPathComponent == "c.png" })
+        model.rejectedFiles[c] = listing.dates[c] ?? .distantPast
+        model.applyFolderListing(listing)
+        #expect(names == ["a.png"])
+
+        // A network folder: the opened image is shown alone while the folder is listed (or if listing it fails)
+        model.listsFolderInBackground = { _ in true }
+        model.open(url: folder.file("C.png"))
+        #expect(model.rejectedFiles[c] == nil)
+
+        // Once the folder is read, it's listed under the name on disk
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(names == ["a.png", "c.png"])
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+    }
+
     @Test("On a case-sensitive disk, opening an image doesn't list again a removed file differing only in letter case")
     func otherFileInOtherCaseStaysRemoved() {
         // A listing as a case-sensitive folder gives it: C.png was opened, and while the folder was being listed it was
