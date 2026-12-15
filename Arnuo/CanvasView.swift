@@ -4,7 +4,9 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The image view that handles zooming, panning and resetting with a double-click
+/// The image view that handles zooming, panning and resetting with a double-click.
+/// The stored state is here; decoding, animated images, swipes, the compare view's linked zoom and the slide
+/// between images are in the CanvasView+ files (extensions can't hold stored properties)
 final class CanvasView: NSView {
     /// The image to show and its modification date. Reloads when either changes (including an overwrite with the same name)
     struct Source: Equatable {
@@ -72,9 +74,9 @@ final class CanvasView: NSView {
 
     /// The rotation of the image being loaded (set when it appears). nil when not waiting for one
     private var pendingQuarterTurns: Int?
-    private var url: URL? { source.url }
+    var url: URL? { source.url }
 
-    private var image: NSImage? {
+    var image: NSImage? {
         didSet {
             if image !== oldValue {
                 bitmapContents = nil
@@ -82,10 +84,10 @@ final class CanvasView: NSView {
             }
         }
     }
-    private var baseSize: CGSize = .zero
+    var baseSize: CGSize = .zero
 
     /// The factor relative to the fit scale (1 = fit / minimum)
-    private var zoomFactor: CGFloat = 1
+    var zoomFactor: CGFloat = 1
 
     /// Whether the image has finished loading and is shown
     var hasImage: Bool { image != nil }
@@ -103,71 +105,41 @@ final class CanvasView: NSView {
     }
     /// Whether a zoom animation is running
     var isZoomAnimating: Bool { zoomTimer != nil }
-    private var offset: CGPoint = .zero
+    var offset: CGPoint = .zero
     private var lastDragPoint: CGPoint = .zero
     /// The frame currently shown for an animated image (nil if not animating frames)
-    private var animatedFrame: CGImage?
+    var animatedFrame: CGImage?
     /// Whether the current image is an animated image whose frames are played (GIF, APNG, animated WebP)
-    private var isFrameAnimated = false
+    var isFrameAnimated = false
     /// The EXIF orientation applied to each animation frame
-    private var frameOrientation = 1
+    var frameOrientation = 1
     /// The frame animation number. Stopping or switching images ignores frames still arriving from the previous one
-    private var frameAnimationGeneration = 0
+    var frameAnimationGeneration = 0
     /// Whether animation frames are being stepped through
-    private var isFrameAnimationRunning = false
+    var isFrameAnimationRunning = false
     /// The current image's number of frames, how many times it plays (nil to repeat forever)
     /// and how long each frame is shown (seconds)
-    private var frameAnimationInfo: (count: Int, loops: Int?, durations: [Double]) = (0, nil, [])
+    var frameAnimationInfo: (count: Int, loops: Int?, durations: [Double]) = (0, nil, [])
     /// Decodes the playing animation's frames in the background. nonisolated(unsafe) so deinit can cancel it
-    nonisolated(unsafe) private var frameDecoder: AnimationFrameDecoder?
+    nonisolated(unsafe) var frameDecoder: AnimationFrameDecoder?
     /// Shows the next frame when the current one's duration is up. nil while waiting for the next frame to be decoded
-    nonisolated(unsafe) private var frameTimer: Timer?
+    nonisolated(unsafe) var frameTimer: Timer?
     /// Frames decoded and waiting for their turn, in order
-    private var pendingFrames: [AnimationFrameDecoder.Frame] = []
+    var pendingFrames: [AnimationFrameDecoder.Frame] = []
     /// How long the frame on screen still had to stay when the animation stopped (e.g. paused under the editor).
     /// Playing again keeps it that long before the next frame, so a pause doesn't cut a frame short. nil if none
-    private var heldFrameTimeLeft: TimeInterval?
+    var heldFrameTimeLeft: TimeInterval?
     /// The color space the playing animation's frames are decoded into (the window's when it started)
-    private var frameColorSpace: CGColorSpace?
+    var frameColorSpace: CGColorSpace?
     /// How far the animated image has played, so it continues from there after a pause
     /// (rather than starting over with its full loop count). nil until it starts playing
-    private var frameProgress: FrameProgress?
-    /// Internal (not private) so tests can check how plays are counted
-    struct FrameProgress: Equatable {
-        /// The frame to continue from
-        var nextIndex = 0
-        /// The plays left, counting the one in progress (nil to repeat forever)
-        var loopsLeft: Int?
-        /// Whether it has played as many times as the file says (it stays on its last frame)
-        var finished = false
-
-        /// Records that frame `index` of `frameCount` came next, and returns whether to show it.
-        /// A play ends at the last frame; after the last play, the animation is over and stays on that frame.
-        /// The decoder skips a frame it can't read, so if the last one is missing, a frame from the next play
-        /// (an index before the one expected) arrives instead: that play ended on the frame already shown,
-        /// and after the last play this frame isn't shown
-        mutating func advance(to index: Int, frameCount: Int) -> Bool {
-            if index < nextIndex, let loops = loopsLeft {
-                loopsLeft = loops - 1
-                if loops <= 1 {
-                    finished = true
-                    return false
-                }
-            }
-            nextIndex = (index + 1) % max(1, frameCount)
-            if index == frameCount - 1, let loops = loopsLeft {
-                loopsLeft = loops - 1
-                finished = loops <= 1
-            }
-            return true
-        }
-    }
+    var frameProgress: FrameProgress?
 
     /// Whether an animated image (GIF, APNG, WebP) is playing
     var isAnimating: Bool { isFrameAnimationRunning }
     /// How many animation frames have been shown since the current image was set.
     /// Lets tests check that frames keep arriving, which isAnimating alone can't show
-    private(set) var shownFrameCount = 0
+    var shownFrameCount = 0
 
     /// Whether to pause animated images (e.g. while hidden under the editor).
     /// Clearing it starts playback again
@@ -190,12 +162,12 @@ final class CanvasView: NSView {
     }
     nonisolated(unsafe) private var resetTimer: Timer?
     nonisolated(unsafe) private var zoomTimer: Timer?
-    private var targetZoom: CGFloat = 1
-    private var targetOffset: CGPoint = .zero
+    var targetZoom: CGFloat = 1
+    var targetOffset: CGPoint = .zero
     private var isPanning = false
     private var notifyOnNextLayout = false
     /// The load number. If the image switches while loading in the background, the stale result is discarded
-    private var loadGeneration = 0
+    var loadGeneration = 0
 
     /// The on-screen rotation (90° steps, clockwise positive). The file isn't changed.
     /// Setting it rotates the image shown right away
@@ -213,7 +185,7 @@ final class CanvasView: NSView {
     /// Called when the current scale or its possible minimum (fit) or maximum changes (for the slider)
     var onZoomStateChange: ((_ scale: CGFloat, _ minScale: CGFloat, _ maxScale: CGFloat) -> Void)?
     /// The maximum zoom (4 = 400%)
-    private let maxScale: CGFloat = 4
+    let maxScale: CGFloat = 4
     /// Called when the user zooms (wheel, pinch, keys, slider, double-click and so on).
     /// Not called when the scale changes from switching images or resizing the window (for the full screen zoom level display)
     var onUserZoom: (() -> Void)?
@@ -244,7 +216,7 @@ final class CanvasView: NSView {
     /// The layer of the previous image pushed out during a slide
     private let snapshotLayer = CALayer()
     /// The layer of the previous or next image shown alongside during a swipe
-    private let neighborLayer = CALayer()
+    let neighborLayer = CALayer()
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -286,7 +258,7 @@ final class CanvasView: NSView {
     // MARK: - Dimensions
 
     /// The size at actual size (1 image pixel = 1 point). Width and height are swapped when rotated 90°/270°
-    private var pointSize: CGSize {
+    var pointSize: CGSize {
         quarterTurns % 2 == 0 ? baseSize : CGSize(width: baseSize.height, height: baseSize.width)
     }
 
@@ -335,7 +307,7 @@ final class CanvasView: NSView {
     private var insetTimer: Timer?
 
     /// The area to show the image in (without the top and bottom insets; isFlipped, so the top is y = 0)
-    private var imageArea: CGRect {
+    var imageArea: CGRect {
         CGRect(x: 0, y: displayedTopInset, width: bounds.width,
                height: max(0, bounds.height - displayedTopInset - displayedInset))
     }
@@ -394,7 +366,7 @@ final class CanvasView: NSView {
         return min(1, min(area.width / size.width, area.height / size.height))
     }
 
-    private var currentScale: CGFloat { fitScale * zoomFactor }
+    var currentScale: CGFloat { fitScale * zoomFactor }
 
     private var imageRect: CGRect {
         let s = currentScale
@@ -416,7 +388,7 @@ final class CanvasView: NSView {
     /// Whether reloading at the original size has started (only once per image)
     private var fullResolutionRequested = false
     /// The load number that started showing the image (to tell whether a RAW preview was shown first)
-    private var displayedGeneration = 0
+    var displayedGeneration = 0
     /// Whether the preview embedded in a RAW file is being shown until development finishes
     private var showingRawPreview = false
 
@@ -608,127 +580,6 @@ final class CanvasView: NSView {
         }
     }
 
-    /// A loaded image
-    /// A loaded image. Not changed after it's made, so it can be passed across threads (@unchecked Sendable)
-    struct DecodedImage: @unchecked Sendable {
-        let image: NSImage
-        /// The image read with ImageIO (put on the layer as is). nil for images read with NSImage
-        var cgImage: CGImage? = nil
-        /// The original image's actual size (pixels, with the EXIF orientation applied). Scales are calculated with this size
-        let size: CGSize
-        /// Whether it was loaded scaled down to fit the screen
-        let isReduced: Bool
-        /// The long side, in pixels, of the image actually loaded
-        let loadedPixelLength: CGFloat
-        /// Whether it's an animated image whose frames ImageIO steps through (GIF, APNG, animated WebP)
-        var isAnimated = false
-        /// The EXIF orientation (1 to 8). ImageIO delivers animation frames without it, so it's applied to each frame
-        var frameOrientation = 1
-        /// For an animated image: the number of frames, how many times the file plays (nil to repeat forever)
-        /// and how long each frame is shown (seconds)
-        var frameCount = 0
-        var loopCount: Int?
-        var frameDurations: [Double] = []
-    }
-
-    /// Loads an image and returns the image for display and its actual size (pixels)
-    ///
-    /// Photos are read with ImageIO with the EXIF orientation applied (so portrait photos aren't stretched).
-    /// With maxPixel, an image larger than that is read scaled down so its long side is that size.
-    /// GIF (its first frame; an animated one is played with ImageIO, like APNG), SVG (ImageIO can't handle it)
-    /// and ICO/ICNS (NSImage picks the best of several sizes) are read with NSImage (not scaled down)
-    nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
-        let ext = url.pathExtension.lowercased()
-        if !ImageFormat.decodedWithNSImage.contains(ext),
-           let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           // An animated GIF without a .gif extension is read with NSImage too, so it plays the same way as other GIFs
-           !isAnimatedGIF(source),
-           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let w = props[kCGImagePropertyPixelWidth] as? Int,
-           let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
-            // The width and height with the EXIF orientation applied (as displayed) are the actual size
-            let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-            let oriented = ImageSize.oriented(width: w, height: h, orientation: orientation)
-            let fullSize = CGSize(width: oriented.width, height: oriented.height)
-            let fullLength = max(w, h)
-            let length = min(fullLength, maxPixel ?? fullLength)
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,   // From the full image, not the embedded small one
-                kCGImageSourceCreateThumbnailWithTransform: true,     // Apply the EXIF orientation
-                kCGImageSourceThumbnailMaxPixelSize: length,          // The original size, or one that fits the screen
-                kCGImageSourceShouldCacheImmediately: true            // Decode here (in the background), not when drawing
-            ]
-            if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-                let loaded = CGSize(width: cg.width, height: cg.height)
-                let reduced = length < fullLength
-                // Frames of images rotated by EXIF or too large for the GPU are oriented and scaled down as they arrive
-                let animated = hasAnimationFrames(source)
-                return DecodedImage(image: NSImage(cgImage: cg, size: loaded),
-                                    cgImage: cg,
-                                    size: reduced ? fullSize : loaded,
-                                    isReduced: reduced,
-                                    loadedPixelLength: max(loaded.width, loaded.height),
-                                    isAnimated: animated,
-                                    frameOrientation: (1...8).contains(orientation) ? orientation : 1,
-                                    frameCount: animated ? CGImageSourceGetCount(source) : 0,
-                                    loopCount: animated ? animationLoopCount(source) : nil,
-                                    frameDurations: animated ? AnimationFrameDecoder.frameDurations(source) : [])
-            }
-        }
-        guard let img = NSImage(contentsOf: url) else { return nil }
-        // Use the pixel size as the actual size (the point size for vector images and the like).
-        // A size that can't be read (a broken SVG's infinite or zero size) can't be shown
-        guard let pixels = ImageSize.representationsSize(of: img) else { return nil }
-        let size = CGSize(width: pixels.width, height: pixels.height)
-        var decoded = DecodedImage(image: img, size: size, isReduced: false,
-                                   loadedPixelLength: max(size.width, size.height))
-        // An animated GIF (whatever its extension) is played like APNG, its frames decoded in the background
-        // (AnimationFrameDecoder). It repeats forever, as before, whatever the file says (loopCount stays nil)
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil), isAnimatedGIF(source) {
-            decoded.isAnimated = true
-            decoded.frameCount = CGImageSourceGetCount(source)
-            decoded.frameDurations = AnimationFrameDecoder.frameDurations(source)
-        }
-        return decoded
-    }
-
-    /// Loads the preview embedded in a RAW file (the JPEG made by the camera). Much faster than developing.
-    /// nil if it isn't RAW, the preview is too small (blurry), or its aspect ratio differs from the original (cropped).
-    /// The actual size is the original RAW's, treated as loaded scaled down (zooming in reloads at the original size)
-    nonisolated static func decodeRawPreview(at url: URL, maxPixel: Int) -> DecodedImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
-              type.conforms(to: .rawImage),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = props[kCGImagePropertyPixelWidth] as? Int,
-              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
-        let oriented = ImageSize.oriented(width: w, height: h,
-                                          orientation: props[kCGImagePropertyOrientation] as? Int ?? 1)
-        let fullSize = CGSize(width: oriented.width, height: oriented.height)
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,   // Use the embedded preview without developing
-            kCGImageSourceCreateThumbnailWithTransform: true,       // Apply the EXIF orientation
-            kCGImageSourceThumbnailMaxPixelSize: min(maxPixel, max(w, h)),
-            kCGImageSourceShouldCacheImmediately: true
-        ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        let loadedLength = max(cg.width, cg.height)
-        // If only a small thumbnail for lists is embedded, don't use it (it would be stretched and blurry)
-        guard loadedLength >= min(rawPreviewMinimumLength, maxPixel) else { return nil }
-        // Whether the aspect ratio is nearly the same as the original (a preview cropped by a camera setting would look distorted)
-        let previewRatio = CGFloat(cg.width) / CGFloat(cg.height)
-        let fullRatio = fullSize.width / fullSize.height
-        guard abs(previewRatio / fullRatio - 1) < 0.02 else { return nil }
-        return DecodedImage(image: NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)),
-                            cgImage: cg,
-                            size: fullSize,
-                            isReduced: true,
-                            loadedPixelLength: CGFloat(loadedLength))
-    }
-
-    /// The minimum long side, in pixels, of an image used as a RAW preview
-    nonisolated static let rawPreviewMinimumLength = 1024
-
     /// When zoomed in so far that the scaled-down image lacks detail, reloads at the original size.
     /// Meanwhile, the scaled-down image is shown stretched (keeping the scale and position)
     private func loadFullResolutionIfNeeded() {
@@ -768,32 +619,8 @@ final class CanvasView: NSView {
     /// The loading at the original size for zooming in (nil if none was started)
     private var fullResolutionTask: Task<Void, Never>?
 
-    /// The largest image the GPU can handle at once (long side in pixels)
-    nonisolated private static let maxTextureLength = 16384
-
-    /// Loads an image in the background (so the main thread isn't blocked).
-    /// ImageIO may wait on its internal .default work while decoding, so the priority is .medium (equivalent to .default) or lower
-    nonisolated private static func decodeInBackground(at url: URL, maxPixel: Int?,
-                                                       priority: TaskPriority) async -> DecodedImage? {
-        await inBackground(priority: priority) { decodeImage(at: url, maxPixel: maxPixel) }
-    }
-
-    /// Runs work on a background thread. If the caller is cancelled before the work starts, it doesn't run (returns nil).
-    /// Work already running finishes (ImageIO can't be stopped midway), but its result is discarded by the caller
-    nonisolated private static func inBackground<T: Sendable>(priority: TaskPriority,
-                                                              _ work: @escaping @Sendable () -> T?) async -> T? {
-        let task = Task.detached(priority: priority) { () -> T? in
-            Task.isCancelled ? nil : work()
-        }
-        return await withTaskCancellationHandler {
-            await task.value
-        } onCancel: {
-            task.cancel()
-        }
-    }
-
     /// Reports the current scale and its minimum and maximum (for the zoom level field and the slider)
-    private func notifyScale() {
+    func notifyScale() {
         guard image != nil, bounds.width > 0, bounds.height > 0 else {
             notifyOnNextLayout = true   // If not laid out yet, report once the size is set
             return
@@ -801,148 +628,6 @@ final class CanvasView: NSView {
         let fit = fitScale
         onZoomStateChange?(currentScale, fit, max(fit, maxScale))
         loadFullResolutionIfNeeded()
-    }
-
-    // MARK: - Animated images (GIF, APNG, WebP)
-
-    private func startAnimationIfNeeded() {
-        stopAnimation()
-        guard !isAnimationPaused, !isWindowHidden else { return }
-        if isFrameAnimated { startFrameAnimation() }
-    }
-
-    /// How many times an APNG or animated WebP plays, as the file says (nil to repeat forever, also without a count).
-    /// nil for anything else, such as GIF: animated GIFs repeat forever, whatever the file says
-    nonisolated static func animationLoopCount(_ source: CGImageSource) -> Int? {
-        let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
-        let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
-        let webP = properties[kCGImagePropertyWebPDictionary] as? [CFString: Any]
-        let count = png?[kCGImagePropertyAPNGLoopCount] as? Int ?? webP?[kCGImagePropertyWebPLoopCount] as? Int ?? 0
-        return count > 0 ? count : nil
-    }
-
-    /// Whether it has two or more frames in a format read with ImageIO whose frames it steps through (APNG, animated WebP).
-    /// Animated GIFs are read with NSImage, whatever their extension (see isAnimatedGIF)
-    nonisolated static func hasAnimationFrames(_ source: CGImageSource) -> Bool {
-        guard CGImageSourceGetCount(source) > 1, let type = CGImageSourceGetType(source) as String? else { return false }
-        return [UTType.png, .webP].contains { $0.identifier == type }
-    }
-
-    /// Whether it's a GIF with two or more frames (whatever the file's extension)
-    nonisolated static func isAnimatedGIF(_ source: CGImageSource) -> Bool {
-        CGImageSourceGetType(source) as String? == UTType.gif.identifier && CGImageSourceGetCount(source) > 1
-    }
-
-    /// Frame animation for GIF, APNG and animated WebP. ImageIO composites the frames; AnimationFrameDecoder decodes
-    /// them in the background a few ahead, and the main actor only puts each one on the layer when its turn comes.
-    /// Each frame stays for its duration from the file (for GIF, 0 or 0.01 seconds is 0.1 seconds, as ImageIO reads it).
-    /// A frame not decoded in time is shown as soon as it is, and its own duration counts from then
-    private func startFrameAnimation() {
-        // Only for the image shown: while the next image loads, url is already the next one's
-        guard let url, displayedGeneration == loadGeneration, frameAnimationInfo.count > 1 else { return }
-        // Continue from where it was paused, with the plays it has left. Once it has played them all, it stays on its last frame
-        let progress = frameProgress ?? FrameProgress(loopsLeft: frameAnimationInfo.loops)
-        guard !progress.finished else { return }
-        frameProgress = progress
-        frameAnimationGeneration += 1
-        let generation = frameAnimationGeneration
-        isFrameAnimationRunning = true
-        let pixels = baseSize.integerPixelSize
-        let ahead = AnimationFrameDecoder.aheadCount(width: pixels?.width ?? 0, height: pixels?.height ?? 0)
-        // Frames in the screen's colors, so Core Animation doesn't convert each one on the main thread
-        frameColorSpace = window?.colorSpace?.cgColorSpace
-        let decoder = AnimationFrameDecoder(url: url, frameCount: frameAnimationInfo.count,
-                                            orientation: frameOrientation, colorSpace: frameColorSpace,
-                                            aheadCount: ahead)
-        frameDecoder = decoder
-        // The frame on screen when it stopped keeps the time it had left; frames arriving meanwhile wait for it
-        if let timeLeft = heldFrameTimeLeft, timeLeft > 0 { scheduleNextFrame(after: timeLeft) }
-        heldFrameTimeLeft = nil
-        decoder.start(at: progress.nextIndex) { [weak self] frame in
-            // Frames after stopping, switching images or closing the view are dropped
-            guard let self, generation == self.frameAnimationGeneration else { return }
-            self.pendingFrames.append(frame)
-            // Nothing is on screen waiting for its time to end: this frame is due now
-            if self.frameTimer == nil { self.showNextFrame() }
-        }
-    }
-
-    /// Shows the next decoded frame, and waits for its duration before the one after.
-    /// With none decoded yet, the next to arrive is shown at once
-    private func showNextFrame() {
-        guard isFrameAnimationRunning, !pendingFrames.isEmpty else { return }
-        let frame = pendingFrames.removeFirst()
-        frameDecoder?.frameShown()
-        // Remember the position and count the plays
-        var progress = frameProgress ?? FrameProgress()
-        let shows = progress.advance(to: frame.index, frameCount: frameAnimationInfo.count)
-        frameProgress = progress
-        if shows {
-            animatedFrame = frame.image
-            shownFrameCount += 1
-            needsDisplay = true
-        }
-        if progress.finished {
-            stopAnimation()   // After the last play, it stays on the frame shown last
-            return
-        }
-        let durations = frameAnimationInfo.durations
-        scheduleNextFrame(after: durations.indices.contains(frame.index) ? durations[frame.index] : 0.1)
-    }
-
-    /// Shows the next frame once the one on screen has stayed its time
-    private func scheduleNextFrame(after duration: TimeInterval) {
-        let timer = makeMainTimer(interval: duration, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.frameTimer = nil
-            self.showNextFrame()
-        }
-        // Common modes: keep playing while a scroll, a drag or a menu is tracking
-        RunLoop.main.add(timer, forMode: .common)
-        frameTimer = timer
-    }
-
-    /// Makes an animation frame ready to show: applies the EXIF orientation (ImageIO delivers frames without it)
-    /// and scales it down so its long side fits the GPU's limit. Returns the frame as is when neither is needed.
-    /// nonisolated: AnimationFrameDecoder calls it on its background queue
-    nonisolated static func displayFrame(_ frame: CGImage, orientation: Int) -> CGImage {
-        let longest = max(frame.width, frame.height)
-        guard orientation != 1 || longest > maxTextureLength else { return frame }
-        var image = CIImage(cgImage: frame)
-        if (2...8).contains(orientation) {
-            image = image.oriented(forExifOrientation: Int32(orientation))
-        }
-        if longest > maxTextureLength {
-            let scale = CGFloat(maxTextureLength) / CGFloat(longest)
-            image = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        }
-        // Keep the frame's colors (RGBA8 needs an RGB color space; others, such as gray, are drawn in sRGB)
-        let colorSpace = frame.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
-            ?? CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-        // Round (not integral, which can add a pixel from floating-point error) so the scaled frame stays within the limit
-        let e = image.extent
-        let rect = CGRect(x: e.minX.rounded(), y: e.minY.rounded(), width: e.width.rounded(), height: e.height.rounded())
-        return frameContext.createCGImage(image, from: rect, format: .RGBA8, colorSpace: colorSpace)
-            ?? frame
-    }
-
-    /// The context for orienting and scaling animation frames (reused for every frame)
-    nonisolated private static let frameContext = CIContext(options: [.cacheIntermediates: false])
-
-    func stopAnimation() {
-        // The frame it stopped on stays shown (playing again continues from there; a new image resets it).
-        // Frames decoded ahead are dropped: playing again decodes from the next one to show
-        frameAnimationGeneration += 1
-        // Remember how long the frame on screen still had to stay (playing again keeps it that long)
-        if isFrameAnimationRunning, let frameTimer, frameTimer.isValid {
-            heldFrameTimeLeft = max(0, frameTimer.fireDate.timeIntervalSinceNow)
-        }
-        isFrameAnimationRunning = false
-        frameTimer?.invalidate()
-        frameTimer = nil
-        frameDecoder?.cancel()
-        frameDecoder = nil
-        pendingFrames = []
     }
 
     // MARK: - Zoom and pan
@@ -1022,7 +707,7 @@ final class CanvasView: NSView {
     }
 
     /// Stops the zoom animation in progress where it is
-    private func cancelZoomAnimation() {
+    func cancelZoomAnimation() {
         zoomTimer?.invalidate()
         zoomTimer = nil
     }
@@ -1085,7 +770,7 @@ final class CanvasView: NSView {
         resetTimer = timer
     }
 
-    private func cancelResetAnimation() {
+    func cancelResetAnimation() {
         resetTimer?.invalidate()
         resetTimer = nil
     }
@@ -1260,7 +945,7 @@ final class CanvasView: NSView {
     }
 
     /// Places the image in rect (the bounds after rotating) in view coordinates, rotated clockwise by quarterTurns
-    private func place(_ target: CALayer, contents: CGImage?, in rect: CGRect, quarterTurns turns: Int) {
+    func place(_ target: CALayer, contents: CGImage?, in rect: CGRect, quarterTurns turns: Int) {
         let turns = ((turns % 4) + 4) % 4
         let unrotated = turns % 2 == 0 ? rect.size : CGSize(width: rect.height, height: rect.width)
         target.contents = contents
@@ -1341,7 +1026,7 @@ final class CanvasView: NSView {
     }
 
     /// The current image layer's appearance (used as the previous image pushed out by a slide), shifted sideways by shift
-    private func imageLayerSnapshot() -> LayerSnapshot? {
+    func imageLayerSnapshot() -> LayerSnapshot? {
         guard image != nil, pointSize.width > 0 else { return nil }
         let saved = (imageLayer.contents, imageLayer.bounds, imageLayer.position,
                      imageLayer.affineTransform(), imageLayer.magnificationFilter, imageLayer.isHidden)
@@ -1363,7 +1048,7 @@ final class CanvasView: NSView {
     }
 
     /// A copy of a layer's appearance (the previous image pushed out by a slide)
-    private struct LayerSnapshot {
+    struct LayerSnapshot {
         let contents: Any?
         let bounds: CGRect
         let position: CGPoint
@@ -1371,35 +1056,30 @@ final class CanvasView: NSView {
         let magnification: CALayerContentsFilter
     }
 
-    // MARK: - Trackpad swipes to the previous or next image
+    // MARK: - Trackpad swipes to the previous or next image (the state; the handling is in CanvasView+Swipe.swift)
 
     /// The image a swipe can move to (1 = next, -1 = previous). nil if there's none or it can't move (during a slideshow)
     var swipeNeighbor: ((Int) -> (url: URL, modified: Date?, identity: UInt64?, quarterTurns: Int)?)?
     /// Called when a swipe decides to move to the previous or next image (1 = next, -1 = previous). true if it moved
     var onSwipeCommit: ((Int) -> Bool)?
 
-    /// The screen's horizontal direction. -1 in right-to-left languages (such as Arabic), where the next image is on the left
-    private var layoutSign: Int {
-        userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
-    }
-
     /// Whether one two-finger gesture is treated as zooming or as a swipe
-    private enum ScrollGestureMode { case undecided, zoom, swipe }
-    private var scrollGestureMode: ScrollGestureMode = .zoom
+    enum ScrollGestureMode { case undecided, zoom, swipe }
+    var scrollGestureMode: ScrollGestureMode = .zoom
     /// The total movement before deciding which it is
-    private var gestureTravel = CGSize.zero
+    var gestureTravel = CGSize.zero
     /// How far the swipe has moved the image sideways (points, positive to the right)
-    private var swipeOffset: CGFloat = 0
+    var swipeOffset: CGFloat = 0
     /// The swipe's recent speed (points per second, positive to the right)
-    private var swipeVelocity: CGFloat = 0
-    private var lastSwipeTime: TimeInterval = 0
+    var swipeVelocity: CGFloat = 0
+    var lastSwipeTime: TimeInterval = 0
     /// Ignores the momentum scrolling that continues after lifting the fingers from a swipe (it isn't zooming)
-    private var ignoresMomentum = false
+    var ignoresMomentum = false
     /// The animation returning to the original position after a cancelled swipe
-    private var swipeSettleTimer: Timer?
+    var swipeSettleTimer: Timer?
 
     /// The previous or next image (thumbnail) shown alongside during a swipe
-    private struct NeighborPreview {
+    struct NeighborPreview {
         let url: URL
         /// The modification date it was made for (a preview of an overwritten image isn't used)
         let modified: Date?
@@ -1411,231 +1091,15 @@ final class CanvasView: NSView {
         /// How many times it was rotated right in Arnuo (if the image is rotated on screen, it's shown the same way)
         let quarterTurns: Int
     }
-    private var neighborPreviews: [Int: NeighborPreview] = [:]
+    var neighborPreviews: [Int: NeighborPreview] = [:]
 
     /// Whether a trackpad swipe can move to the previous or next image (false for images in the compare view)
     var allowsSwipe = true
 
-    /// Whether a swipe may start (Slide is chosen in Settings and the image fits the window)
-    private var canSwipe: Bool {
-        allowsSwipe && TransitionStyle.current == .slide
-            && image != nil && !zoomLocked && isFittedToWindow && slideSnapshot == nil
-            // Not while the previous swipe waits for its image to load (the image is still moved aside,
-            // so a slight touch would count as moved halfway and skip an image)
-            && pendingSlide?.fromSwipe != true
-            // Nor while the next image (e.g. from a key press) is loading: the neighbors are already the next image's,
-            // so the swipe would skip it
-            && displayedGeneration == loadGeneration
-            && bounds.width > 0
-    }
-
-    /// Treats horizontal trackpad movement as a swipe and returns true. Vertical movement and the mouse wheel return false (zoom)
-    private func handleSwipe(_ event: NSEvent) -> Bool {
-        // Momentum scrolling after lifting the fingers
-        if !event.momentumPhase.isEmpty {
-            guard ignoresMomentum else { return false }
-            if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
-                ignoresMomentum = false
-            }
-            return true
-        }
-        // The mouse wheel and the like, where the start and end of the finger movement aren't known
-        guard !event.phase.isEmpty, event.hasPreciseScrollingDeltas else { return false }
-
-        if event.phase.contains(.began) {
-            ignoresMomentum = false
-            gestureTravel = .zero
-            scrollGestureMode = canSwipe ? .undecided : .zoom
-        }
-        let ending = event.phase.contains(.ended) || event.phase.contains(.cancelled)
-
-        switch scrollGestureMode {
-        case .zoom:
-            return false
-        case .undecided:
-            // Wait for a little movement: horizontal makes it a swipe, vertical makes it zooming
-            gestureTravel.width += event.scrollingDeltaX
-            gestureTravel.height += event.scrollingDeltaY
-            if ending {
-                scrollGestureMode = .zoom
-                return true
-            }
-            guard hypot(gestureTravel.width, gestureTravel.height) >= 6 else { return true }
-            if abs(gestureTravel.width) > abs(gestureTravel.height) * 1.2 {
-                scrollGestureMode = .swipe
-                beginSwipe(at: event.timestamp)
-                moveSwipe(by: fingerDistance(gestureTravel.width, event), at: event.timestamp)
-                return true
-            }
-            scrollGestureMode = .zoom
-            return false
-        case .swipe:
-            if ending {
-                endSwipe(cancelled: event.phase.contains(.cancelled))
-            } else {
-                moveSwipe(by: fingerDistance(event.scrollingDeltaX, event), at: event.timestamp)
-            }
-            return true
-        }
-    }
-
-    /// Converts the scroll amount to the direction the fingers moved (positive to the right).
-    /// The image follows the fingers regardless of the Natural scrolling setting
-    private func fingerDistance(_ delta: CGFloat, _ event: NSEvent) -> CGFloat {
-        event.isDirectionInvertedFromDevice ? delta : -delta
-    }
-
-    private func beginSwipe(at time: TimeInterval) {
-        swipeSettleTimer?.invalidate()
-        swipeSettleTimer = nil
-        swipeVelocity = 0
-        lastSwipeTime = time
-        loadNeighborPreviews()
-    }
-
-    private func moveSwipe(by distance: CGFloat, at time: TimeInterval) {
-        // Toward a side with no neighbor (the first or last image), reduce the movement so it feels like pulling
-        // (moving right reveals the image on the left; whether that's previous or next depends on the writing direction)
-        let towardsDirection = ((swipeOffset + distance) > 0 ? -1 : 1) * layoutSign
-        let resistance: CGFloat = swipeNeighbor?(towardsDirection) == nil ? 0.3 : 1
-        swipeOffset += distance * resistance
-        let dt = time - lastSwipeTime
-        if dt > 0 {
-            // Blend the speed with the previous value to smooth it
-            swipeVelocity = swipeVelocity * 0.5 + (distance / CGFloat(dt)) * 0.5
-        }
-        lastSwipeTime = time
-        needsDisplay = true
-    }
-
-    /// When the fingers lift: moves to the previous or next image if moved more than halfway or flicked; otherwise returns
-    private func endSwipe(cancelled: Bool) {
-        scrollGestureMode = .zoom
-        ignoresMomentum = true
-        let width = bounds.width
-        // Moving left goes to the image on the right (usually next; previous in right-to-left languages)
-        let direction = (swipeOffset < 0 ? 1 : -1) * layoutSign
-        let farEnough = abs(swipeOffset) > width * 0.5
-        let flicked = abs(swipeVelocity) > 600 && (swipeVelocity < 0) == (swipeOffset < 0)
-            && abs(swipeOffset) > 20
-        // Capture the current image at its position before it moved (the slide continues by pushing this out)
-        guard !cancelled, swipeOffset != 0, swipeNeighbor?(direction) != nil, farEnough || flicked,
-              let snapshot = imageLayerSnapshot() else {
-            settleSwipeBack()
-            return
-        }
-        let offset = swipeOffset
-        // The slide continues the movement of the fingers, also with Reduce Motion on (a crossfade from there would
-        // first jump the image back to the middle)
-        pendingSlide = PendingSlide(snapshot: snapshot, direction: CGFloat(direction),
-                                    requestedAt: ProcessInfo.processInfo.systemUptime,
-                                    startProgress: min(abs(offset) / width, 1), fromSwipe: true)
-        // Until the next image loads, wait where the fingers lifted (once loaded, continue from there with a slide)
-        if onSwipeCommit?(direction) != true {
-            pendingSlide = nil
-            settleSwipeBack()
-        }
-    }
-
-    /// Cancels the swipe and returns the image to its original position
     /// The time of the previous frame of the swipe return animation
-    private var swipeSettleLastTime: TimeInterval = 0
+    var swipeSettleLastTime: TimeInterval = 0
 
-    private func settleSwipeBack() {
-        swipeSettleTimer?.invalidate()
-        swipeSettleLastTime = ProcessInfo.processInfo.systemUptime
-        let timer = makeMainTimer(interval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            let now = ProcessInfo.processInfo.systemUptime
-            let dt = min(now - self.swipeSettleLastTime, 0.05)
-            self.swipeSettleLastTime = now
-            self.swipeOffset *= CGFloat(exp(-dt / 0.06))   // Back to the original position with a 60ms time constant
-            if abs(self.swipeOffset) < 0.5 {
-                self.resetSwipe()
-            }
-            self.needsDisplay = true
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        swipeSettleTimer = timer
-    }
-
-    /// Resets the position moved by a swipe right away
-    private func resetSwipe() {
-        swipeSettleTimer?.invalidate()
-        swipeSettleTimer = nil
-        guard swipeOffset != 0 else { return }
-        swipeOffset = 0
-        needsDisplay = true
-    }
-
-    /// Places the layer of the previous or next image shown alongside during a swipe (fitted to the window like the current image)
-    private func placeNeighborLayer() {
-        let side = swipeOffset < 0 ? 1 : -1   // The side to show it on (1 = right, -1 = left)
-        guard let preview = neighborPreviews[side * layoutSign] else {
-            neighborLayer.isHidden = true
-            return
-        }
-        let area = imageArea
-        let turns = ((preview.quarterTurns % 4) + 4) % 4
-        // A rotated image is fitted with its width and height after rotating
-        let size = turns % 2 == 0 ? preview.size : CGSize(width: preview.size.height, height: preview.size.width)
-        // A broken SVG can report an infinite size: the layer's frame would be NaN, which Core Animation rejects
-        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return }
-        // Fit to the window like the real image (no larger than the original size)
-        let scale = min(1, min(area.width / size.width, area.height / size.height))
-        let w = size.width * scale, h = size.height * scale
-        let shift = swipeOffset + CGFloat(side) * bounds.width
-        let rect = CGRect(x: area.midX - w / 2 + shift, y: area.midY - h / 2, width: w, height: h)
-        neighborLayer.magnificationFilter = .linear
-        place(neighborLayer, contents: preview.image, in: rect, quarterTurns: turns)
-    }
-
-    /// Prepares the thumbnails of the previous and next images (using the same cache as the thumbnail strip)
-    private func loadNeighborPreviews() {
-        for direction in [-1, 1] {
-            guard let neighbor = swipeNeighbor?(direction) else {
-                neighborPreviews[direction] = nil
-                continue
-            }
-            if let preview = neighborPreviews[direction],
-               preview.url == neighbor.url, preview.modified == neighbor.modified, preview.identity == neighbor.identity,
-               preview.quarterTurns == neighbor.quarterTurns { continue }
-            neighborPreviews[direction] = nil
-            // If prefetched, use that image (more detailed than the thumbnail). The file identifier may have become
-            // known after it was prefetched; only two known, different identifiers are another file
-            if let decoded = decodedCache.first(where: { key, _ in
-                   key.url == neighbor.url && key.modified == neighbor.modified
-                       && (key.identity == nil || neighbor.identity == nil || key.identity == neighbor.identity)
-               })?.value,
-               let cg = decoded.processingImage {
-                neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
-                                                              identity: neighbor.identity, image: cg, size: decoded.size,
-                                                              quarterTurns: neighbor.quarterTurns)
-                continue
-            }
-            Task { @MainActor [weak self] in
-                // With the file identifier, as the thumbnail strip asks, so its thumbnail is reused
-                let image = await Thumbnailer.thumbnail(for: neighbor.url, modified: neighbor.modified,
-                                                        identity: neighbor.identity)
-                guard let self, let image,
-                      let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                      self.swipeNeighbor?(direction)?.url == neighbor.url,
-                      self.neighborPreviews[direction] == nil else { return }
-                let size = Self.pixelSize(of: neighbor.url) ?? image.size
-                self.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
-                                                                   identity: neighbor.identity, image: cg, size: size,
-                                                                   quarterTurns: neighbor.quarterTurns)
-                if self.swipeOffset != 0 { self.needsDisplay = true }
-            }
-        }
-    }
-
-    /// The image's size (pixels, with the EXIF orientation applied). Fast, since only the file's header is read
-    private static func pixelSize(of url: URL) -> CGSize? {
-        ImageSize.propertiesSize(of: url).map { CGSize(width: $0.width, height: $0.height) }
-    }
-
-    // MARK: - Compare view (linked zoom)
+    // MARK: - Compare view (linked zoom: the state; the matching is in CanvasView+Compare.swift)
 
     /// Called when the zoom factor or position changes (so the other images in the compare view move the same way).
     /// The position is how far the image's center is offset, relative to the displayed image's size
@@ -1644,82 +1108,12 @@ final class CanvasView: NSView {
     /// The zoom factor and position of the other images to match when the image loads (for the compare view)
     var syncedViewState: (() -> (zoomFactor: CGFloat, relativeOffset: CGPoint)?)?
     /// The last reported (or matched) zoom factor and position, so the same values aren't reported again and again
-    private var lastReportedView: (zoomFactor: CGFloat, relativeOffset: CGPoint)?
+    var lastReportedView: (zoomFactor: CGFloat, relativeOffset: CGPoint)?
     /// The other images' zoom factor and position last matched, and what this image could show of them (within its limits).
     /// While this image stays at the limited values, the other images' values are reported instead,
     /// so panning this image doesn't pull the others back to its limits
-    private var syncedRequest: (requested: (zoomFactor: CGFloat, relativeOffset: CGPoint),
-                                applied: (zoomFactor: CGFloat, relativeOffset: CGPoint))?
-
-    /// The position relative to the displayed image's size
-    private var relativeOffset: CGPoint {
-        Self.relativeOffset(offset, imageSize: pointSize, scale: currentScale)
-    }
-
-    /// The zoom factor and position for this image from the other images' zoom factor and relative position.
-    /// Stays within the zoom limit and doesn't show beyond the image's edges
-    /// - Parameters:
-    ///   - imageSize: This image's size (points)
-    ///   - area: The size of the area the image is shown in
-    ///   - maxScale: The maximum scale (relative to actual size)
-    nonisolated static func syncedView(zoomFactor: CGFloat, relativeOffset: CGPoint, imageSize: CGSize,
-                                       area: CGSize, maxScale: CGFloat) -> (zoomFactor: CGFloat, offset: CGPoint) {
-        let fit = fitScale(imageSize: imageSize, area: area)
-        let zoom = min(max(zoomFactor, 1), max(1, maxScale / fit))
-        let scale = fit * zoom
-        let maxX = max(0, (imageSize.width * scale - area.width) / 2)
-        let maxY = max(0, (imageSize.height * scale - area.height) / 2)
-        let x = relativeOffset.x * imageSize.width * scale
-        let y = relativeOffset.y * imageSize.height * scale
-        return (zoom, CGPoint(x: min(max(x, -maxX), maxX), y: min(max(y, -maxY), maxY)))
-    }
-
-    /// The position relative to the displayed image's size (the inverse of syncedView)
-    nonisolated static func relativeOffset(_ offset: CGPoint, imageSize: CGSize, scale: CGFloat) -> CGPoint {
-        let w = imageSize.width * scale
-        let h = imageSize.height * scale
-        guard w > 0, h > 0 else { return .zero }
-        return CGPoint(x: offset.x / w, y: offset.y / h)
-    }
-
-    /// Reports the zoom factor and position if they changed since last reported (called on every draw; internal so tests can call it)
-    func reportViewChangeIfNeeded() {
-        guard let onViewChange, image != nil else { return }
-        let relative = relativeOffset
-        if let last = lastReportedView, last.zoomFactor == zoomFactor, last.relativeOffset == relative { return }
-        lastReportedView = (zoomFactor, relative)
-        var reportedZoom = zoomFactor
-        var reportedOffset = relative
-        if let request = syncedRequest {
-            if zoomFactor == request.applied.zoomFactor {
-                // Still at the zoom limited by this image: keep the others' zoom, and their position on an axis not moved here
-                reportedZoom = request.requested.zoomFactor
-                if relative.x == request.applied.relativeOffset.x { reportedOffset.x = request.requested.relativeOffset.x }
-                if relative.y == request.applied.relativeOffset.y { reportedOffset.y = request.requested.relativeOffset.y }
-            } else {
-                syncedRequest = nil   // Zoomed here: report this image's own values from now on
-            }
-        }
-        onViewChange(reportedZoom, reportedOffset)
-    }
-
-    /// Matches the other images' zoom factor and position (compare view), within what this image allows, without animation
-    func applySyncedView(zoomFactor newZoom: CGFloat, relativeOffset relative: CGPoint) {
-        guard image != nil, pointSize.width > 0, pointSize.height > 0 else { return }
-        cancelResetAnimation()
-        cancelZoomAnimation()
-        let synced = Self.syncedView(zoomFactor: newZoom, relativeOffset: relative,
-                                     imageSize: pointSize, area: imageArea.size, maxScale: maxScale)
-        zoomFactor = synced.zoomFactor
-        offset = synced.offset
-        targetZoom = zoomFactor
-        targetOffset = offset
-        // Don't report the matched result back to the other images (to avoid endless back and forth)
-        lastReportedView = (zoomFactor, relativeOffset)
-        syncedRequest = ((newZoom, relative), (zoomFactor, relativeOffset))
-        needsDisplay = true
-        notifyScale()   // If zoomed in, reload a detailed image
-    }
+    var syncedRequest: (requested: (zoomFactor: CGFloat, relativeOffset: CGPoint),
+                        applied: (zoomFactor: CGFloat, relativeOffset: CGPoint))?
 
     // MARK: - Prefetching neighboring images
 
@@ -1728,7 +1122,7 @@ final class CanvasView: NSView {
 
     /// Identifies a loaded image (the image, its modification date, its file identifier and the size limit it was loaded with).
     /// The file identifier tells apart two files whose names were swapped while having the same modification date
-    private struct DecodedKey: Hashable {
+    struct DecodedKey: Hashable {
         let url: URL
         let modified: Date?
         let identity: UInt64?
@@ -1742,7 +1136,7 @@ final class CanvasView: NSView {
         (prefetchCandidates?() ?? []).map { DecodedKey(url: $0.url, modified: $0.modified, identity: $0.identity, limit: limit) }
     }
     /// Loaded images (the current image and its neighbors), shown without waiting when moving to them
-    private var decodedCache: [DecodedKey: DecodedImage] = [:]
+    var decodedCache: [DecodedKey: DecodedImage] = [:]
     /// Images being prefetched (moving to one of them waits for it instead of loading it again)
     private var prefetching: [DecodedKey: Task<DecodedImage?, Never>] = [:]
 
@@ -1787,18 +1181,13 @@ final class CanvasView: NSView {
         }
     }
 
-    // MARK: - Sliding to the previous or next image
+    // MARK: - Sliding to the previous or next image (the state; the transition is in CanvasView+Transition.swift)
 
-    /// The slide's duration (seconds)
-    nonisolated fileprivate static let slideDuration: TimeInterval = 0.25
     /// The duration of the current transition (seconds). Longer in a slideshow
-    private var currentSlideDuration: TimeInterval = CanvasView.slideDuration
-    /// If the next image takes longer than this to load, switch without sliding (seconds),
-    /// to avoid a late slide after waiting for a large image
-    private static let slideMaxWait: TimeInterval = 0.5
+    var currentSlideDuration: TimeInterval = CanvasView.slideDuration
 
     /// The slide to start when the next image loads
-    private struct PendingSlide {
+    struct PendingSlide {
         let snapshot: LayerSnapshot
         let direction: CGFloat
         let requestedAt: TimeInterval
@@ -1811,86 +1200,16 @@ final class CanvasView: NSView {
         /// The duration (seconds)
         var duration: TimeInterval = CanvasView.slideDuration
     }
-    private var pendingSlide: PendingSlide?
+    var pendingSlide: PendingSlide?
     /// A copy of the previous image during a slide (nil when not sliding)
-    private var slideSnapshot: LayerSnapshot?
+    var slideSnapshot: LayerSnapshot?
     /// 1 = next (push out to the left), -1 = previous (push out to the right)
-    private var slideDirection: CGFloat = 1
+    var slideDirection: CGFloat = 1
     /// The current transition animation (slide or crossfade)
-    private var slideStyle: TransitionStyle = .slide
-    private var slideStartedAt: TimeInterval = 0
-    private var slideStartProgress: CGFloat = 0
-    private var slideTimer: Timer?
-
-    /// The slide's progress (0 to 1), slowing toward the end
-    private var slideEasedProgress: CGFloat {
-        let t = min(max((ProcessInfo.processInfo.systemUptime - slideStartedAt) / currentSlideDuration, 0), 1)
-        return slideStartProgress + (1 - slideStartProgress) * CGFloat(1 - pow(1 - t, 3))
-    }
-
-    /// Called just before moving to the previous or next image. Captures the current display, and slides once the next image loads
-    /// - Parameters:
-    ///   - direction: 1 = next, -1 = previous
-    ///   - style: The animation to use regardless of the setting (e.g. the slideshow's crossfade). nil uses the setting
-    ///   - duration: The duration (seconds). nil for the normal length
-    func prepareSlide(direction: Int, style forcedStyle: TransitionStyle? = nil, duration: TimeInterval? = nil) {
-        finishSlide()   // If in the middle of the previous slide, finish it before capturing
-        resetSwipe()    // If returning from a swipe, reset to the original position before capturing
-        pendingSlide = nil
-        // With None chosen in Settings, don't animate (the default is crossfade)
-        var style = forcedStyle ?? TransitionStyle.current
-        guard style != .none, image != nil, bounds.width > 0, bounds.height > 0,
-              let snapshot = imageLayerSnapshot() else { return }
-        // With Reduce Motion on, use a still crossfade instead of a sideways slide
-        if style == .slide, NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            style = .crossfade
-        }
-        pendingSlide = PendingSlide(snapshot: snapshot, direction: direction < 0 ? -1 : 1,
-                                    requestedAt: ProcessInfo.processInfo.systemUptime, style: style,
-                                    duration: duration ?? Self.slideDuration)
-    }
-
-    /// Ends the transition animation immediately (when holding a key to step through images)
-    func cancelTransition() {
-        pendingSlide = nil
-        finishSlide()
-        resetSwipe()
-    }
-
-    /// Starts the prepared slide when the next image loads
-    private func startPendingSlide() {
-        guard let pending = pendingSlide else { return }
-        pendingSlide = nil
-        guard image != nil,
-              pending.fromSwipe
-                || ProcessInfo.processInfo.systemUptime - pending.requestedAt <= Self.slideMaxWait else { return }
-        slideSnapshot = pending.snapshot
-        // The direction on screen. In right-to-left languages, the next image comes in from the left
-        slideDirection = pending.direction * CGFloat(layoutSign)
-        slideStartProgress = pending.startProgress
-        slideStyle = pending.style
-        currentSlideDuration = pending.duration
-        slideStartedAt = ProcessInfo.processInfo.systemUptime
-        slideTimer?.invalidate()
-        let timer = makeMainTimer(interval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-            guard let self else { timer.invalidate(); return }
-            self.needsDisplay = true
-            if ProcessInfo.processInfo.systemUptime - self.slideStartedAt >= self.currentSlideDuration {
-                self.finishSlide()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        slideTimer = timer
-    }
-
-    /// Ends the slide immediately (shows only the new image)
-    private func finishSlide() {
-        slideTimer?.invalidate()
-        slideTimer = nil
-        guard slideSnapshot != nil else { return }
-        slideSnapshot = nil
-        needsDisplay = true
-    }
+    var slideStyle: TransitionStyle = .slide
+    var slideStartedAt: TimeInterval = 0
+    var slideStartProgress: CGFloat = 0
+    var slideTimer: Timer?
 
     override func setFrameSize(_ newSize: NSSize) {
         let oldSize = frame.size
