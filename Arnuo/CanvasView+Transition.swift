@@ -1,5 +1,20 @@
 import AppKit
 
+/// The slide or crossfade running now. Only this file changes it; drawing reads snapshot, direction and style
+struct SlideState {
+    /// A copy of the previous image (nil when no transition is running)
+    fileprivate(set) var snapshot: CanvasView.LayerSnapshot?
+    /// 1 = next (push out to the left), -1 = previous (push out to the right)
+    fileprivate(set) var direction: CGFloat = 1
+    /// Slide or crossfade
+    fileprivate(set) var style: TransitionStyle = .slide
+    fileprivate var startedAt: TimeInterval = 0
+    fileprivate var startProgress: CGFloat = 0
+    fileprivate var timer: Timer?
+    /// How long it takes (seconds). Longer in a slideshow
+    fileprivate var duration: TimeInterval = CanvasView.slideDuration
+}
+
 /// The slide or crossfade to the previous or next image, started once the next image has loaded
 extension CanvasView {
     /// The slide's duration (seconds)
@@ -8,10 +23,25 @@ extension CanvasView {
     /// to avoid a late slide after waiting for a large image
     private static let slideMaxWait: TimeInterval = 0.5
 
+    /// The slide to start when the next image loads
+    struct PendingSlide {
+        let snapshot: LayerSnapshot
+        let direction: CGFloat
+        let requestedAt: TimeInterval
+        /// Where to start the slide (0 to 1). Continues from where a swipe moved it
+        var startProgress: CGFloat = 0
+        /// Whether a swipe decided it (continue with a slide even if loading takes time)
+        var fromSwipe = false
+        /// Slide or crossfade
+        var style: TransitionStyle = .slide
+        /// The duration (seconds)
+        var duration: TimeInterval = CanvasView.slideDuration
+    }
+
     /// The slide's progress (0 to 1), slowing toward the end
     var slideEasedProgress: CGFloat {
-        let t = min(max((ProcessInfo.processInfo.systemUptime - slideStartedAt) / currentSlideDuration, 0), 1)
-        return slideStartProgress + (1 - slideStartProgress) * CGFloat(1 - pow(1 - t, 3))
+        let t = min(max((ProcessInfo.processInfo.systemUptime - slide.startedAt) / slide.duration, 0), 1)
+        return slide.startProgress + (1 - slide.startProgress) * CGFloat(1 - pow(1 - t, 3))
     }
 
     /// Called just before moving to the previous or next image. Captures the current display, and slides once the next image loads
@@ -50,31 +80,31 @@ extension CanvasView {
         guard image != nil,
               pending.fromSwipe
                 || ProcessInfo.processInfo.systemUptime - pending.requestedAt <= Self.slideMaxWait else { return }
-        slideSnapshot = pending.snapshot
+        slide.snapshot = pending.snapshot
         // The direction on screen. In right-to-left languages, the next image comes in from the left
-        slideDirection = pending.direction * CGFloat(layoutSign)
-        slideStartProgress = pending.startProgress
-        slideStyle = pending.style
-        currentSlideDuration = pending.duration
-        slideStartedAt = ProcessInfo.processInfo.systemUptime
-        slideTimer?.invalidate()
+        slide.direction = pending.direction * CGFloat(layoutSign)
+        slide.startProgress = pending.startProgress
+        slide.style = pending.style
+        slide.duration = pending.duration
+        slide.startedAt = ProcessInfo.processInfo.systemUptime
+        slide.timer?.invalidate()
         let timer = makeMainTimer(interval: 1.0 / 60.0, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             self.needsDisplay = true
-            if ProcessInfo.processInfo.systemUptime - self.slideStartedAt >= self.currentSlideDuration {
+            if ProcessInfo.processInfo.systemUptime - self.slide.startedAt >= self.slide.duration {
                 self.finishSlide()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
-        slideTimer = timer
+        slide.timer = timer
     }
 
     /// Ends the slide immediately (shows only the new image)
     func finishSlide() {
-        slideTimer?.invalidate()
-        slideTimer = nil
-        guard slideSnapshot != nil else { return }
-        slideSnapshot = nil
+        slide.timer?.invalidate()
+        slide.timer = nil
+        guard slide.snapshot != nil else { return }
+        slide.snapshot = nil
         needsDisplay = true
     }
 }

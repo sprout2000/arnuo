@@ -434,26 +434,20 @@ struct CanvasViewTests {
         let url = try writeGIF(folder.file("slow.gif"), delay: 1)
         let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
         canvas.source = .init(url: url, modified: nil)
-        // The last time the first frame was seen not yet shown: it appeared after this, so its second ends after
-        // this plus one second. Under load, waking up can take long enough to use up most of that second
-        var notYetShownAt = ProcessInfo.processInfo.systemUptime
-        for _ in 0..<250 {
-            let now = ProcessInfo.processInfo.systemUptime
-            if canvas.shownFrameCount > 0 { break }
-            notYetShownAt = now
+        // Wait for a frame on screen with its time running (the timer is nil while the next frame is still decoding)
+        for _ in 0..<250 where canvas.shownFrameCount == 0 || canvas.frameTimer == nil {
             try await Task.sleep(for: .milliseconds(20))
         }
         let shown = canvas.shownFrameCount
         try #require(shown > 0)
+        let due = try #require(canvas.frameTimer?.fireDate)
 
+        // Pausing and playing again keep the time the frame on screen had left: the next frame is due when it was.
+        // Both happen without waiting in between, so no frame can come meanwhile, however slow the machine is
         canvas.isAnimationPaused = true
         canvas.isAnimationPaused = false
-        // The frame on screen still has most of its second: the next one doesn't come right away
-        // (checked only while that second surely isn't up, which a slow wake-up can't promise)
-        try await Task.sleep(for: .milliseconds(300))
-        if ProcessInfo.processInfo.systemUptime - notYetShownAt < 0.9 {
-            #expect(canvas.shownFrameCount == shown)
-        }
+        let resumed = try #require(canvas.frameTimer?.fireDate)
+        #expect(abs(resumed.timeIntervalSince(due)) < 0.05)
         // ...but it does come once that time is up
         for _ in 0..<100 where canvas.shownFrameCount == shown {
             try await Task.sleep(for: .milliseconds(20))

@@ -1,8 +1,4 @@
 import AppKit
-import CoreImage
-import ImageIO
-import SwiftUI
-import UniformTypeIdentifiers
 
 /// The image view that handles zooming, panning and resetting with a double-click.
 /// The stored state is here; decoding, animated images, swipes, the compare view's linked zoom and the slide
@@ -107,6 +103,9 @@ final class CanvasView: NSView {
     var isZoomAnimating: Bool { zoomTimer != nil }
     var offset: CGPoint = .zero
     private var lastDragPoint: CGPoint = .zero
+
+    // MARK: - Animated images (the state; the playback is in CanvasView+Animation.swift)
+
     /// The frame currently shown for an animated image (nil if not animating frames)
     var animatedFrame: CGImage?
     /// Whether the current image is an animated image whose frames are played (GIF, APNG, animated WebP)
@@ -162,6 +161,9 @@ final class CanvasView: NSView {
         isWindowHidden = !isVisible
         if isWindowHidden { stopAnimation() } else { startAnimationIfNeeded() }
     }
+
+    // MARK: - Zoom, loading and rotation state
+
     nonisolated(unsafe) private var resetTimer: Timer?
     nonisolated(unsafe) private var zoomTimer: Timer?
     var targetZoom: CGFloat = 1
@@ -973,7 +975,7 @@ final class CanvasView: NSView {
         var imageShift: CGFloat = 0
         imageLayer.opacity = 1
         snapshotLayer.opacity = 1
-        if let snapshot = slideSnapshot {
+        if let snapshot = slide.snapshot {
             snapshotLayer.contents = snapshot.contents
             snapshotLayer.bounds = snapshot.bounds
             snapshotLayer.position = snapshot.position
@@ -981,16 +983,16 @@ final class CanvasView: NSView {
             snapshotLayer.magnificationFilter = snapshot.magnification
             snapshotLayer.isHidden = snapshot.contents == nil
             let progress = slideEasedProgress
-            if slideStyle == .crossfade {
+            if slide.style == .crossfade {
                 // During a crossfade: fade the previous image out in place while fading the new one in
                 snapshotLayer.opacity = Float(1 - progress)
                 imageLayer.opacity = Float(progress)
             } else {
                 // During a slide: push the previous image out while bringing the new one in from the other side
-                let moved = width * progress * slideDirection
+                let moved = width * progress * slide.direction
                 // Convert the horizontal shift to layer coordinates (the x axis points the same way as the view's)
                 snapshotLayer.position.x -= moved
-                imageShift = width * slideDirection - moved
+                imageShift = width * slide.direction - moved
             }
         } else if !snapshotLayer.isHidden {
             snapshotLayer.isHidden = true
@@ -998,8 +1000,8 @@ final class CanvasView: NSView {
         }
 
         // During a swipe: move the current image with the fingers, and show the previous or next image in the space left
-        if slideSnapshot == nil, swipeOffset != 0 {
-            imageShift = swipeOffset
+        if slide.snapshot == nil, swipe.offset != 0 {
+            imageShift = swipe.offset
             placeNeighborLayer()
         } else if !neighborLayer.isHidden {
             neighborLayer.isHidden = true
@@ -1065,41 +1067,11 @@ final class CanvasView: NSView {
     /// Called when a swipe decides to move to the previous or next image (1 = next, -1 = previous). true if it moved
     var onSwipeCommit: ((Int) -> Bool)?
 
-    /// Whether one two-finger gesture is treated as zooming or as a swipe
-    enum ScrollGestureMode { case undecided, zoom, swipe }
-    var scrollGestureMode: ScrollGestureMode = .zoom
-    /// The total movement before deciding which it is
-    var gestureTravel = CGSize.zero
-    /// How far the swipe has moved the image sideways (points, positive to the right)
-    var swipeOffset: CGFloat = 0
-    /// The swipe's recent speed (points per second, positive to the right)
-    var swipeVelocity: CGFloat = 0
-    var lastSwipeTime: TimeInterval = 0
-    /// Ignores the momentum scrolling that continues after lifting the fingers from a swipe (it isn't zooming)
-    var ignoresMomentum = false
-    /// The animation returning to the original position after a cancelled swipe
-    var swipeSettleTimer: Timer?
-
-    /// The previous or next image (thumbnail) shown alongside during a swipe
-    struct NeighborPreview {
-        let url: URL
-        /// The modification date it was made for (a preview of an overwritten image isn't used)
-        let modified: Date?
-        /// The file identifier it was made for (a preview of a file replaced with the same date isn't used)
-        let identity: UInt64?
-        let image: CGImage
-        /// The original image's size (pixels), so the fitted size is the same as the real image's
-        let size: CGSize
-        /// How many times it was rotated right in Arnuo (if the image is rotated on screen, it's shown the same way)
-        let quarterTurns: Int
-    }
-    var neighborPreviews: [Int: NeighborPreview] = [:]
+    /// Where the current swipe is and how it moves (see SwipeState)
+    var swipe = SwipeState()
 
     /// Whether a trackpad swipe can move to the previous or next image (false for images in the compare view)
     var allowsSwipe = true
-
-    /// The time of the previous frame of the swipe return animation
-    var swipeSettleLastTime: TimeInterval = 0
 
     // MARK: - Compare view (linked zoom: the state; the matching is in CanvasView+Compare.swift)
 
@@ -1142,7 +1114,6 @@ final class CanvasView: NSView {
     /// Images being prefetched (moving to one of them waits for it instead of loading it again)
     private var prefetching: [DecodedKey: Task<DecodedImage?, Never>] = [:]
 
-    /// Loads the current image's neighbors in the background. Releases images other than the current one and its neighbors (to save memory)
     /// Cancels prefetching images that are no longer the shown image or its neighbors
     /// (when moving on quickly, so images passed aren't decoded)
     private func cancelUnwantedPrefetches() {
@@ -1156,6 +1127,7 @@ final class CanvasView: NSView {
         }
     }
 
+    /// Loads the current image's neighbors in the background. Releases images other than the current one and its neighbors (to save memory)
     private func prefetchNeighbors() {
         let limit = displayPixelLimit
         var wanted: Set<DecodedKey> = []
@@ -1185,33 +1157,12 @@ final class CanvasView: NSView {
 
     // MARK: - Sliding to the previous or next image (the state; the transition is in CanvasView+Transition.swift)
 
-    /// The duration of the current transition (seconds). Longer in a slideshow
-    var currentSlideDuration: TimeInterval = CanvasView.slideDuration
-
-    /// The slide to start when the next image loads
-    struct PendingSlide {
-        let snapshot: LayerSnapshot
-        let direction: CGFloat
-        let requestedAt: TimeInterval
-        /// Where to start the slide (0 to 1). Continues from where a swipe moved it
-        var startProgress: CGFloat = 0
-        /// Whether a swipe decided it (continue with a slide even if loading takes time)
-        var fromSwipe = false
-        /// Slide or crossfade
-        var style: TransitionStyle = .slide
-        /// The duration (seconds)
-        var duration: TimeInterval = CanvasView.slideDuration
-    }
+    /// The slide to start when the next image loads (a swipe prepares one too)
     var pendingSlide: PendingSlide?
-    /// A copy of the previous image during a slide (nil when not sliding)
-    var slideSnapshot: LayerSnapshot?
-    /// 1 = next (push out to the left), -1 = previous (push out to the right)
-    var slideDirection: CGFloat = 1
-    /// The current transition animation (slide or crossfade)
-    var slideStyle: TransitionStyle = .slide
-    var slideStartedAt: TimeInterval = 0
-    var slideStartProgress: CGFloat = 0
-    var slideTimer: Timer?
+    /// The transition running now (see SlideState)
+    var slide = SlideState()
+
+    // MARK: - View, window and screen changes
 
     override func setFrameSize(_ newSize: NSSize) {
         let oldSize = frame.size

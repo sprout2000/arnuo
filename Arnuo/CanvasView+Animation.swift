@@ -1,7 +1,5 @@
 import AppKit
 import CoreImage
-import ImageIO
-import UniformTypeIdentifiers
 
 /// Playing animated images (GIF, APNG, animated WebP): stepping through the frames AnimationFrameDecoder
 /// decodes in the background, and remembering where a pause stopped
@@ -41,28 +39,6 @@ extension CanvasView {
         stopAnimation()
         guard !isAnimationPaused, !isWindowHidden else { return }
         if isFrameAnimated { startFrameAnimation() }
-    }
-
-    /// How many times an APNG or animated WebP plays, as the file says (nil to repeat forever, also without a count).
-    /// nil for anything else, such as GIF: animated GIFs repeat forever, whatever the file says
-    nonisolated static func animationLoopCount(_ source: CGImageSource) -> Int? {
-        let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any] ?? [:]
-        let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
-        let webP = properties[kCGImagePropertyWebPDictionary] as? [CFString: Any]
-        let count = png?[kCGImagePropertyAPNGLoopCount] as? Int ?? webP?[kCGImagePropertyWebPLoopCount] as? Int ?? 0
-        return count > 0 ? count : nil
-    }
-
-    /// Whether it has two or more frames in a format read with ImageIO whose frames it steps through (APNG, animated WebP).
-    /// Animated GIFs are read with NSImage, whatever their extension (see isAnimatedGIF)
-    nonisolated static func hasAnimationFrames(_ source: CGImageSource) -> Bool {
-        guard CGImageSourceGetCount(source) > 1, let type = CGImageSourceGetType(source) as String? else { return false }
-        return [UTType.png, .webP].contains { $0.identifier == type }
-    }
-
-    /// Whether it's a GIF with two or more frames (whatever the file's extension)
-    nonisolated static func isAnimatedGIF(_ source: CGImageSource) -> Bool {
-        CGImageSourceGetType(source) as String? == UTType.gif.identifier && CGImageSourceGetCount(source) > 1
     }
 
     /// Frame animation for GIF, APNG and animated WebP. ImageIO composites the frames; AnimationFrameDecoder decodes
