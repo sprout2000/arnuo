@@ -11,6 +11,8 @@ struct SwipeState {
     /// The swipe's recent speed (points per second, positive to the right)
     fileprivate var velocity: CGFloat = 0
     fileprivate var lastTime: TimeInterval = 0
+    /// When the last scroll event of the current gesture arrived (seconds since startup, as event timestamps)
+    fileprivate var lastEventTime: TimeInterval = 0
     /// Ignores the momentum scrolling that continues after lifting the fingers from a swipe (it isn't zooming)
     fileprivate var ignoresMomentum = false
     /// The animation returning to the original position after a cancelled swipe
@@ -51,6 +53,17 @@ extension CanvasView {
     /// Whether a swipe is in progress (or one whose end never arrived is left)
     var isSwiping: Bool { swipe.gestureMode == .swipe }
 
+    /// Whether a pinch at that time is part of a swipe's gesture, and isn't zooming: while swiping, and for a swipe called
+    /// off before the fingers lifted (by zooming, or a new image appearing) while its scroll events still arrive.
+    /// One whose end never arrived (e.g. a sheet took the events) sends none, so pinching zooms again shortly after
+    func pinchIsInSwipeGesture(at time: TimeInterval) -> Bool {
+        switch swipe.gestureMode {
+        case .swipe: true
+        case .abandoned: time - swipe.lastEventTime < 0.3
+        case .zoom, .undecided: false
+        }
+    }
+
     /// Whether a swipe may start (Slide is chosen in Settings and the image fits the window)
     private var canSwipe: Bool {
         allowsSwipe && TransitionStyle.current == .slide
@@ -84,6 +97,7 @@ extension CanvasView {
             swipe.gestureMode = canSwipe ? .undecided : .zoom
         }
         let ending = event.phase.contains(.ended) || event.phase.contains(.cancelled)
+        swipe.lastEventTime = event.timestamp
 
         switch swipe.gestureMode {
         case .zoom:
