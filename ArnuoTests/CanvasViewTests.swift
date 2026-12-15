@@ -412,8 +412,12 @@ struct CanvasViewTests {
         }
         try #require(canvas.hasImage)
         #expect(canvas.isAnimating)
-        // Two frames of 0.05 seconds: well past the plays the file asks for, frames keep arriving
-        try await Task.sleep(for: .milliseconds(600))
+        // Two frames of 0.05 seconds: frames keep arriving well past the plays the file asks for (at most 4 frames).
+        // Waited for rather than counted after a set time: each frame is timed on the main thread from when the one
+        // before was shown, and other tests running at once on the main thread can make them come about half as often
+        for _ in 0..<250 where canvas.shownFrameCount <= 6 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         #expect(canvas.isAnimating)
         #expect(canvas.shownFrameCount > 6)
 
