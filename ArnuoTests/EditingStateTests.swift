@@ -306,6 +306,26 @@ struct EditingStateTests {
         #expect(model.currentURL?.resolvingSymlinksInPath() == saved.resolvingSymlinksInPath())
     }
 
+    @Test("If the only listed image was renamed while editing, the renamed original is shown again, not the saved copy")
+    func finishingSaveShowsRenamedOriginal() async throws {
+        let other = try TemporaryFolder()
+        let original = try other.writeImage("only.png")
+        other.closesBeforeRemoval(model)
+        model.open(url: original)
+        model.startEditing()
+        let session = try #require(model.editSession)
+        let renamed = other.file("renamed.png")
+        try FileManager.default.moveItem(at: original, to: renamed)
+        let saved = try folder.writeImage("only-edited.png")
+        session.isSaving = true
+        model.finishSavingEditedCopy(session, saved: true, destination: saved)
+        #expect(!model.isEditing)
+        for _ in 0..<60 where model.currentURL?.lastPathComponent != "renamed.png" {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(model.currentURL?.lastPathComponent == "renamed.png")
+    }
+
     @Test("If saving fails, editing can continue")
     func failedSaveKeepsEditing() throws {
         model.startEditing()
