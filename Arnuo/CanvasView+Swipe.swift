@@ -57,8 +57,10 @@ extension CanvasView {
     /// before the fingers lifted (by zooming, or a new image appearing) while that gesture's events still arrive.
     /// A pinch that goes on counts as such an event too: it sends few scroll events, and would otherwise start zooming
     /// halfway. A pinch that ends doesn't, so the next pinch isn't ignored only for following it quickly.
-    /// A swipe whose end never arrived (e.g. a sheet took the events) sends none, so a pinch 0.3 seconds after its last
-    /// event zooms. The mode stays as it is: the rest of the called-off gesture's scrolling is still ignored
+    /// A called-off swipe whose end never arrived sends none, so a pinch 0.3 seconds after its last event zooms; the mode
+    /// stays as it is, so the rest of the called-off gesture's scrolling is still ignored. A swipe still in progress whose
+    /// end never arrived (e.g. a sheet took the events) keeps pinches ignored until the next two-finger scroll, zooming
+    /// with keys or the menu, or another image appears
     func swallowsPinch(_ event: NSEvent) -> Bool {
         switch swipe.gestureMode {
         case .swipe:

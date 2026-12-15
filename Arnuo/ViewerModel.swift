@@ -321,7 +321,9 @@ final class ViewerModel: ObservableObject {
         // by hand opens the same file (on a case-sensitive disk it's another file, which stays removed). Done here, not
         // only where the listing finds it (applyOpenedListing), so it's listed again also when the folder can't be
         // listed now and is reread later
-        if !namesAreCaseSensitive(folder) {
+        // Read once here (a file server's volume is asked on the main actor) and used again when the listing is applied
+        let caseSensitive = namesAreCaseSensitive(folder)
+        if !caseSensitive {
             rejectedFiles = rejectedFiles.filter {
                 $0.key.lastPathComponent.compare(name, options: .caseInsensitive) != .orderedSame
             }
@@ -335,11 +337,12 @@ final class ViewerModel: ObservableObject {
             // and add the other images when the folder has been listed in the background
             isListingOpenedFolder = true
             showOpenedImageAlone(url, checked: opened)
-            listOpenedFolderInBackground(folder, opened: url, checked: opened)
+            listOpenedFolderInBackground(folder, opened: url, checked: opened, caseSensitive: caseSensitive)
         } else {
             isListingOpenedFolder = false
             refreshSkippedWhileListing = false
-            applyOpenedListing(Self.listFolder(folder, includingLinks: listedLinkNames), opened: url, checked: opened)
+            applyOpenedListing(Self.listFolder(folder, includingLinks: listedLinkNames), opened: url, checked: opened,
+                               caseSensitive: caseSensitive)
         }
         // For the same folder, keep watching as is (unless the watcher no longer watches it, e.g. after an eject)
         if !isSameFolder || !isWatchingFolder(folder) {
@@ -407,7 +410,8 @@ final class ViewerModel: ObservableObject {
     /// Lists the opened image's folder in the background and adds the other images.
     /// Nothing changes if another image was opened meanwhile. If the opened image was removed meanwhile (moved to the
     /// Trash, or found missing or unreadable), the folder's other images are shown, starting with the one after it
-    private func listOpenedFolderInBackground(_ folder: URL, opened url: URL, checked: FileStamp) {
+    /// - Parameter caseSensitive: Whether names in the folder are case-sensitive, as read when the image was opened
+    private func listOpenedFolderInBackground(_ folder: URL, opened url: URL, checked: FileStamp, caseSensitive: Bool) {
         let generation = openGeneration
         Task { [weak self] in
             let links = self?.listedLinkNames ?? []
@@ -419,7 +423,8 @@ final class ViewerModel: ObservableObject {
             if let listing, self.currentURL == url {
                 // Keep the rotation set while the folder was being listed (also when the image was renamed meanwhile)
                 let turns = self.rotations[url]
-                self.applyOpenedListing(listing, opened: url, checked: checked, identifier: self.fileIdentifiers[url])
+                self.applyOpenedListing(listing, opened: url, checked: checked, caseSensitive: caseSensitive,
+                                        identifier: self.fileIdentifiers[url])
                 if let turns, let current = self.currentURL {
                     self.rotations[current] = turns
                     if current != url { self.rotations[url] = nil }
@@ -469,10 +474,12 @@ final class ViewerModel: ObservableObject {
     /// (see `FileStamp`), so a file that took a checked one's name meanwhile is checked again
     /// - Parameter checked: The file whose content was checked when it was opened. It counts as checked only if the
     ///   listing records that same file (another may have taken its name meanwhile, e.g. while listing a network folder)
+    /// - Parameter caseSensitive: Whether names in the folder are case-sensitive, as read when the image was opened
+    ///   (not asked again here: for a file server, that would wait on it on the main actor)
     /// - Parameter identifier: The opened file's identifier read when it was opened, for a folder listed in the
     ///   background: if the image was renamed meanwhile, it's shown under its new name (found as a folder reread would)
     /// (internal so tests can use it)
-    func applyOpenedListing(_ listing: FolderListing?, opened url: URL, checked: FileStamp,
+    func applyOpenedListing(_ listing: FolderListing?, opened url: URL, checked: FileStamp, caseSensitive: Bool,
                             identifier: UInt64? = nil) {
         let name = url.lastPathComponent
         let all = listing?.files ?? []
@@ -491,7 +498,7 @@ final class ViewerModel: ObservableObject {
         // there and still open the same file (also after it was saved over, under a new identifier). On a case-sensitive
         // disk a name differing only in case is another file, perhaps one removed from the list, so it isn't taken
         // (a name written with accents composed differently is still found above: Swift compares those as equal)
-        if found == nil, !namesAreCaseSensitive(url.deletingLastPathComponent()) {
+        if found == nil, !caseSensitive {
             found = all.first { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
         }
         // The opened image is listed again even if it had been removed, under the name the listing gives it
