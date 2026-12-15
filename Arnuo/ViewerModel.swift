@@ -70,6 +70,7 @@ final class ViewerModel: ObservableObject {
                 compareSelection.removeAll { !files.contains($0) }
                 if compareSelection.count < 2 { compareSelection = [] }
             }
+            if files.isEmpty { showSavedCopyIfPending() }
         }
     }
     /// Each image's modification date, used to notice overwrites with the same name and remake thumbnails
@@ -241,6 +242,9 @@ final class ViewerModel: ObservableObject {
     var discardEditsConfirmation: (() -> Bool)?
     /// Whether the app quits once the edited copy being written is saved (quitting was asked meanwhile)
     var quitsAfterSaving = false
+    /// The edited copy just saved, opened if the list empties before `until` (system uptime) after the editor closed.
+    /// See finishSavingEditedCopy
+    var savedCopyToShow: (url: URL, until: TimeInterval)?
     /// Answers a postponed request to quit (nil answers the app). Tests set it to see the answer
     var answerTermination: ((Bool) -> Void)?
 
@@ -254,6 +258,7 @@ final class ViewerModel: ObservableObject {
     @discardableResult
     func open(url: URL) -> Bool {
         let url = url.standardizedFileURL
+        savedCopyToShow = nil   // Opening an image replaces what would have been shown after saving
         // When opened from Finder, it may arrive at both the AppDelegate and SwiftUI (onOpenURL)
         let now = ProcessInfo.processInfo.systemUptime
         if let last = lastOpened, last.url == url, now - last.time < 1 { return true }
@@ -869,6 +874,7 @@ final class ViewerModel: ObservableObject {
     /// Closes all open images and stops watching the folder and the background checks.
     /// Used to clean up after tests (so no warnings about missing images appear after the test folder is removed)
     func close() {
+        savedCopyToShow = nil
         stopSlideshow(exitsFullScreen: false)
         folderWatcher?.cancel()
         folderWatcher = nil
