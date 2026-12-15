@@ -139,15 +139,12 @@ extension ViewerModel {
     /// When saving the edited image finishes. If saved, ends that editing.
     /// If the editing that started the save was already closed and another one started, that one isn't closed.
     /// If no image is left to return to, the saved copy is opened, rather than leaving an empty window
-    /// (internal so tests can use it). That's when the list was emptied (e.g. the original's disk was ejected while
-    /// editing) and also when every listed image is gone from the disk: while editing, the shown original stays listed
-    /// after it's deleted, and only the check after closing the editor removes it, later, in the background.
-    /// An only image renamed while editing looks gone here too, so the copy is opened rather than the renamed original
+    /// (internal so tests can use it). See isNothingLeftAfterEditing(_:)
     /// - Parameter destination: Where the copy was written
     func finishSavingEditedCopy(_ session: EditSession, saved: Bool, destination: URL? = nil) {
         session.isSaving = false
         if saved, editSession === session {
-            let nothingLeft = files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }
+            let nothingLeft = isNothingLeftAfterEditing(session)
             endEditing()
             if nothingLeft, !quitsAfterSaving, let destination { open(url: destination) }
         }
@@ -156,5 +153,20 @@ extension ViewerModel {
             quitsAfterSaving = false
             (answerTermination ?? { NSApp.reply(toApplicationShouldTerminate: $0) })(saved)
         }
+    }
+
+    /// Whether closing the editor would leave no image to show. Decided before it closes: while editing, the shown
+    /// original stays listed after it's deleted, and only the check after closing removes it, later, in the background.
+    /// - The list is empty (e.g. the original's disk was ejected while editing)
+    /// - Or the original is gone (deleted, or moved to the Trash) and nothing else is listed, or its folder is gone too.
+    ///   The original is found through the file kept open while editing, so a rename isn't taken for a deletion
+    ///   (closing the editor then shows the renamed original). Only the original and the folder are checked, not every
+    ///   listed image: on a disconnected network folder, each check can wait a long time on the main actor
+    private func isNothingLeftAfterEditing(_ session: EditSession) -> Bool {
+        if files.isEmpty { return true }
+        if let original = session.original.currentURL, !Self.isInTrash(original) { return false }
+        if files.count == 1 { return true }
+        guard let watchedFolder else { return false }
+        return !FileManager.default.fileExists(atPath: watchedFolder.path)
     }
 }
