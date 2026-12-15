@@ -138,7 +138,9 @@ final class CanvasView: NSView {
     /// Whether an animated image (GIF, APNG, WebP) is playing
     var isAnimating: Bool { isFrameAnimationRunning }
     /// How many animation frames have been shown since the current image was set.
-    /// Lets tests check that frames keep arriving, which isAnimating alone can't show
+    /// Lets tests check that frames keep arriving, which isAnimating alone can't show.
+    /// Only CanvasView+Animation (on showing a frame) and apply (on a new image) write it; others only read it.
+    /// It can't be private(set), as the writer is in another file
     var shownFrameCount = 0
 
     /// Whether to pause animated images (e.g. while hidden under the editor).
