@@ -208,7 +208,11 @@ extension CanvasView {
     /// Resets the position moved by a swipe right away. A swipe still in progress (e.g. one whose end never arrived
     /// when another image appears) is over: the rest of its gesture is ignored, and pinching zooms again
     func resetSwipe() {
-        if swipe.gestureMode == .swipe { swipe.gestureMode = .abandoned }
+        if swipe.gestureMode == .swipe {
+            swipe.gestureMode = .abandoned
+            // Nor does the momentum after the fingers lift zoom the new image (as after a swipe that ended)
+            swipe.ignoresMomentum = true
+        }
         swipe.settleTimer?.invalidate()
         swipe.settleTimer = nil
         guard swipe.offset != 0 else { return }

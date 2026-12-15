@@ -169,6 +169,7 @@ struct FolderValidationTests {
     func otherFileInOtherCaseStaysRemoved() {
         // A listing as a case-sensitive folder gives it: C.png was opened, and while the folder was being listed it was
         // renamed to d.png. c.png is another file, removed from the list before
+        model.namesAreCaseSensitive = { _ in true }
         let dir = URL(fileURLWithPath: "/Volumes/Share/Photos")
         let a = dir.appendingPathComponent("a.png"), c = dir.appendingPathComponent("c.png")
         let d = dir.appendingPathComponent("d.png"), opened = dir.appendingPathComponent("C.png")
@@ -187,6 +188,34 @@ struct FolderValidationTests {
         #expect(model.rejectedFiles[c] != nil)
         #expect(model.currentURL == opened)
         #expect(names == ["a.png", "C.png"])
+    }
+
+    @Test("On a case-insensitive disk, an image opened in other letter case is found after it was saved over")
+    func otherCaseFoundAfterSaveOver() {
+        // C.png was opened (identifier 3); while the folder was being listed, c.png was saved over under a new identifier
+        model.namesAreCaseSensitive = { _ in false }
+        let dir = URL(fileURLWithPath: "/Volumes/Share/Photos")
+        let a = dir.appendingPathComponent("a.png"), c = dir.appendingPathComponent("c.png")
+        let now = Date()
+        let listing = FolderListing(files: [a, c], dates: [a: now, c: now], identifiers: [a: 1, c: 4])
+        model.applyOpenedListing(listing, opened: dir.appendingPathComponent("C.png"),
+                                 checked: FileStamp(date: now, identifier: 3), identifier: 3)
+        #expect(names == ["a.png", "c.png"])
+        #expect(model.currentURL == c)
+    }
+
+    @Test("On a case-insensitive disk, a removed image opened in other letter case is listed again without identifiers")
+    func otherCaseListedAgainWithoutIdentifiers() {
+        model.namesAreCaseSensitive = { _ in false }
+        let dir = URL(fileURLWithPath: "/Volumes/Share/Photos")
+        let a = dir.appendingPathComponent("a.png"), c = dir.appendingPathComponent("c.png")
+        let now = Date()
+        model.rejectedFiles[c] = now
+        model.applyOpenedListing(FolderListing(files: [a, c], dates: [a: now, c: now]),
+                                 opened: dir.appendingPathComponent("C.png"), checked: FileStamp(date: now))
+        #expect(model.rejectedFiles[c] == nil)
+        #expect(names == ["a.png", "c.png"])
+        #expect(model.currentURL == c)
     }
 
     /// Notes the warnings shown from now on, instead of showing them

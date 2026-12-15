@@ -1272,10 +1272,8 @@ final class CanvasView: NSView {
     }
 
     override func magnify(with event: NSEvent) {
-        // A new pinch calls off a swipe whose end never arrived (e.g. a sheet took the events mid-gesture);
-        // otherwise pinching would stay ignored until the next two-finger scroll
-        if event.phase.contains(.began) { abandonSwipe() }
-        // Not during a swipe: a slight pinch while swiping would zoom an image that is moved aside
+        // Not during a swipe: a slight pinch while swiping would cancel it, and zoom an image that is moved aside.
+        // A swipe whose end never arrived is ended by the next scroll gesture or the next image appearing
         guard !isSwiping else { return }
         zoom(by: 1 + event.magnification, anchor: convert(event.locationInWindow, from: nil), animated: false)
     }

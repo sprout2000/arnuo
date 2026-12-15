@@ -317,14 +317,13 @@ final class ViewerModel: ObservableObject {
         if Self.isSymbolicLink(url) { listedLinkNames.insert(name) }
         // An image the user opened is listed again, even if it had been removed from the list
         rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
-        // Also one removed under a name in another letter case, if it's the same file (as a path typed by hand opens it
-        // on the usual case-insensitive disks). Done here, not only where the listing finds it (applyOpenedListing), so
-        // it's listed again also when the folder can't be listed now and is reread later. Compared by file identifier,
-        // so on a case-sensitive disk another file differing only in case stays removed
-        if let identifier = opened.identifier {
-            rejectedFiles = rejectedFiles.filter { removed, _ in
-                removed.lastPathComponent.compare(name, options: .caseInsensitive) != .orderedSame
-                    || Self.fileIdentifier(of: removed) != identifier
+        // Also one removed under a name in another letter case on the usual case-insensitive disks, where a path typed
+        // by hand opens the same file (on a case-sensitive disk it's another file, which stays removed). Done here, not
+        // only where the listing finds it (applyOpenedListing), so it's listed again also when the folder can't be
+        // listed now and is reread later
+        if !namesAreCaseSensitive(folder) {
+            rejectedFiles = rejectedFiles.filter {
+                $0.key.lastPathComponent.compare(name, options: .caseInsensitive) != .orderedSame
             }
         }
 
@@ -360,6 +359,17 @@ final class ViewerModel: ObservableObject {
     /// Whether the opened image's folder is listed in the background (folders on network volumes, such as file servers).
     /// Folders on the Mac and external disks are listed right away. Tests replace it
     var listsFolderInBackground: (URL) -> Bool = { !ViewerModel.isOnLocalVolume($0) }
+
+    /// Whether names in the folder are case-sensitive, so `C.png` and `c.png` are two files. Tests replace it
+    var namesAreCaseSensitive: (URL) -> Bool = { ViewerModel.namesAreCaseSensitive(in: $0) }
+
+    /// Whether the folder's volume tells names apart by letter case. If it can't be told, not: the usual setting on
+    /// Mac disks and file servers. Read afresh: a URL keeps the resource values it read before
+    nonisolated static func namesAreCaseSensitive(in folder: URL) -> Bool {
+        let fresh = URL(fileURLWithPath: folder.path)
+        return (try? fresh.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?
+            .volumeSupportsCaseSensitiveNames ?? false
+    }
 
     /// Set by tests to note the warnings `showWarning` would show, instead of showing them (a sheet, or a dialog that
     /// waits for a click, would hold up the tests)
@@ -477,20 +487,12 @@ final class ViewerModel: ObservableObject {
                                                       identifiers: identifiers))
             found = tracker.location(of: url)
         }
-        // Last, ignoring letter case and how accents are written: a path typed by hand can differ from the name on the
-        // usual case-insensitive disks, and still open the same file. Only that same file is taken (by its identifier),
-        // so on a case-sensitive disk another file differing only in case, perhaps one removed from the list, isn't
-        if found == nil {
-            found = all.first { candidate in
-                guard candidate.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame else {
-                    return false
-                }
-                // Without both identifiers it can't be told apart: only an image still in the list
-                guard let opened = checked.identifier ?? identifier, let listed = identifiers[candidate] else {
-                    return rejectedFiles[candidate] == nil
-                }
-                return listed == opened
-            }
+        // Last, ignoring letter case, on the usual case-insensitive disks: a path typed by hand can differ from the name
+        // there and still open the same file (also after it was saved over, under a new identifier). On a case-sensitive
+        // disk a name differing only in case is another file, perhaps one removed from the list, so it isn't taken
+        // (a name written with accents composed differently is still found above: Swift compares those as equal)
+        if found == nil, !namesAreCaseSensitive(url.deletingLastPathComponent()) {
+            found = all.first { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
         }
         // The opened image is listed again even if it had been removed, under the name the listing gives it
         if let found { rejectedFiles[found] = nil }
