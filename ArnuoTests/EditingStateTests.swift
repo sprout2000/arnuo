@@ -290,6 +290,22 @@ struct EditingStateTests {
         #expect(model.currentURL?.resolvingSymlinksInPath() == saved.resolvingSymlinksInPath())
     }
 
+    @Test("If the only listed image was deleted while editing, the saved copy is opened")
+    func finishingSaveOpensCopyWhenOriginalIsGone() throws {
+        let other = try TemporaryFolder()
+        let original = try other.writeImage("only.png")
+        other.closesBeforeRemoval(model)
+        model.open(url: original)
+        model.startEditing()
+        let session = try #require(model.editSession)
+        try FileManager.default.removeItem(at: original)
+        let saved = try folder.writeImage("only-edited.png")
+        session.isSaving = true
+        model.finishSavingEditedCopy(session, saved: true, destination: saved)
+        #expect(!model.isEditing)
+        #expect(model.currentURL?.resolvingSymlinksInPath() == saved.resolvingSymlinksInPath())
+    }
+
     @Test("If saving fails, editing can continue")
     func failedSaveKeepsEditing() throws {
         model.startEditing()

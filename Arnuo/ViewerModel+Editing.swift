@@ -138,14 +138,18 @@ extension ViewerModel {
 
     /// When saving the edited image finishes. If saved, ends that editing.
     /// If the editing that started the save was already closed and another one started, that one isn't closed.
-    /// If no image is left to return to (e.g. the original's disk was ejected while editing, which empties the list),
-    /// the saved copy is opened, rather than leaving an empty window (internal so tests can use it)
+    /// If no image is left to return to, the saved copy is opened, rather than leaving an empty window
+    /// (internal so tests can use it). That's when the list was emptied (e.g. the original's disk was ejected while
+    /// editing) and also when every listed image is gone from the disk: while editing, the shown original stays listed
+    /// after it's deleted, and only the check after closing the editor removes it, later, in the background.
+    /// An only image renamed while editing looks gone here too, so the copy is opened rather than the renamed original
     /// - Parameter destination: Where the copy was written
     func finishSavingEditedCopy(_ session: EditSession, saved: Bool, destination: URL? = nil) {
         session.isSaving = false
         if saved, editSession === session {
+            let nothingLeft = files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }
             endEditing()
-            if files.isEmpty, !quitsAfterSaving, let destination { open(url: destination) }
+            if nothingLeft, !quitsAfterSaving, let destination { open(url: destination) }
         }
         // Quitting was asked while writing: quit now if it was saved
         if quitsAfterSaving {
