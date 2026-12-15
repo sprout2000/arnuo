@@ -99,7 +99,11 @@ final class ViewerModel: ObservableObject {
         showSettings || showResize || textRecognitionTarget != nil || viewerWindow?.attachedSheet != nil
     }
     /// The image being edited and its edits (nil if not editing)
-    @Published var editSession: EditSession?
+    @Published var editSession: EditSession? {
+        // A session that ended stops copying its original aside in the background, so that copy doesn't keep
+        // the original's disk in use (and can't be ejected) after editing is over
+        didSet { if oldValue !== editSession { oldValue?.original.stopPreparing() } }
+    }
     /// The apps listed in Open With (per extension; remembered briefly so they aren't looked up every time the menu is drawn)
     var openWithApplicationsCache: [String: (apps: [URL], date: Date)] = [:]
     /// Each image's on-screen rotation (in 90° steps). The files themselves aren't changed

@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Arnuo
 
@@ -49,7 +50,7 @@ struct OriginalFileTests {
     func usesPreparedCopyOnEject() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png", width: 40, height: 20)
-        let original = OriginalFile(url: url)
+        let original = OriginalFile(url: url, settleTime: 0)   // Just written: copy it without waiting
         let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
 
         original.makePreparedCopy()
@@ -66,7 +67,7 @@ struct OriginalFileTests {
     func copiesAgainIfChanged() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png", width: 40, height: 20)
-        let original = OriginalFile(url: url)
+        let original = OriginalFile(url: url, settleTime: 0)   // Just written: copy it without waiting
         let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
 
         original.makePreparedCopy()
@@ -80,6 +81,109 @@ struct OriginalFileTests {
         #expect(original.release(ifOn: volume) == .released)
         let source = try #require(original.readableURL())
         #expect(try Data(contentsOf: source.url) == Data(contentsOf: url))
+    }
+
+    @Test("An eject waits for a copy being made in the background to end and close its descriptor, then uses it")
+    func ejectWaitsForCopyInProgress() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url, settleTime: 0)
+        let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
+
+        // Pause the background copy after its first piece
+        let paused = DispatchSemaphore(value: 0), resume = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            original.makePreparedCopy { paused.signal(); _ = resume.wait(timeout: .now() + 5) }
+        }
+        try #require(paused.wait(timeout: .now() + 5) == .success)
+        #expect(original.isMakingCopy)
+
+        // The eject, asked for meanwhile, doesn't go ahead while the copy still has the file open
+        let result = OSAllocatedUnfairLock<OriginalFile.Release?>(initialState: nil)
+        let ejected = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            let release = original.release(ifOn: volume)
+            result.withLock { $0 = release }
+            ejected.signal()
+        }
+        Thread.sleep(forTimeInterval: 0.2)
+        #expect(result.withLock { $0 } == nil)
+
+        resume.signal()
+        #expect(ejected.wait(timeout: .now() + 5) == .success)
+        #expect(result.withLock { $0 } == .released)
+        #expect(!original.isMakingCopy)
+        #expect(!original.hasPreparedCopy)   // Taken for the eject
+        let source = try #require(original.readableURL())
+        #expect(!source.isTemporary)
+        #expect(try Data(contentsOf: source.url) == Data(contentsOf: url))
+    }
+
+    @Test("When editing ends, a copy being made in the background stops, isn't kept, and no new one starts")
+    func stoppingEndsCopyInProgress() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url, copyRoot: try folder.makeFolder("copies"), settleTime: 0)
+
+        original.makePreparedCopy { original.stopPreparing() }
+        #expect(!original.isMakingCopy)
+        #expect(!original.hasPreparedCopy)
+        // The copy stopped part way was removed
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.file("copies").path).isEmpty)
+
+        original.makePreparedCopy()
+        #expect(!original.hasPreparedCopy)
+    }
+
+    @Test("A file changed too recently isn't copied ahead yet (a same-size rewrite could keep a coarse modification time)")
+    func recentlyChangedFileWaits() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url, settleTime: 10)
+
+        let wait = try #require(original.makePreparedCopy())
+        #expect(wait > 0 && wait <= 10)
+        #expect(!original.hasPreparedCopy)
+
+        // Once its last change is old enough, it's copied
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: url.path)
+        #expect(original.makePreparedCopy() == nil)
+        #expect(original.hasPreparedCopy)
+    }
+
+    @Test("A copy isn't kept if the file changed while it was being copied")
+    func changeDuringCopyIsNotKept() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url, copyRoot: try folder.makeFolder("copies"), settleTime: 0)
+
+        var changed = false
+        original.makePreparedCopy {
+            // Changed in place in the middle of the copy (the open file sees it). Only once, or the copy never ends
+            guard !changed, let handle = try? FileHandle(forWritingTo: url) else { return }
+            changed = true
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: Data([1, 2, 3, 4]))
+            try? handle.close()
+        }
+        #expect(!original.hasPreparedCopy)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.file("copies").path).isEmpty)
+    }
+
+    @Test("Ending editing stops its original from being copied aside in the background")
+    @MainActor
+    func endingEditingStopsPreparing() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -60)], ofItemAtPath: url.path)
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        let session = EditSession(url: url, quarterTurns: 0)
+        model.editSession = session
+
+        model.endEditing(checksImage: false)
+        session.original.makePreparedCopy()
+        #expect(!session.original.hasPreparedCopy)
     }
 
     @Test("When its disk is ejected, the contents are copied before closing, and saving still works afterward")
