@@ -315,8 +315,9 @@ final class ViewerModel: ObservableObject {
         }
         // An image opened through a symbolic link is listed (other links in the folder aren't)
         if Self.isSymbolicLink(url) { listedLinkNames.insert(name) }
-        // An image the user opened is listed again, even if it had been removed from the list
-        rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
+        // An image the user opened is listed again, even if it had been removed from the list. Letter case is ignored,
+        // as the listing finds the opened image (a name typed by hand can differ in case and still open the same file)
+        rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent.compare(name, options: .caseInsensitive) != .orderedSame }
 
         // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1

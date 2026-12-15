@@ -121,6 +121,27 @@ struct FolderValidationTests {
         #expect(model.validatedFiles[c]?.date == sameDate)
     }
 
+    @Test("A removed image opened again under a name in another letter case is listed again, also after a reread")
+    func rejectedImageReopenedInOtherCaseIsListed() async throws {
+        model.open(url: folder.file("a.png"))
+        try await waitUntil { model.files.count == 2 }
+        // c.png is removed from the list, as when it couldn't be moved to the Trash
+        let listing = try #require(ViewerModel.listFolder(folder.url))
+        let c = try #require(listing.files.first { $0.lastPathComponent == "c.png" })
+        model.rejectedFiles[c] = listing.dates[c] ?? .distantPast
+        model.applyFolderListing(listing)
+        #expect(names == ["a.png"])
+
+        // Typed by hand as C.png (the same file on the usual case-insensitive disks)
+        model.open(url: folder.file("C.png"))
+        #expect(model.rejectedFiles[c] == nil)
+        #expect(names == ["a.png", "c.png"])
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        #expect(names == ["a.png", "c.png"])
+    }
+
     /// Notes the warnings shown from now on, instead of showing them
     private func noteWarnings() -> WarningLog {
         let log = WarningLog()

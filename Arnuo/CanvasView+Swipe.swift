@@ -73,6 +73,7 @@ extension CanvasView {
         guard !event.phase.isEmpty, event.hasPreciseScrollingDeltas else { return false }
 
         if event.phase.contains(.began) {
+            abandonSwipe()
             swipe.ignoresMomentum = false
             swipe.gestureTravel = .zero
             swipe.gestureMode = canSwipe ? .undecided : .zoom
@@ -165,6 +166,13 @@ extension CanvasView {
             pendingSlide = nil
             settleSwipeBack()
         }
+    }
+
+    /// Returns a swipe whose end never arrived (e.g. a sheet took the events mid-gesture) to its place.
+    /// Otherwise the image would stay moved aside, and once zoomed in no swipe could start to clear it
+    func abandonSwipe() {
+        guard swipe.gestureMode == .swipe else { return }
+        endSwipe(cancelled: true)
     }
 
     /// Cancels the swipe and returns the image to its original position
