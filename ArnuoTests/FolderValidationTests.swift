@@ -142,6 +142,30 @@ struct FolderValidationTests {
         #expect(names == ["a.png", "c.png"])
     }
 
+    @Test("On a case-sensitive disk, opening an image doesn't list again a removed file differing only in letter case")
+    func otherFileInOtherCaseStaysRemoved() {
+        // A listing as a case-sensitive folder gives it: C.png was opened, and while the folder was being listed it was
+        // renamed to d.png. c.png is another file, removed from the list before
+        let dir = URL(fileURLWithPath: "/Volumes/Share/Photos")
+        let a = dir.appendingPathComponent("a.png"), c = dir.appendingPathComponent("c.png")
+        let d = dir.appendingPathComponent("d.png"), opened = dir.appendingPathComponent("C.png")
+        let now = Date()
+        model.rejectedFiles[c] = now
+        let listing = FolderListing(files: [a, c, d], dates: [a: now, c: now, d: now],
+                                    identifiers: [a: 1, c: 2, d: 3])
+        model.applyOpenedListing(listing, opened: opened, checked: FileStamp(date: now, identifier: 3), identifier: 3)
+        #expect(model.rejectedFiles[c] != nil)
+        #expect(model.currentURL == d)
+        #expect(names == ["a.png", "d.png"])
+
+        // Deleted instead: the opened image is shown alone with the others, c.png still left out
+        model.applyOpenedListing(FolderListing(files: [a, c], dates: [a: now, c: now], identifiers: [a: 1, c: 2]),
+                                 opened: opened, checked: FileStamp(date: now, identifier: 3), identifier: 3)
+        #expect(model.rejectedFiles[c] != nil)
+        #expect(model.currentURL == opened)
+        #expect(names == ["a.png", "C.png"])
+    }
+
     /// Notes the warnings shown from now on, instead of showing them
     private func noteWarnings() -> WarningLog {
         let log = WarningLog()
