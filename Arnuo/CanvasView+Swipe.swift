@@ -169,8 +169,9 @@ extension CanvasView {
     }
 
     /// Returns a swipe whose end never arrived (e.g. a sheet took the events mid-gesture) to its place.
-    /// Otherwise the image would stay moved aside, and once zoomed in no swipe could start to clear it
-    func abandonSwipe() {
+    /// Called when the next gesture begins, also one that can't swipe (e.g. zoomed in): otherwise the image would stay
+    /// moved aside. Not on zooming, as a slight pinch during a live swipe would cancel it and zoom with its remaining movement
+    private func abandonSwipe() {
         guard swipe.gestureMode == .swipe else { return }
         endSwipe(cancelled: true)
     }
