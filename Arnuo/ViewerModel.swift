@@ -316,8 +316,17 @@ final class ViewerModel: ObservableObject {
         // An image opened through a symbolic link is listed (other links in the folder aren't)
         if Self.isSymbolicLink(url) { listedLinkNames.insert(name) }
         // An image the user opened is listed again, even if it had been removed from the list
-        // (one opened under a name in another letter case is found in the listing, in applyOpenedListing)
         rejectedFiles = rejectedFiles.filter { $0.key.lastPathComponent != name }
+        // Also one removed under a name in another letter case, if it's the same file (as a path typed by hand opens it
+        // on the usual case-insensitive disks). Done here, not only where the listing finds it (applyOpenedListing), so
+        // it's listed again also when the folder can't be listed now and is reread later. Compared by file identifier,
+        // so on a case-sensitive disk another file differing only in case stays removed
+        if let identifier = opened.identifier {
+            rejectedFiles = rejectedFiles.filter { removed, _ in
+                removed.lastPathComponent.compare(name, options: .caseInsensitive) != .orderedSame
+                    || Self.fileIdentifier(of: removed) != identifier
+            }
+        }
 
         // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1
@@ -452,26 +461,42 @@ final class ViewerModel: ObservableObject {
     ///   listing records that same file (another may have taken its name meanwhile, e.g. while listing a network folder)
     /// - Parameter identifier: The opened file's identifier read when it was opened, for a folder listed in the
     ///   background: if the image was renamed meanwhile, it's shown under its new name (found as a folder reread would)
-    private func applyOpenedListing(_ listing: FolderListing?, opened url: URL, checked: FileStamp,
-                                    identifier: UInt64? = nil) {
+    /// (internal so tests can use it)
+    func applyOpenedListing(_ listing: FolderListing?, opened url: URL, checked: FileStamp,
+                            identifier: UInt64? = nil) {
         let name = url.lastPathComponent
-        // By the exact name first, then ignoring letter case and how accents are written (a path typed by hand
-        // can differ from the name on the usual case-insensitive disks, and still open the same file; on a
-        // case-sensitive disk the exact name is found first, so another file differing only in case isn't taken)
-        func opened(in files: [URL]) -> Int? {
-            files.firstIndex { $0.lastPathComponent == name }
-                ?? files.firstIndex { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
+        let all = listing?.files ?? []
+        let identifiers = listing?.identifiers ?? [:]
+        // The opened image in the listing: by its exact name first
+        var found = all.first { $0.lastPathComponent == name }
+        // Then, for a folder listed in the background, under the name it was renamed to meanwhile
+        // (among the images not removed from the list, as a folder reread would find it)
+        if found == nil, let identifier, listing != nil {
+            let tracker = FileTracker(from: ListedFiles(files: [url], identifiers: [url: identifier]),
+                                      to: ListedFiles(files: all.filter { rejectedFiles[$0] == nil },
+                                                      identifiers: identifiers))
+            found = tracker.location(of: url)
+        }
+        // Last, ignoring letter case and how accents are written: a path typed by hand can differ from the name on the
+        // usual case-insensitive disks, and still open the same file. Only that same file is taken (by its identifier),
+        // so on a case-sensitive disk another file differing only in case, perhaps one removed from the list, isn't
+        if found == nil {
+            found = all.first { candidate in
+                guard candidate.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame else {
+                    return false
+                }
+                // Without both identifiers it can't be told apart: only an image still in the list
+                guard let opened = checked.identifier ?? identifier, let listed = identifiers[candidate] else {
+                    return rejectedFiles[candidate] == nil
+                }
+                return listed == opened
+            }
         }
         // The opened image is listed again even if it had been removed, under the name the listing gives it
-        if let listed = listing?.files, let found = opened(in: listed) { rejectedFiles[listed[found]] = nil }
-        var list = (listing?.files ?? []).filter { rejectedFiles[$0] == nil }
+        if let found { rejectedFiles[found] = nil }
+        var list = all.filter { rejectedFiles[$0] == nil }
         var dates = listing?.dates ?? [:]
-        var i = opened(in: list)
-        if i == nil, let identifier, let listing {
-            let tracker = FileTracker(from: ListedFiles(files: [url], identifiers: [url: identifier]),
-                                      to: ListedFiles(files: list, identifiers: listing.identifiers))
-            if let renamed = tracker.location(of: url) { i = list.firstIndex(of: renamed) }
-        }
+        var i = found.flatMap { list.firstIndex(of: $0) }
         if i == nil {
             // If the folder can't be listed (e.g. because of the sandbox), show the image alone
             list.append(url)

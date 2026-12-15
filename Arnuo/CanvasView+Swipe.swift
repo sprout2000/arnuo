@@ -21,8 +21,10 @@ struct SwipeState {
     fileprivate var neighborPreviews: [Int: NeighborPreview] = [:]
 }
 
-/// Whether one two-finger gesture is treated as zooming or as a swipe
-private enum ScrollGestureMode { case undecided, zoom, swipe }
+/// Whether one two-finger gesture is treated as zooming or as a swipe.
+/// abandoned: a swipe that was called off mid-gesture (by zooming, or a new image appearing). The rest of that gesture
+/// is ignored until the fingers lift, so they don't go on to zoom an image they were swiping
+private enum ScrollGestureMode { case undecided, zoom, swipe, abandoned }
 
 /// The previous or next image (thumbnail) shown alongside during a swipe
 private struct NeighborPreview {
@@ -86,6 +88,9 @@ extension CanvasView {
         switch swipe.gestureMode {
         case .zoom:
             return false
+        case .abandoned:
+            if ending { swipe.gestureMode = .zoom }
+            return true
         case .undecided:
             // Wait for a little movement: horizontal makes it a swipe, vertical makes it zooming
             swipe.gestureTravel.width += event.scrollingDeltaX
@@ -177,6 +182,8 @@ extension CanvasView {
     func abandonSwipe() {
         guard isSwiping else { return }
         endSwipe(cancelled: true)
+        // Fingers still on the trackpad would otherwise zoom with the rest of the gesture
+        swipe.gestureMode = .abandoned
     }
 
     /// Cancels the swipe and returns the image to its original position
@@ -198,8 +205,10 @@ extension CanvasView {
         swipe.settleTimer = timer
     }
 
-    /// Resets the position moved by a swipe right away
+    /// Resets the position moved by a swipe right away. A swipe still in progress (e.g. one whose end never arrived
+    /// when another image appears) is over: the rest of its gesture is ignored, and pinching zooms again
     func resetSwipe() {
+        if swipe.gestureMode == .swipe { swipe.gestureMode = .abandoned }
         swipe.settleTimer?.invalidate()
         swipe.settleTimer = nil
         guard swipe.offset != 0 else { return }
