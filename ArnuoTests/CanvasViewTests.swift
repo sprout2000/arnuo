@@ -434,7 +434,13 @@ struct CanvasViewTests {
         let url = try writeGIF(folder.file("slow.gif"), delay: 1)
         let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
         canvas.source = .init(url: url, modified: nil)
-        for _ in 0..<250 where canvas.shownFrameCount == 0 {
+        // The last time the first frame was seen not yet shown: it appeared after this, so its second ends after
+        // this plus one second. Under load, waking up can take long enough to use up most of that second
+        var notYetShownAt = ProcessInfo.processInfo.systemUptime
+        for _ in 0..<250 {
+            let now = ProcessInfo.processInfo.systemUptime
+            if canvas.shownFrameCount > 0 { break }
+            notYetShownAt = now
             try await Task.sleep(for: .milliseconds(20))
         }
         let shown = canvas.shownFrameCount
@@ -443,8 +449,11 @@ struct CanvasViewTests {
         canvas.isAnimationPaused = true
         canvas.isAnimationPaused = false
         // The frame on screen still has most of its second: the next one doesn't come right away
+        // (checked only while that second surely isn't up, which a slow wake-up can't promise)
         try await Task.sleep(for: .milliseconds(300))
-        #expect(canvas.shownFrameCount == shown)
+        if ProcessInfo.processInfo.systemUptime - notYetShownAt < 0.9 {
+            #expect(canvas.shownFrameCount == shown)
+        }
         // ...but it does come once that time is up
         for _ in 0..<100 where canvas.shownFrameCount == shown {
             try await Task.sleep(for: .milliseconds(20))
