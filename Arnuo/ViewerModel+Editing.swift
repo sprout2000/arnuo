@@ -11,7 +11,6 @@ extension ViewerModel {
     func startEditing() {
         guard canExport, !isSheetShown, let url = currentURL else { return }
         closeExif()
-        savedCopyToShow = nil
         editSession = EditSession(url: url, quarterTurns: currentRotation)
         // The original is kept open while editing, so let it be closed when its external disk is ejected
         VolumeUnmountWatcher.shared.start()
@@ -121,9 +120,9 @@ extension ViewerModel {
                 EditRenderer.export(from: source, settings: settings, to: destination, format: format,
                                     previewMask: previewMask?.cgImage)
             } ?? false
-        }, completion: { [weak self, weak session] saved, destination in
+        }, completion: { [weak self, weak session] saved in
             guard let self, let session else { return }
-            self.finishSavingEditedCopy(session, saved: saved, destination: destination)
+            self.finishSavingEditedCopy(session, saved: saved)
         })
     }
 
@@ -138,42 +137,15 @@ extension ViewerModel {
     }
 
     /// When saving the edited image finishes. If saved, ends that editing.
-    /// If the editing that started the save was already closed and another one started, that one isn't closed.
-    /// If no image is left to return to, the saved copy is opened, rather than leaving an empty window (internal so tests can use it).
-    /// What's left is decided by what happens, not guessed beforehand: while editing, a deleted, moved or renamed original
-    /// (or a folder that was renamed or is gone) stays listed, and only the check after closing the editor and the next
-    /// folder reread sort it out, in the background. So if the list is empty now (e.g. the original's disk was ejected),
-    /// the copy opens now; otherwise it opens if the list empties within savedCopyWindow
-    /// - Parameter destination: Where the copy was written
-    func finishSavingEditedCopy(_ session: EditSession, saved: Bool, destination: URL? = nil) {
+    /// If the editing that started the save was already closed and another one started, that one isn't closed
+    /// (internal so tests can use it)
+    func finishSavingEditedCopy(_ session: EditSession, saved: Bool) {
         session.isSaving = false
-        if saved, editSession === session {
-            if !quitsAfterSaving, let destination {
-                savedCopyToShow = (destination, ProcessInfo.processInfo.systemUptime + Self.savedCopyWindow)
-            }
-            endEditing()
-            if files.isEmpty { showSavedCopyIfPending() }
-        }
+        if saved, editSession === session { endEditing() }
         // Quitting was asked while writing: quit now if it was saved
         if quitsAfterSaving {
             quitsAfterSaving = false
             (answerTermination ?? { NSApp.reply(toApplicationShouldTerminate: $0) })(saved)
-        }
-    }
-
-    /// How long after saving an emptied list still opens the saved copy (seconds). Long enough for the check after
-    /// closing the editor and a folder reread; an image removed later doesn't bring up a copy saved long before
-    static let savedCopyWindow: TimeInterval = 5
-
-    /// Opens the edited copy just saved, if there is one and it's still within savedCopyWindow (called when the list is empty).
-    /// Opened after the change that emptied the list has been handled, not in the middle of it
-    func showSavedCopyIfPending() {
-        guard let pending = savedCopyToShow else { return }
-        savedCopyToShow = nil
-        guard ProcessInfo.processInfo.systemUptime <= pending.until else { return }
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.files.isEmpty, !self.isEditing else { return }
-            self.open(url: pending.url)
         }
     }
 }
