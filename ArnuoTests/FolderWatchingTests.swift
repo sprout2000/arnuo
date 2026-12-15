@@ -116,10 +116,7 @@ struct FolderWatchingTests {
         let before = try #require(model.modificationDates[url])
 
         // Write into the same file (not a new file swapped in), and move its modification date forward
-        let handle = try FileHandle(forWritingTo: url)
-        try handle.seekToEnd()
-        try handle.write(contentsOf: Data([0]))
-        try handle.close()
+        try appendInPlace(url, Data([0]))
         let later = before.addingTimeInterval(60)
         try FileManager.default.setAttributes([.modificationDate: later], ofItemAtPath: url.path)
 

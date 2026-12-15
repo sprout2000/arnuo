@@ -144,12 +144,15 @@ final class OriginalFile: @unchecked Sendable {
         // and keeps the copy in the same step, so that eject can use it
         defer {
             let unused: URL? = lock.withLock {
+                // Whether the file is as it was when the copy began (read before closing the duplicate)
+                let unchanged = made.map { Self.contentStamp(of: reading) == $0.stamp } ?? false
                 close(reading)
                 isCopying = false
                 lock.broadcast()
                 guard let made else { return nil }
-                // Closed for an eject meanwhile (that made its own copy), another copy was made, or editing ended
-                guard descriptor >= 0, preparedCopy == nil, !stopsCopying else { return made.url }
+                // Changed while it was being copied (the copy may mix old and new contents), closed for an eject
+                // meanwhile (that made its own copy), another copy was made, or editing ended
+                guard unchanged, descriptor >= 0, preparedCopy == nil, !stopsCopying else { return made.url }
                 preparedCopy = made
                 return nil
             }
@@ -164,11 +167,6 @@ final class OriginalFile: @unchecked Sendable {
             afterEachPiece()
             return lock.withLock { !stopsCopying }
         }) else { return nil }
-        // Changed while it was being copied: the copy may mix old and new contents
-        guard Self.contentStamp(of: reading) == before else {
-            try? FileManager.default.removeItem(at: copy.deletingLastPathComponent())
-            return nil
-        }
         made = (copy, before)
         return nil
     }
@@ -176,11 +174,6 @@ final class OriginalFile: @unchecked Sendable {
     /// Whether prepareForEject was called (for tests)
     var hasStartedPreparing: Bool {
         lock.withLock { startedPreparing }
-    }
-
-    /// Whether a copy is being made in the background (for tests)
-    var isMakingCopy: Bool {
-        lock.withLock { isCopying }
     }
 
     /// Whether a copy made in the background is ready for an eject (for tests)

@@ -157,3 +157,11 @@ func waitForPreview(_ session: EditSession) async throws {
     }
     try #require(session.preview != nil)
 }
+
+/// Writes bytes onto the end of the same file (not a new file swapped in), as an app editing it in place would
+func appendInPlace(_ url: URL, _ bytes: Data = Data([1, 2, 3, 4])) throws {
+    let handle = try FileHandle(forWritingTo: url)
+    defer { try? handle.close() }
+    try handle.seekToEnd()
+    try handle.write(contentsOf: bytes)
+}
