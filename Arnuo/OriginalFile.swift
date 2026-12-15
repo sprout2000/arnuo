@@ -39,6 +39,13 @@ final class OriginalFile: @unchecked Sendable {
     private var isCopying = false
     /// Set when editing ends: a copy being made in the background stops at its next piece, and no new one starts
     private var stopsCopying = false
+    /// Whether prepareForEject was called (for tests)
+    private var startedPreparing = false
+
+    /// The priority of the copy made in the background. Not utility: its reads would be throttled when the disk is busy,
+    /// and an eject that arrives meanwhile waits for the copy on the main thread (an NSCondition doesn't raise the
+    /// copy's priority while waiting). It starts once the preview has loaded, so it doesn't slow that down
+    private static let preparationQoS = DispatchQoS.QoSClass.userInitiated
 
     /// The open file's size and modification time, to tell whether a copy made earlier still has its contents
     private struct ContentStamp: Equatable {
@@ -88,7 +95,8 @@ final class OriginalFile: @unchecked Sendable {
     /// If the file is on a disk that can be ejected (an external or network disk), copies its contents aside in the
     /// background, so ejecting the disk later only has to close the file (see preparedCopy)
     func prepareForEject() {
-        DispatchQueue.global(qos: .utility).async { [weak self] in
+        lock.withLock { startedPreparing = true }
+        DispatchQueue.global(qos: Self.preparationQoS).async { [weak self] in
             guard let self, let volume = self.volume,
                   let values = try? volume.resourceValues(forKeys: [.volumeIsInternalKey, .volumeIsEjectableKey,
                                                                     .volumeIsRemovableKey, .volumeIsLocalKey]),
@@ -101,7 +109,7 @@ final class OriginalFile: @unchecked Sendable {
     /// Makes the copy for an eject, trying again later (a few times) while the file has changed too recently
     private func prepareCopy(attemptsLeft: Int) {
         guard let wait = makePreparedCopy(), attemptsLeft > 1 else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + wait) { [weak self] in
+        DispatchQueue.global(qos: Self.preparationQoS).asyncAfter(deadline: .now() + wait) { [weak self] in
             self?.prepareCopy(attemptsLeft: attemptsLeft - 1)
         }
     }
@@ -163,6 +171,11 @@ final class OriginalFile: @unchecked Sendable {
         }
         made = (copy, before)
         return nil
+    }
+
+    /// Whether prepareForEject was called (for tests)
+    var hasStartedPreparing: Bool {
+        lock.withLock { startedPreparing }
     }
 
     /// Whether a copy is being made in the background (for tests)

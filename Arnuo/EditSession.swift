@@ -198,8 +198,6 @@ final class EditSession: ObservableObject {
         self.url = url
         originalFormat = ExportFormat.matching(url)
         original = OriginalFile(url: url)
-        // On a disk that can be ejected, copy the original aside in the background, so an eject needn't wait for it
-        original.prepareForEject()
         var initial = EditSettings()
         initial.quarterTurns = ((quarterTurns % 4) + 4) % 4
         initialSettings = initial
@@ -217,6 +215,9 @@ final class EditSession: ObservableObject {
                 return (SendableImage(cgImage: cgImage), decoded.size)
             }.value
             guard let self else { return }
+            // On a disk that can be ejected, copy the original aside in the background, so an eject needn't wait for it.
+            // Started only now, so reading it doesn't slow down loading the preview from the same disk
+            self.original.prepareForEject()
             guard let loaded else {
                 self.failedToLoad = true
                 return
