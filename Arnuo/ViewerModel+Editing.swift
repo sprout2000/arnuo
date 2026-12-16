@@ -70,9 +70,15 @@ extension ViewerModel {
     }
 
     /// Before the window closes or the app quits. While editing with edits, asks whether to discard them
-    /// (Keep Editing keeps everything open). While the edited copy is being written, the window isn't closed
+    /// (Keep Editing keeps everything open). While the edited copy or a file from Save As or Resize Image is being
+    /// written, the window isn't closed: closing it quits, which would wait with no window, and if writing then failed
+    /// the app would be left running without one
     /// - Returns: whether it can close
     func endEditingBeforeClosing() -> Bool {
+        if savesInProgress > 0 {
+            NSSound.beep()
+            return false
+        }
         guard let session = editSession else { return true }
         if session.isSaving {
             NSSound.beep()

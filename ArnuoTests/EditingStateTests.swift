@@ -212,6 +212,17 @@ struct EditingStateTests {
         #expect(model.replyToTermination() == .terminateNow)
     }
 
+    @Test("While Save As writes, the window isn't closed (closing it quits, which would leave no window if writing failed)")
+    func closingWaitsForSaveAs() async throws {
+        let done = DispatchSemaphore(value: 0)
+        model.write(to: folder.file("x.png"), format: .png, from: folder.file("b.png"), savedTurns: nil,
+                    export: { _, _ in done.wait(); return true }, completion: nil)
+        #expect(!model.endEditingBeforeClosing())
+        done.signal()
+        try await waitUntil { model.savesInProgress == 0 }
+        #expect(model.endEditingBeforeClosing())
+    }
+
     @Test("Quitting while Save As writes asks about edits made meanwhile once it's written")
     func quittingAfterSaveAsAsksAboutEdits() async throws {
         var answers: [Bool] = []
