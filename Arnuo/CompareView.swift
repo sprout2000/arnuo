@@ -84,12 +84,16 @@ final class CompareZoomSync: ObservableObject {
         views.add(view)
     }
 
-    /// Forgets an image taken out of the comparison, and works out the shared limit and the first image again
+    /// Forgets an image taken out of the comparison, and works out the shared limit and the first image again.
+    /// When the comparison itself has ended, the panes are only forgotten: the normal view has already made itself
+    /// the model's canvas, and choosing one of the panes going away would take that from it (the keys and the toolbar
+    /// would zoom nothing once that pane is freed)
     func remove(_ view: CanvasView) {
         views.remove(view)
         let key = ObjectIdentifier(view)
         if panes[key]?.view.view === view { panes[key] = nil }
         if primary === view { primary = nil }
+        guard model?.isComparing != false else { return }
         update()
     }
 

@@ -235,4 +235,29 @@ struct CompareSyncTests {
         #expect(model.canvas === views[1])
         #expect(!views[0].hasImage)
     }
+
+    @Test("When the comparison ends, removing its panes doesn't take the model's canvas from the normal view")
+    @MainActor
+    func endingComparisonKeepsNormalCanvas() async throws {
+        let folder = try TemporaryFolder()
+        let a = try folder.writeImage("a.png", width: 800, height: 600)
+        let b = try folder.writeImage("b.png", width: 800, height: 600)
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        folder.closesBeforeRemoval(model)
+        model.open(url: a)
+        let sync = CompareZoomSync()
+        sync.model = model
+        let views = try await makePanes([a, b], sync: sync)
+        #expect(model.canvas === views[0])
+
+        // The comparison has ended (not comparing), and the normal view has made itself the canvas
+        #expect(!model.isComparing)
+        let normal = CanvasView()
+        model.canvas = normal
+        // Then the panes are taken away, the first one first
+        sync.remove(views[0])
+        sync.remove(views[1])
+        #expect(model.canvas === normal)
+    }
 }
