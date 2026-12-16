@@ -148,6 +148,25 @@ struct AnimatedImageTests {
         #expect(turnedP3.colorSpace?.name == CGColorSpace.displayP3)
     }
 
+    @Test("Frames read into memory (for a disk that can be ejected) are the same as frames read from the file")
+    func sourceReadIntoMemoryMatchesFile() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        // A temporary folder is on the Mac's own disk: played from the file, as before
+        #expect(!AnimationFrameDecoder.isOnEjectableVolume(url))
+        let mapped = try #require(AnimationFrameDecoder.makeSource(url))
+        let inMemory = try #require(AnimationFrameDecoder.makeSource(url, readsIntoMemory: true))
+        #expect(CGImageSourceGetCount(inMemory) == CGImageSourceGetCount(mapped))
+        for index in 0..<CGImageSourceGetCount(mapped) {
+            let fromFile = try #require(AnimationFrameDecoder.decodeFrame(mapped, at: index, orientation: 1))
+            let fromMemory = try #require(AnimationFrameDecoder.decodeFrame(inMemory, at: index, orientation: 1))
+            #expect(rgba(fromMemory) == rgba(fromFile))
+        }
+        // Read into memory, it no longer needs the file: it's still read after the file is gone (as after an eject)
+        try FileManager.default.removeItem(at: url)
+        #expect(AnimationFrameDecoder.decodeFrame(inMemory, at: 1, orientation: 1) != nil)
+    }
+
     @Test("Frame durations: as the file says, with GIF frames of 0 or 0.01 seconds shown for 0.1 seconds")
     func frameDurations() throws {
         let folder = try TemporaryFolder()

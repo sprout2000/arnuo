@@ -83,10 +83,7 @@ final class AnimationFrameDecoder: @unchecked Sendable {
         let frameCount = frameCount
         guard frameCount > 0 else { return }
         queue.async { [self] in
-            // No cache in the source: each frame is drawn into its own bitmap below, and the source keeping
-            // every decoded frame too would hold the whole animation in memory
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
-            else { return }
+            guard let source = Self.makeSource(url) else { return }
             var next = index % frameCount
             var failures = 0
             while true {
@@ -108,6 +105,35 @@ final class AnimationFrameDecoder: @unchecked Sendable {
                 next = (next + 1) % frameCount
             }
         }
+    }
+
+    /// Files at most this large on a disk that can be ejected are read into memory to play (see makeSource)
+    static let maxReadIntoMemory = 256 * 1024 * 1024
+
+    /// The source the frames are decoded from. No cache in it: each frame is drawn into its own bitmap, and the
+    /// source keeping every decoded frame too would hold the whole animation in memory.
+    /// A source made from the URL keeps the file mapped for as long as it plays, so a disk holding it couldn't be
+    /// ejected ("in use by Arnuo"). A file on a disk that can be ejected (external, removable or network) is read
+    /// into memory instead, unless it's very large. Files on the Mac's own disk are still mapped (nothing to eject)
+    /// - Parameter readsIntoMemory: Whether to read the file into memory (by default, if it's on a disk that can be
+    ///   ejected; tests set it)
+    nonisolated static func makeSource(_ url: URL, readsIntoMemory: Bool? = nil) -> CGImageSource? {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        if readsIntoMemory ?? isOnEjectableVolume(url),
+           let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= maxReadIntoMemory,
+           let data = try? Data(contentsOf: url) {
+            return CGImageSourceCreateWithData(data as CFData, options)
+        }
+        return CGImageSourceCreateWithURL(url as CFURL, options)
+    }
+
+    /// Whether the file is on a disk that can be ejected or unmounted: external, removable or on a network.
+    /// If it can't be told, not (the file is then mapped, as before)
+    nonisolated static func isOnEjectableVolume(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.volumeIsInternalKey, .volumeIsEjectableKey,
+                                                            .volumeIsRemovableKey, .volumeIsLocalKey]) else { return false }
+        return values.volumeIsEjectable == true || values.volumeIsRemovable == true
+            || values.volumeIsInternal == false || values.volumeIsLocal == false
     }
 
     /// The main actor has taken a frame to show: one more may be decoded
