@@ -248,6 +248,15 @@ struct ShareTests {
         let shared = try #require(model.shareURL)
         #expect(shared != copy)
         #expect(try displayedSize(of: shared) == CGSize(width: 40, height: 20))
+        // The out-of-date copy stays on disk until its time is up: a share such as AirDrop may still be reading it
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+
+        // Moving away and back again uses the new copy, not the out-of-date one
+        model.next()
+        try await Task.sleep(for: .milliseconds(100))
+        model.previous()
+        try await waitForCopy(within: .seconds(5))
+        #expect(model.shareURL == shared)
     }
 
     /// Waits until shareURL is neither nil nor the original file (up to the given time)
