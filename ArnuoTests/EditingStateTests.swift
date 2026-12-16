@@ -173,6 +173,72 @@ struct EditingStateTests {
         #expect(answers == [false, true])
     }
 
+    @Test("Quitting while Save As writes quits once every file is written, and not if one fails")
+    func quittingWaitsForSaveAs() async throws {
+        var answers: [Bool] = []
+        model.answerTermination = { answers.append($0) }
+        var failed: [String] = []
+        let first = DispatchSemaphore(value: 0)
+        let second = DispatchSemaphore(value: 0)
+        let source = folder.file("b.png")
+
+        // Two files being written: quitting waits for both
+        model.write(to: folder.file("x.png"), format: .png, from: source, savedTurns: nil,
+                    export: { _, _ in first.wait(); return true }, completion: nil)
+        model.write(to: folder.file("y.png"), format: .png, from: source, savedTurns: nil,
+                    export: { _, _ in second.wait(); return true }, completion: nil)
+        #expect(model.savesInProgress == 2)
+        #expect(model.replyToTermination() == .terminateLater)
+        first.signal()
+        try await waitUntil { model.savesInProgress == 1 }
+        #expect(answers.isEmpty)
+        second.signal()
+        try await waitUntil { !answers.isEmpty }
+        #expect(answers == [true])
+        #expect(model.savesInProgress == 0)
+
+        // A failed one cancels quitting and is reported
+        let third = DispatchSemaphore(value: 0)
+        model.write(to: folder.file("z.png"), format: .png, from: source, savedTurns: nil,
+                    export: { _, _ in third.wait(); return false }, completion: nil,
+                    failureAlert: { failed.append($0.lastPathComponent) })
+        #expect(model.replyToTermination() == .terminateLater)
+        third.signal()
+        try await waitUntil { answers.count == 2 }
+        #expect(answers == [true, false])
+        #expect(failed == ["z.png"])
+
+        // Without anything being written, quitting doesn't wait
+        #expect(model.replyToTermination() == .terminateNow)
+    }
+
+    @Test("Quitting while Save As writes asks about edits made meanwhile once it's written")
+    func quittingAfterSaveAsAsksAboutEdits() async throws {
+        var answers: [Bool] = []
+        model.answerTermination = { answers.append($0) }
+        let done = DispatchSemaphore(value: 0)
+        model.write(to: folder.file("x.png"), format: .png, from: folder.file("b.png"), savedTurns: nil,
+                    export: { _, _ in done.wait(); return true }, completion: nil)
+        model.startEditing()
+        let session = try #require(model.editSession)
+        session.flipHorizontally()
+        #expect(model.replyToTermination() == .terminateLater)
+        var asked = false
+        model.discardEditsConfirmation = { asked = true; return false }
+        done.signal()
+        try await waitUntil { !answers.isEmpty }
+        #expect(asked)
+        #expect(answers == [false])   // Keep Editing
+        #expect(model.editSession === session)
+    }
+
+    /// Waits until the condition holds (up to 3 seconds)
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<60 where !condition() {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
     @Test("While the edited copy is being written, opening another image does nothing (the save isn't lost)")
     func openingWhileSavingDoesNothing() throws {
         model.startEditing()

@@ -45,14 +45,28 @@ extension ViewerModel {
         return true
     }
 
-    /// When the app is asked to quit. While the edited copy is being written, it quits once that finishes
-    /// (if saving fails, it doesn't quit, so the edits aren't lost). Otherwise as endEditingBeforeClosing()
+    /// When the app is asked to quit. While the edited copy or a file from Save As or Resize Image is being written,
+    /// it quits once all of them finish (if one fails, it doesn't quit, so the edits aren't lost and the failure is seen).
+    /// Otherwise as endEditingBeforeClosing()
     func replyToTermination() -> NSApplication.TerminateReply {
-        if editSession?.isSaving == true {
+        if editSession?.isSaving == true || savesInProgress > 0 {
             quitsAfterSaving = true
             return .terminateLater
         }
         return endEditingBeforeClosing() ? .terminateNow : .terminateCancel
+    }
+
+    /// Answers a quit postponed by replyToTermination() once a save finishes: no at once if it failed,
+    /// and otherwise when nothing is being written any more, as quitting would then (internal so tests can use it)
+    func answerPostponedQuit(saved: Bool) {
+        guard quitsAfterSaving else { return }
+        if saved {
+            guard savesInProgress == 0, editSession?.isSaving != true else { return }
+        }
+        quitsAfterSaving = false
+        // Editing still open (e.g. started while Save As was writing) asks about its edits as quitting does
+        let quits = saved && endEditingBeforeClosing()
+        (answerTermination ?? { NSApp.reply(toApplicationShouldTerminate: $0) })(quits)
     }
 
     /// Before the window closes or the app quits. While editing with edits, asks whether to discard them
@@ -142,10 +156,7 @@ extension ViewerModel {
     func finishSavingEditedCopy(_ session: EditSession, saved: Bool) {
         session.isSaving = false
         if saved, editSession === session { endEditing() }
-        // Quitting was asked while writing: quit now if it was saved
-        if quitsAfterSaving {
-            quitsAfterSaving = false
-            (answerTermination ?? { NSApp.reply(toApplicationShouldTerminate: $0) })(saved)
-        }
+        // Quitting was asked while writing: quit now if it was saved (and nothing else is being written)
+        answerPostponedQuit(saved: saved)
     }
 }

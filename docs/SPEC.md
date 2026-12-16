@@ -45,6 +45,7 @@ Arnuo is a simple image viewer for macOS.
 - **Launch state:** macOS window restoration isn't used, so the app never launches in full screen.
 - **Closing:** Closing the window (the close button or Close, ⌘W) quits the app.
 - **While editing:** Closing the window or quitting (⌘Q) asks "Discard your edits?" if there are edits. Choosing Keep Editing keeps the window open. While the edited copy is being written, the window isn't closed, and quitting waits for the copy to be saved (if saving fails, Arnuo doesn't quit).
+- **While saving:** Quitting while a file from Save As, Resize Image or Save as Copy is being written waits until every one is saved, then quits (asking about edits made meanwhile, as above). If one fails, Arnuo doesn't quit and says so.
 
 ### 3.2 Top Toolbar
 
