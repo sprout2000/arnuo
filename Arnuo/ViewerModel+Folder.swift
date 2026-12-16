@@ -726,7 +726,8 @@ extension ViewerModel {
         if url.pathExtension.lowercased() == "svg" {
             // An SVG whose size can't be read (broken, or infinitely large) can't be shown
             guard isSVG(url) else { return false }
-            guard let image = NSImage(contentsOf: url) else { return true }
+            // One NSImage can't read (e.g. malformed XML) can't be shown either: the canvas would stay blank
+            guard let image = NSImage(contentsOf: url) else { return false }
             return ImageSize.representationsSize(of: image) != nil
         }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),

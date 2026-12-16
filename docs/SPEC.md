@@ -160,7 +160,7 @@ When the folder is reread (after a change, or when Arnuo becomes the active app)
 - **Camera RAW:** The preview embedded by the camera (if its long side is 1024 pixels or more) is shown first and replaced when the RAW development finishes. The zoom level and position are kept.
 - **SVG, ICO and ICNS:**
   - SVG images are redrawn for the current zoom level. While zooming or resizing, the last drawing is stretched, and it's redrawn once the size stops changing.
-  - An SVG whose size can't be read can't be opened.
+  - An SVG that can't be read (e.g. broken XML) or whose size can't be read can't be opened: opening it warns, and one in the folder is removed from the list.
   - ICO and ICNS files use the largest image they contain.
 - **Exif orientation:** Photos are shown in the orientation recorded in them.
 

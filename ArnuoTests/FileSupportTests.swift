@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import UniformTypeIdentifiers
@@ -98,6 +99,25 @@ struct FileSupportTests {
         let folder = try TemporaryFolder()
         let url = try folder.writeText("empty.svg", #"<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"></svg>"#)
         #expect(CanvasView.decodeImage(at: url) == nil)
+    }
+
+    @Test("A broken SVG that NSImage can't read isn't readable, and opening it warns instead of showing a blank window")
+    func malformedSVGIsNotReadable() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeText("broken.svg", #"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect"#)
+        // The case this is about: <svg is there, but NSImage can't read the file (the canvas would show nothing)
+        #expect(NSImage(contentsOf: url) == nil)
+        #expect(CanvasView.decodeImage(at: url) == nil)
+        #expect(!ViewerModel.isReadableImage(url))
+
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        folder.closesBeforeRemoval(model)
+        var warnings: [String] = []
+        model.notesWarning = { warnings.append($0) }
+        #expect(!model.open(url: url))
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.contains("broken.svg") == true)
     }
 
     @Test("An .svg file without <svg can't be read")
