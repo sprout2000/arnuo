@@ -163,6 +163,9 @@ final class ViewerModel: ObservableObject {
     /// Changes each time the folder watcher is replaced or stopped, so a background lookup made for the earlier
     /// watcher isn't used (the folder may have been made again or reopened under the same path)
     var folderWatchGeneration = 0
+    /// The `folderWatchGeneration` of a watcher started by a reread because the earlier one no longer watched the
+    /// folder. That reread doesn't start another for it, so a folder whose watcher never matches isn't reread forever
+    var rewatchGeneration: Int?
     var watchedFolder: URL?
     /// The watched folder's file descriptor. It keeps pointing to the same folder after a rename or move,
     /// so the new location can be found from it
@@ -337,6 +340,12 @@ final class ViewerModel: ObservableObject {
             }
         }
 
+        // For the same folder, keep watching as is (unless the watcher no longer watches it, e.g. after an eject).
+        // Watched before it's listed: a change made while it's being listed then still brings a reread (a change
+        // made after the listing but before the watcher started would be missed until the next one)
+        if !isSameFolder || !isWatchingFolder(folder) {
+            watchFolder(folder)
+        }
         // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1
         openGeneration += 1
@@ -352,10 +361,6 @@ final class ViewerModel: ObservableObject {
             refreshSkippedWhileListing = false
             applyOpenedListing(Self.listFolder(folder, includingLinks: listedLinkNames), opened: url, checked: opened,
                                caseSensitive: caseSensitive)
-        }
-        // For the same folder, keep watching as is (unless the watcher no longer watches it, e.g. after an eject)
-        if !isSameFolder || !isWatchingFolder(folder) {
-            watchFolder(folder)
         }
         validateFilesInBackground()
         // Listed under Recent Items in the Dock icon's context menu
