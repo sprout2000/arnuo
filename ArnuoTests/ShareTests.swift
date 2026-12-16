@@ -199,8 +199,10 @@ struct ShareTests {
         try await Task.sleep(for: .milliseconds(100))
         model.previous()
         #expect(model.currentURL?.lastPathComponent == "a.jpg")
-        // Without the wait before making a copy: the kept one is only checked in the background
-        try await waitForCopy(within: .milliseconds(300))
+        // Offered right away: it's checked afterwards in the background (the original may be on a server that
+        // stopped answering), and found fine, it stays offered
+        #expect(model.shareURL == copy)
+        try await Task.sleep(for: .milliseconds(300))
         #expect(model.shareURL == copy)
         #expect(FileManager.default.fileExists(atPath: copy.path))
     }
@@ -215,7 +217,7 @@ struct ShareTests {
         try await Task.sleep(for: .milliseconds(100))
         try FileManager.default.removeItem(at: copy.deletingLastPathComponent())
         model.previous()
-        try await waitForCopy(within: .seconds(5))
+        try await waitForCopy(within: .seconds(5), other: copy)
         let shared = try #require(model.shareURL)
         #expect(shared != copy)
         #expect(shared != model.currentURL)
@@ -244,7 +246,7 @@ struct ShareTests {
         #expect(ViewerModel.fileIdentifier(of: a) == inode)
 
         model.previous()
-        try await waitForCopy(within: .seconds(5))
+        try await waitForCopy(within: .seconds(5), other: copy)
         let shared = try #require(model.shareURL)
         #expect(shared != copy)
         #expect(try displayedSize(of: shared) == CGSize(width: 40, height: 20))
@@ -255,15 +257,14 @@ struct ShareTests {
         model.next()
         try await Task.sleep(for: .milliseconds(100))
         model.previous()
-        try await waitForCopy(within: .seconds(5))
         #expect(model.shareURL == shared)
     }
 
-    /// Waits until shareURL is neither nil nor the original file (up to the given time)
-    private func waitForCopy(within limit: Duration) async throws {
+    /// Waits until shareURL is a copy other than the given one (up to the given time)
+    private func waitForCopy(within limit: Duration, other old: URL) async throws {
         let clock = ContinuousClock()
         let end = clock.now + limit
-        while clock.now < end, model.shareURL == nil || model.shareURL == model.currentURL {
+        while clock.now < end, model.shareURL == nil || model.shareURL == model.currentURL || model.shareURL == old {
             try await Task.sleep(for: .milliseconds(20))
         }
     }
