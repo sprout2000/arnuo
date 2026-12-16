@@ -138,6 +138,35 @@ struct ShareTests {
         #expect(model.shareURL == model.currentURL)
     }
 
+    @Test("After moving to another image, the earlier rotated copy is kept for a while (a share may still read it), then removed")
+    func staleRotatedCopyIsRemovedLater() async throws {
+        let folder = try TemporaryFolder()
+        folder.closesBeforeRemoval(model)
+        model.staleShareFileLifetime = 0.5
+        model.open(url: try folder.writeImage("a.jpg", width: 40, height: 20, type: .jpeg))
+        _ = try folder.writeImage("b.jpg", width: 40, height: 20, type: .jpeg)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        model.rotateRight()
+        for _ in 0..<100 where model.shareURL == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let copy = try #require(model.shareURL)
+        #expect(copy != model.currentURL)
+
+        model.next()
+        #expect(model.currentURL?.lastPathComponent == "b.jpg")
+        // Right after moving: no longer shared, but still on disk
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.shareURL == model.currentURL)
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+
+        // Removed once the time is up
+        for _ in 0..<100 where FileManager.default.fileExists(atPath: copy.path) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+    }
+
     @Test("When the rotated image is overwritten, a new rotated copy is made")
     func shareRotatedCopyAfterOverwrite() async throws {
         let folder = try TemporaryFolder()
