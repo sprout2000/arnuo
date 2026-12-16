@@ -726,12 +726,14 @@ final class CanvasView: NSView {
         zoom(by: 1 / scale)
     }
 
-    /// Sets the scale directly (for the slider), keeping the center, without animation
-    func setScale(_ scale: CGFloat) {
+    /// Sets the scale directly, keeping the center
+    /// - Parameter animated: Whether to move there smoothly, as zooming with keys does (the zoom menu). The slider
+    ///   passes false, so the image follows the knob as it's dragged
+    func setScale(_ scale: CGFloat, animated: Bool = false) {
         guard image != nil else { return }
         let base = fitScale * (zoomTimer != nil ? targetZoom : zoomFactor)
         guard base > 0, scale > 0 else { return }
-        zoom(by: scale / base, animated: false)
+        zoom(by: scale / base, animated: animated)
     }
 
     /// Resets to fit (animated by default)

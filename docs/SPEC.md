@@ -144,7 +144,7 @@ A rotation set while the folder is being listed is kept. If another image is ope
 - **Controls:**
   - Each key press zooms by a factor of 1.15.
   - The scroll wheel, a two-finger scroll and pinching on a trackpad also zoom.
-  - Zooming moves smoothly.
+  - Zooming moves smoothly, also to a zoom level chosen in the bottom toolbar's menu. The zoom slider follows its knob without animating.
 - **Fit to Window:** The 0 key, or a double-click.
 - **Actual Size:** The 1 key.
 - **Panning:** Drag, or use the arrow keys (hold Shift to pan faster). The image can't be moved too far outside the view.

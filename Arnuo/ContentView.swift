@@ -699,7 +699,7 @@ private struct ZoomLevelMenu: View {
             ForEach(Self.presets, id: \.self) { p in
                 let scale = CGFloat(p) / 100
                 Button {
-                    model.setZoomScale(scale)
+                    model.setZoomScale(scale, animated: true)
                 } label: {
                     // Check the item matching the current scale
                     if p == percent {
