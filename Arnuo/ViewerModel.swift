@@ -966,6 +966,8 @@ final class ViewerModel: ObservableObject {
     @Published private var shareFiles: [ShareKey: URL] = [:]
     /// The original file's version when each copy in shareFiles was made (nil if it couldn't be read)
     private var shareFileSources: [ShareKey: SourceVersion?] = [:]
+    /// Kept copies offered again whose original is being checked (see checkReusedShareFile)
+    private var checkingShareFiles: Set<URL> = []
 
     /// What tells one content of a file from another when its modification date and inode didn't change (it was
     /// rewritten in place and its date set back): the status change time, which can't be set back, and the size
@@ -1057,16 +1059,21 @@ final class ViewerModel: ObservableObject {
         shareWork = nil
         guard let key = currentShareKey, key.quarterTurns != 0,
               shareFiles[key] == nil, !preparingShareFiles.contains(key) else { return }
-        // Back to an image whose copy is still kept: use it again right away. Whether it's still on disk and the
-        // original wasn't rewritten meanwhile (in place, keeping its date and inode) is checked afterwards in the
-        // background: the original may be on a network volume that stopped answering, and the copy is on this Mac
+        // Back to an image whose copy is still kept: use it again right away if it's still on disk (checked here:
+        // the copy is on this Mac). Whether the original was rewritten meanwhile (in place, keeping its date and
+        // inode) is checked afterwards in the background: the original may be on a network volume that stopped
+        // answering. A copy gone from disk is forgotten, and a new one is made
         if let i = staleShareFiles.firstIndex(where: { $0.key == key && $0.reusable }) {
-            let kept = staleShareFiles.remove(at: i)
-            kept.removal.cancel()
-            shareFiles[key] = kept.file
-            shareFileSources[key] = kept.source
-            checkReusedShareFile(kept.file, for: key, source: kept.source)
-            return
+            let file = staleShareFiles[i].file
+            if FileManager.default.fileExists(atPath: file.path) {
+                let kept = staleShareFiles.remove(at: i)
+                kept.removal.cancel()
+                shareFiles[key] = kept.file
+                shareFileSources[key] = kept.source
+                checkReusedShareFile(kept.file, for: key, source: kept.source)
+                return
+            }
+            removeStaleShareFile(at: file)
         }
         // Runs on the main queue (passed to asyncAfter), so state that this runs on the main actor
         let work = DispatchWorkItem { [weak self] in
@@ -1110,28 +1117,28 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// Checks in the background that a kept copy offered again is still on disk and its original unchanged.
-    /// If not, stops offering it and makes a new one. An out-of-date copy stays on disk until its time is up (a share
-    /// started in the meantime may be reading it); one gone from disk is forgotten
+    /// Checks in the background that the original of a kept copy offered again wasn't rewritten meanwhile.
+    /// If it was, stops offering the copy and makes a new one. The out-of-date copy stays on disk until its time is up
+    /// (a share started in the meantime may be reading it)
     private func checkReusedShareFile(_ file: URL, for key: ShareKey, source: SourceVersion?) {
+        // One check per copy: on a network volume that stopped answering, each check holds a thread until the request
+        // times out, so coming back to the image again doesn't start another
+        guard !checkingShareFiles.contains(file) else { return }
+        checkingShareFiles.insert(file)
         Task { [weak self] in
-            let (exists, unchanged) = await Task.detached(priority: .medium) {
-                (FileManager.default.fileExists(atPath: file.path), SourceVersion.of(key.url) == source)
-            }.value
-            guard let self, !(exists && unchanged) else { return }
+            let unchanged = await Task.detached(priority: .medium) { SourceVersion.of(key.url) == source }.value
+            guard let self else { return }
+            self.checkingShareFiles.remove(file)
+            guard !unchanged else { return }
             if self.shareFiles[key] == file {
-                // Still offered: stop offering it, keep it on disk if it's there, and make a new one
+                // Still offered: stop offering it, keep it on disk, and make a new one
                 self.shareFiles[key] = nil
                 self.shareFileSources[key] = nil
-                if exists { self.keepStaleShareFile(file, for: key, source: source, reusable: false) }
+                self.keepStaleShareFile(file, for: key, source: source, reusable: false)
                 self.prepareShareFile()
             } else if let i = self.staleShareFiles.firstIndex(where: { $0.file == file }) {
                 // Moved to another image meanwhile, so it's kept again: don't offer it again
-                if exists {
-                    self.staleShareFiles[i].reusable = false
-                } else {
-                    self.removeStaleShareFile(at: file)
-                }
+                self.staleShareFiles[i].reusable = false
             }
         }
     }

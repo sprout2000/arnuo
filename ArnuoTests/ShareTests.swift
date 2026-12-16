@@ -217,6 +217,8 @@ struct ShareTests {
         try await Task.sleep(for: .milliseconds(100))
         try FileManager.default.removeItem(at: copy.deletingLastPathComponent())
         model.previous()
+        // Never offered: it's checked on the spot (it's on this Mac), not after the original's check
+        #expect(model.shareURL != copy)
         try await waitForCopy(within: .seconds(5), other: copy)
         let shared = try #require(model.shareURL)
         #expect(shared != copy)
