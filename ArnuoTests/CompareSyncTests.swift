@@ -207,7 +207,8 @@ struct CompareSyncTests {
         let small = try folder.writeImage("small.png", width: 800, height: 600)
         let sync = CompareZoomSync()
         let views = try await makePanes([large, small], sync: sync)
-        for _ in 0..<250 where sync.sharedLimit != 4 {
+        // Wait for both: the small one alone would also give 4
+        for _ in 0..<250 where !views.allSatisfy(\.hasImage) || sync.sharedLimit != 4 {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(sync.sharedLimit == 4)
@@ -258,6 +259,16 @@ struct CompareSyncTests {
         // Then the panes are taken away, the first one first
         sync.remove(views[0])
         sync.remove(views[1])
+        #expect(model.canvas === normal)
+
+        // Panes taken away no longer report to the sync, so one that finishes loading afterward doesn't take it either
+        let disconnected = views.allSatisfy { $0.onZoomStateChange == nil && $0.onViewChange == nil && $0.syncedViewState == nil }
+        #expect(disconnected)
+        for _ in 0..<250 where !views.allSatisfy(\.hasImage) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let loaded = views.allSatisfy(\.hasImage)
+        #expect(loaded)
         #expect(model.canvas === normal)
     }
 }

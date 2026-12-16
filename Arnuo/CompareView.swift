@@ -89,6 +89,11 @@ final class CompareZoomSync: ObservableObject {
     /// the model's canvas, and choosing one of the panes going away would take that from it (the keys and the toolbar
     /// would zoom nothing once that pane is freed)
     func remove(_ view: CanvasView) {
+        // A pane taken away may live a little longer and still finish loading or lay itself out: cut it off, so it
+        // can't report to the sync, be added again and become the model's canvas
+        view.onZoomStateChange = nil
+        view.onViewChange = nil
+        view.syncedViewState = nil
         views.remove(view)
         let key = ObjectIdentifier(view)
         if panes[key]?.view.view === view { panes[key] = nil }
