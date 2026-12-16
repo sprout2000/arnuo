@@ -335,7 +335,8 @@ final class ViewerModel: ObservableObject {
         // If a reread requested by the watcher is in progress, don't use its result (the folder is read here anew)
         refreshGeneration += 1
         openGeneration += 1
-        if listsFolderInBackground(folder) {
+        checksFilesInBackground = listsFolderInBackground(folder)
+        if checksFilesInBackground {
             // Listing a network folder can take seconds, so show the opened image alone first
             // and add the other images when the folder has been listed in the background
             isListingOpenedFolder = true
@@ -365,6 +366,18 @@ final class ViewerModel: ObservableObject {
     /// Whether the opened image's folder is listed in the background (folders on network volumes, such as file servers).
     /// Folders on the Mac and external disks are listed right away. Tests replace it
     var listsFolderInBackground: (URL) -> Bool = { !ViewerModel.isOnLocalVolume($0) }
+
+    /// Whether the shown folder is one listed in the background (on a network volume), so the shown image's file is
+    /// also looked up in the background: a file server that stopped answering would otherwise freeze the window on
+    /// every move to another image, until the request times out
+    var checksFilesInBackground = false
+
+    /// Whether the shown image's file is being looked up in the background (at most one at a time, so a server that
+    /// stopped answering doesn't tie up a thread for each move)
+    var isLookingUpCurrentFile = false
+
+    /// Looks up the shown image's file. Tests replace it (to see that the window doesn't wait for it)
+    var looksUpCurrentFile: @Sendable (URL, URL?) -> CurrentFileState = { ViewerModel.currentFileState(of: $0, watchedFolder: $1) }
 
     /// Whether names in the folder are case-sensitive, so `C.png` and `c.png` are two files. Tests replace it
     var namesAreCaseSensitive: (URL) -> Bool = { ViewerModel.namesAreCaseSensitive(in: $0) }
