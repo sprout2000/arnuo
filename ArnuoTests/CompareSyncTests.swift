@@ -93,4 +93,50 @@ struct CompareSyncTests {
         sync.resetAll()
         #expect(sync.state == nil)
     }
+
+    // MARK: - The image the keys and the bottom toolbar zoom
+
+    @Test("The keys and the toolbar zoom the image with the highest zoom limit, the leftmost among equal ones")
+    func primaryIsHighestZoomLimit() {
+        #expect(CompareZoomSync.primaryIndex(of: []) == nil)
+        // Nothing loaded yet: the leftmost
+        #expect(CompareZoomSync.primaryIndex(of: [(1, nil), (0, nil)]) == 1)
+        // A small screenshot (limit 4) on the left, a large photo (limit 27) on the right: the photo
+        #expect(CompareZoomSync.primaryIndex(of: [(0, 4), (1, 27)]) == 1)
+        // Same size images: the leftmost, as before
+        #expect(CompareZoomSync.primaryIndex(of: [(1, 16), (0, 16)]) == 1)
+        // A loaded image wins over one still loading
+        #expect(CompareZoomSync.primaryIndex(of: [(0, nil), (1, 4)]) == 1)
+    }
+
+    @Test("The model's canvas follows the image that can be zoomed furthest, and the toolbar shows that image's scale")
+    @MainActor
+    func modelCanvasFollowsPrimary() async throws {
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        let sync = CompareZoomSync()
+        sync.model = model
+        let small = CanvasView(), large = CanvasView()
+        sync.register(small)
+        sync.register(large)
+        sync.setOrder(0, of: small)
+        sync.setOrder(1, of: large)
+        // Before either has loaded, the leftmost
+        #expect(model.canvas === small)
+
+        // The small image fits at 1 (limit 4×), the large one at 0.15 (limit about 27×)
+        sync.zoomStateChanged(small, scale: 1, minScale: 1, maxScale: 4)
+        #expect(model.canvas === small)
+        sync.zoomStateChanged(large, scale: 0.15, minScale: 0.15, maxScale: 4)
+        #expect(model.canvas === large)
+
+        // Only the target's scale reaches the toolbar
+        sync.zoomStateChanged(small, scale: 4, minScale: 1, maxScale: 4)
+        sync.zoomStateChanged(large, scale: 3, minScale: 0.15, maxScale: 4)
+        for _ in 0..<50 where model.zoom.scale != 3 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.zoom.scale == 3)
+        #expect(model.zoom.minScale == 0.15)
+    }
 }
