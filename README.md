@@ -60,6 +60,7 @@ _Arnuo_ is signed and notarized by Apple. The first time you open it, macOS asks
 |                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                              |
 |                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                      |
 |                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                           |
+|                       <kbd>Cmd</kbd>+<kbd>W</kbd>                       | Close the Window (Quits Arnuo)                     |
 |               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                           |
 |                             <kbd>Esc</kbd>                              | End Comparison / Stop Slideshow / Exit Full Screen |
 
@@ -130,6 +131,7 @@ Click the Edit button in the top toolbar, or press <kbd>Cmd</kbd>+<kbd>E</kbd>, 
 - **Markup**: Draw on the image with the pen or highlighter, choosing the size and one of the preset colors or any color (click the rainbow swatch). Use the eraser to remove a line, Undo to remove the last line, or Clear All Markup.
 - **Background**: Keep the people or objects in the photo and blur, remove or replace the background with a color (a preset color or any color). The thumbnails show how each option looks. The subject is found on your Mac with macOS's Vision framework. To keep a removed background transparent, save as PNG, HEIC or TIFF.
 - Click **Save as Copy** to save the edited image in JPEG, PNG, HEIC or TIFF. The original file is not changed. Click **Reset** to undo all edits, or **Cancel** (or press <kbd>Esc</kbd>) to stop editing.
+- Closing the window or quitting while editing asks whether to discard your edits. While a copy is being saved, Arnuo waits until it's saved before quitting.
 
 ### :gear: Settings
 
