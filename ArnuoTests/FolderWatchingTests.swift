@@ -53,6 +53,68 @@ struct FolderWatchingTests {
         #expect(names == ["a.png", "b.png", "c.png"])
     }
 
+    @Test("When the folder is deleted and made again, a reread (e.g. on coming back to Arnuo) watches the new folder")
+    func rereadWatchesRecreatedFolder() async throws {
+        model.open(url: folder.file("a.png"))
+
+        // Delete the folder and make it again at the same place (like ejecting a card and inserting it again)
+        try FileManager.default.removeItem(at: folder.url)
+        try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+        try folder.writeImage("a.png")
+        try folder.writeImage("b.png")
+        #expect(!model.isWatchingFolder(folder.url))
+
+        model.refreshFolder()   // What Arnuo does when it becomes the active app
+        try await waitUntil { model.isWatchingFolder(folder.url) }
+        #expect(model.isWatchingFolder(folder.url))
+        try await waitUntil { names == ["a.png", "b.png"] }
+        // Later changes in the new folder are noticed without another reread
+        try folder.writeImage("c.png")
+        try await waitUntil { names.count == 3 }
+        #expect(names == ["a.png", "b.png", "c.png"])
+    }
+
+    @Test("A reread that finds the watcher stopped starts it again and rereads once more, and no more than that")
+    func stoppedWatcherIsStartedAgainOnce() async throws {
+        model.open(url: folder.file("a.png"))
+        let counter = Counter()
+        model.listsFolderForReread = { url, links in
+            counter.add()
+            return ViewerModel.listFolder(url, includingLinks: links)
+        }
+        // The watcher stopped, and its descriptor is unknown: every reread finds it doesn't watch the folder
+        model.folderWatcher?.cancel()
+        model.watchedFolderFD = nil
+        model.refreshFolder()
+        try await Task.sleep(for: .milliseconds(1500))
+        // The reread, and one more after the watcher was started again; none after that
+        #expect(counter.value == 2)
+        #expect(model.isWatchingFolder(folder.url))
+    }
+
+    @Test("On a network folder, a reread finds where a moved folder went in the background and follows it")
+    func networkRereadFollowsMovedFolder() async throws {
+        let root = try TemporaryFolder()
+        let photos = root.file("photos"), moved = root.file("moved")
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        for name in ["a.png", "b.png", "c.png"] {
+            try FileManager.default.copyItem(at: folder.file(name), to: photos.appendingPathComponent(name))
+        }
+        root.closesBeforeRemoval(model)
+        model.listsFolderInBackground = { _ in true }
+        model.open(url: photos.appendingPathComponent("b.png"))
+        try await waitUntil { names.count == 3 }
+
+        try FileManager.default.moveItem(at: photos, to: moved)
+        model.refreshFolder()
+        // Not looked up on the main actor: the list still has the old location right after the call
+        #expect(model.currentURL?.path.contains("/photos/") == true)
+        try await waitUntil { model.currentURL?.path.contains("/moved/") == true }
+        #expect(model.currentURL?.path.contains("/moved/") == true)
+        #expect(names == ["a.png", "b.png", "c.png"])
+        #expect(currentName == "b.png")
+    }
+
     @Test("An image added to the folder joins the list (in name order)")
     func addedImageAppears() async throws {
         model.open(url: folder.file("b.png"))
@@ -281,6 +343,15 @@ struct FolderWatchingTests {
         #expect(names == ["a.png", "b.png", "c.png"])
         #expect(currentName == "b.png")
     }
+}
+
+/// Counts calls (from any thread)
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func add() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
 }
 
 /// True only the first time it's asked (from any thread)

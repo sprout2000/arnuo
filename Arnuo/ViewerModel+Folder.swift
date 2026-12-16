@@ -109,6 +109,12 @@ extension ViewerModel {
     /// or after the folder was deleted and made again: the watcher then points to a folder that's gone
     func isWatchingFolder(_ folder: URL) -> Bool {
         guard let source = folderWatcher, !source.isCancelled, let fd = watchedFolderFD else { return false }
+        return Self.isFolder(folder, openAs: fd)
+    }
+
+    /// Whether the folder at this path is the one open as fd. Reads the file system only, so it can run off the main
+    /// actor (on a network volume, it can wait on the server)
+    nonisolated static func isFolder(_ folder: URL, openAs fd: Int32) -> Bool {
         var watched = stat(), current = stat()
         guard fstat(fd, &watched) == 0, stat(folder.path, &current) == 0 else { return false }
         return watched.st_dev == current.st_dev && watched.st_ino == current.st_ino
@@ -174,7 +180,8 @@ extension ViewerModel {
         var byName: [String: URL] = [:]
         for url in listed { byName[url.lastPathComponent] = url }
         func moved(_ url: URL) -> URL {
-            byName[url.lastPathComponent] ?? folder.appendingPathComponent(url.lastPathComponent)
+            // (isDirectory given, so the URL is made without asking the disk whether it's a folder)
+            byName[url.lastPathComponent] ?? folder.appendingPathComponent(url.lastPathComponent, isDirectory: false)
         }
         func movedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] {
             Dictionary(dictionary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
@@ -214,9 +221,12 @@ extension ViewerModel {
 
     /// Rereads the folder and updates the list, keeping the shown image selected.
     /// The list is made in the background, so the screen doesn't freeze for folders with many images or on a network
+    /// Also called each time Arnuo becomes the active app, so on a network volume (see `checksFilesInBackground`)
+    /// nothing here reads the file system on the main actor: a server that stopped answering would freeze the window
     func refreshFolder() {
-        // If the folder was renamed or moved elsewhere, switch to the new location
-        if let moved = movedFolderLocation() {
+        // If the folder was renamed or moved elsewhere, switch to the new location. On a network volume that's
+        // looked up in the background, before listing the folder
+        if !checksFilesInBackground, let moved = movedFolderLocation() {
             relocateFolder(to: moved)   // Rereads once it's switched
             return
         }
@@ -229,10 +239,23 @@ extension ViewerModel {
         refreshGeneration += 1
         let generation = refreshGeneration
         let list = listsFolderForReread
+        let looksUpMove = checksFilesInBackground
+        // The watcher's descriptor is only read while the watcher is unchanged: it's closed only after the watcher is
+        // cancelled, which replaces it (and changes folderWatchGeneration), so the result is used only if that's unchanged
+        let fd = folderWatcher?.isCancelled == false ? watchedFolderFD : nil
+        let watch = folderWatchGeneration
         Task { [weak self] in
             let links = self?.listedLinkNames ?? []
-            let listing = await Task.detached(priority: .userInitiated) {
-                list(folder, links)
+            let (moved, listing, isWatching) = await Task.detached(priority: .userInitiated) {
+                () -> (URL?, FolderListing?, Bool) in
+                if looksUpMove, let fd, let moved = ViewerModel.movedLocation(of: folder, fd: fd) {
+                    return (moved, nil, true)
+                }
+                let listing = list(folder, links)
+                // Whether the watcher still watches this folder, read only when it could be listed. After its disk
+                // was ejected and inserted again, or it was deleted and made again, the watcher points to the folder
+                // that's gone and no longer reports changes
+                return (nil, listing, listing == nil || fd.map { ViewerModel.isFolder(folder, openAs: $0) } ?? false)
             }.value
             guard let self, generation == self.refreshGeneration else { return }
             // If the watched folder was switched while reading, read again in the new location
@@ -240,7 +263,24 @@ extension ViewerModel {
                 if self.watchedFolder != nil { self.scheduleRefresh() }
                 return
             }
+            if let moved {
+                // Not if the watcher was replaced meanwhile: the move was found through the earlier one
+                if self.folderWatchGeneration == watch {
+                    self.relocateFolder(to: moved)   // Rereads once it's switched
+                } else {
+                    self.scheduleRefresh()
+                }
+                return
+            }
             self.applyFolderListing(listing)
+            // Watch the folder there now, and reread it once more: what changed after it was listed and before the
+            // watcher started wasn't seen
+            // (not again for a watcher started here: if it still doesn't match, rereading wouldn't stop)
+            if !isWatching, self.folderWatchGeneration == watch, self.rewatchGeneration != watch {
+                self.watchFolder(folder)
+                self.rewatchGeneration = self.folderWatchGeneration
+                self.scheduleRefresh()
+            }
         }
     }
 
@@ -370,15 +410,23 @@ extension ViewerModel {
         let listed = files
         let generation = refreshGeneration
         let folder = watchedFolder
+        // The watcher's descriptor, read only while the watcher is unchanged (see refreshFolder)
+        let fd = folderWatcher?.isCancelled == false ? watchedFolderFD : nil
+        let watch = folderWatchGeneration
         Task { [weak self] in
-            let missing = await Task.detached(priority: .userInitiated) {
-                listed.filter { !FileManager.default.fileExists(atPath: $0.path) }
+            let (missing, moved) = await Task.detached(priority: .userInitiated) { () -> ([URL], URL?) in
+                let missing = listed.filter { !FileManager.default.fileExists(atPath: $0.path) }
+                // The folder may have been renamed or moved rather than removed (e.g. just after a reread checked it
+                // and before it listed it). Looked up here too, so a file server isn't asked on the main actor
+                guard !missing.isEmpty, let folder, let fd else { return (missing, nil) }
+                return (missing, ViewerModel.movedLocation(of: folder, fd: fd))
             }.value
-            // Not if the folder was reread or another folder was opened meanwhile (the result may be out of date)
-            guard let self, generation == self.refreshGeneration, self.watchedFolder == folder else { return }
-            // The folder may have been renamed or moved rather than removed (e.g. just after a reread checked it and
-            // before it listed it): follow it instead of emptying the list (relocateFolder does nothing if under way)
-            if !missing.isEmpty, let moved = self.movedFolderLocation() {
+            // Not if the folder was reread, another folder was opened or the watcher was replaced meanwhile
+            // (the result may be out of date)
+            guard let self, generation == self.refreshGeneration, self.watchedFolder == folder,
+                  self.folderWatchGeneration == watch else { return }
+            // Follow a moved folder instead of emptying the list (relocateFolder does nothing if under way)
+            if let moved {
                 self.relocateFolder(to: moved)
                 return
             }
@@ -636,16 +684,21 @@ extension ViewerModel {
                 _ = model
 
                 let batch = Array(targets[start..<min(start + batchSize, targets.count)])
+                // Whether an unreadable file is still there is also read here, not on the main actor: on a file
+                // server that stopped answering, every file of the batch would be asked about there
                 let results = await Task.detached(priority: .utility) {
-                    batch.map { ($0, ViewerModel.isReadableImage($0)) }
+                    batch.map { url in
+                        let readable = ViewerModel.isReadableImage(url)
+                        return (url, readable, readable || FileManager.default.fileExists(atPath: url.path))
+                    }
                 }.value
                 guard let self, generation == self.validationGeneration else { return }
-                for (url, readable) in results {
+                for (url, readable, exists) in results {
                     // Removed from the list, or another file took its name meanwhile (a reread then checks that one)
                     guard let stamp = stamps[url], self.listedStamp(of: url) == stamp else { continue }
                     if readable {
                         self.validatedFiles[url] = stamp
-                    } else if !FileManager.default.fileExists(atPath: url.path) {
+                    } else if !exists {
                         // Not unreadable but gone (renamed or deleted).
                         // A renamed file is kept as the same image, so don't remove it here; leave it to the folder reread
                         continue

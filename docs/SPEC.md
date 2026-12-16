@@ -128,6 +128,8 @@ A rotation set while the folder is being listed is kept. If another image is ope
 
 When moving to another image in such a folder, whether its file is still there is also looked up in the background, so a file server that stops answering doesn't freeze the window until the request times out. One lookup runs at a time; when it's done, the image shown then is checked as usual (missing, not downloaded or unreadable).
 
+When the folder is reread (after a change, or when Arnuo becomes the active app), whether it was renamed or moved is looked up in the background too, together with the listing, as is whether an image that can't be read is still there. So coming back to Arnuo while the file server doesn't answer doesn't freeze the window either.
+
 ### 4.5 Checking the Content
 
 - **Listed images:** After opening, Arnuo checks in the background, 20 files at a time, whether each listed file can be read as an image.
@@ -197,7 +199,7 @@ When moving to another image in such a folder, whether its file is still there i
 
 ## 6. Folder Watching
 
-Arnuo watches the open folder and updates the list when it changes. While changes keep coming, it waits, then rereads the folder once, 0.3 seconds after things settle. The folder is also reread when Arnuo becomes the active app, since a file overwritten in place doesn't change the folder itself. When an image in the same folder is opened again after its disk was ejected and inserted, or after the folder was deleted and made again, the folder is watched again.
+Arnuo watches the open folder and updates the list when it changes. While changes keep coming, it waits, then rereads the folder once, 0.3 seconds after things settle. The folder is also reread when Arnuo becomes the active app, since a file overwritten in place doesn't change the folder itself. When the folder is reread or an image in it is opened again after its disk was ejected and inserted, or after the folder was deleted and made again, the folder is watched again (a reread then reads it once more, for changes made before the watching started). The folder is watched before it's listed, so a change made while an image is being opened isn't missed.
 
 | Event | Behavior |
 | :-- | :-- |
