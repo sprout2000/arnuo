@@ -62,13 +62,12 @@ struct CompareView: View {
 /// Keeps the zoom level and position the same across the compared images
 @MainActor
 final class CompareZoomSync: ObservableObject {
-    /// The views of the compared images (closed ones drop out automatically)
-    private let views = NSHashTable<CanvasView>.weakObjects()
     /// The current zoom level and position (to align images that finish loading later)
     private(set) var state: (zoomFactor: CGFloat, relativeOffset: CGPoint)?
     /// The model whose canvas (the target of the keys and the bottom toolbar's zoom controls) and zoom level are set
     weak var model: ViewerModel?
-    /// Each image's position among the compared images and the zoom factor it can reach by itself (nil until loaded)
+    /// The compared images: each one's view (a closed one drops out), its position among them, and the zoom factor it
+    /// can reach by itself (nil until loaded)
     private var panes: [ObjectIdentifier: (view: WeakCanvas, order: Int, ownLimit: CGFloat?)] = [:]
     /// The first loaded image: the target of the keys and the bottom toolbar, whose zoom level the toolbar shows
     private weak var primary: CanvasView?
@@ -81,7 +80,22 @@ final class CompareZoomSync: ObservableObject {
     }
 
     func register(_ view: CanvasView) {
-        views.add(view)
+        _ = key(for: view)
+    }
+
+    /// The image's entry, made if it has none: new, or a closed image's entry whose identifier a new view now has.
+    /// A new one is placed last until setOrder places it
+    private func key(for view: CanvasView) -> ObjectIdentifier {
+        let key = ObjectIdentifier(view)
+        if panes[key]?.view.view !== view {
+            panes[key] = (WeakCanvas(view: view), Int.max, nil)
+        }
+        return key
+    }
+
+    /// The compared images' views that are still open
+    private var liveViews: [CanvasView] {
+        panes.values.compactMap(\.view.view)
     }
 
     /// Forgets an image taken out of the comparison, and works out the shared limit and the first image again.
@@ -94,7 +108,6 @@ final class CompareZoomSync: ObservableObject {
         view.onZoomStateChange = nil
         view.onViewChange = nil
         view.syncedViewState = nil
-        views.remove(view)
         let key = ObjectIdentifier(view)
         if panes[key]?.view.view === view { panes[key] = nil }
         if primary === view { primary = nil }
@@ -104,24 +117,15 @@ final class CompareZoomSync: ObservableObject {
 
     /// Sets an image's position among the compared images (it changes when an image before it is unchecked)
     func setOrder(_ order: Int, of view: CanvasView) {
-        let key = ObjectIdentifier(view)
-        if let pane = panes[key], pane.view.view === view {
-            guard pane.order != order else { return }
-            panes[key]?.order = order
-        } else {
-            // New, or a closed image's entry whose identifier a new view now has
-            panes[key] = (WeakCanvas(view: view), order, nil)
-        }
+        let key = key(for: view)
+        guard panes[key]?.order != order else { return }
+        panes[key]?.order = order
         update()
     }
 
     /// An image's scale or zoom limits changed (loaded, resized, rotated or zoomed). The toolbar shows the first image's
     func zoomStateChanged(_ view: CanvasView, scale: CGFloat, minScale: CGFloat, maxScale: CGFloat) {
-        let key = ObjectIdentifier(view)
-        if panes[key]?.view.view !== view {
-            // Reported before its position was set: placed last until setOrder places it
-            panes[key] = (WeakCanvas(view: view), Int.max, nil)
-        }
+        let key = key(for: view)
         // An image that couldn't be read doesn't limit the others
         let ownLimit = view.image != nil ? view.ownZoomLimit : nil
         if panes[key]?.ownLimit != ownLimit {
@@ -176,7 +180,7 @@ final class CompareZoomSync: ObservableObject {
     /// When the zoom level or position of one image changes, apply it to the others
     func viewChanged(_ source: CanvasView, zoomFactor: CGFloat, relativeOffset: CGPoint) {
         state = (zoomFactor, relativeOffset)
-        for view in views.allObjects where view !== source {
+        for view in liveViews where view !== source {
             view.applySyncedView(zoomFactor: zoomFactor, relativeOffset: relativeOffset)
         }
     }
@@ -184,7 +188,7 @@ final class CompareZoomSync: ObservableObject {
     /// Fits all images to the window again
     func resetAll() {
         state = nil
-        for view in views.allObjects {
+        for view in liveViews {
             view.resetZoom(animated: false, byUser: false)
         }
     }
