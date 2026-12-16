@@ -190,6 +190,19 @@ final class CanvasView: NSView {
     var onZoomStateChange: ((_ scale: CGFloat, _ minScale: CGFloat, _ maxScale: CGFloat) -> Void)?
     /// The maximum zoom (4 = 400%)
     let maxScale: CGFloat = 4
+    /// In the compare view, the zoom factor every compared image can reach, so they always show the same zoom
+    /// (nil: only this image's own limit). Lowering it brings a zoom beyond it back within
+    var sharedZoomLimit: CGFloat? {
+        didSet {
+            guard sharedZoomLimit != oldValue, image != nil else { return }
+            if zoomFactor > zoomLimit || targetZoom > zoomLimit {
+                clampZoomToMaximum()
+                clampOffset()
+                needsDisplay = true
+            }
+            notifyScale()   // The toolbar's maximum changes
+        }
+    }
     /// Called when the user zooms (wheel, pinch, keys, slider, double-click and so on).
     /// Not called when the scale changes from switching images or resizing the window (for the full screen zoom level display)
     var onUserZoom: (() -> Void)?
@@ -360,7 +373,7 @@ final class CanvasView: NSView {
     }
 
     /// The scale that fits the window (the area without the bottom inset), but no larger than actual size
-    private var fitScale: CGFloat {
+    var fitScale: CGFloat {
         Self.fitScale(imageSize: pointSize, area: imageArea.size)
     }
 
@@ -371,6 +384,12 @@ final class CanvasView: NSView {
     }
 
     var currentScale: CGFloat { fitScale * zoomFactor }
+
+    /// The largest zoom factor this image can reach by itself: 400% of its actual size (at least fitted to the window)
+    var ownZoomLimit: CGFloat { max(1, maxScale / fitScale) }
+
+    /// The largest zoom factor allowed: its own, or in the compare view the one all the images can reach, if lower
+    var zoomLimit: CGFloat { min(ownZoomLimit, max(1, sharedZoomLimit ?? .infinity)) }
 
     private var imageRect: CGRect {
         let s = currentScale
@@ -630,7 +649,7 @@ final class CanvasView: NSView {
             return
         }
         let fit = fitScale
-        onZoomStateChange?(currentScale, fit, max(fit, maxScale))
+        onZoomStateChange?(currentScale, fit, fit * zoomLimit)
         loadFullResolutionIfNeeded()
     }
 
@@ -652,7 +671,7 @@ final class CanvasView: NSView {
         let baseOffset = animating ? targetOffset : offset
 
         // Lower limit = fit (window or actual size), upper limit = the absolute scale maxScale
-        let newZoom = min(max(baseZoom * factor, 1), max(1, maxScale / fit))
+        let newZoom = min(max(baseZoom * factor, 1), zoomLimit)
         let ratio = newZoom / baseZoom
         let center = CGPoint(x: area.midX + baseOffset.x, y: area.midY + baseOffset.y)
         let newCenter = CGPoint(x: anchor.x - (anchor.x - center.x) * ratio,
@@ -855,9 +874,8 @@ final class CanvasView: NSView {
 
     /// Widening the window enlarges the fit scale, so the same factor can exceed the maximum scale (400%); keep it within
     private func clampZoomToMaximum() {
-        let fit = fitScale
-        guard fit > 0 else { return }
-        let limit = max(1, maxScale / fit)
+        guard fitScale > 0 else { return }
+        let limit = zoomLimit
         if zoomFactor > limit { zoomFactor = limit }
         if targetZoom > limit { targetZoom = limit }
     }

@@ -94,49 +94,80 @@ struct CompareSyncTests {
         #expect(sync.state == nil)
     }
 
-    // MARK: - The image the keys and the bottom toolbar zoom
+    // MARK: - The shared zoom limit
 
-    @Test("The keys and the toolbar zoom the image with the highest zoom limit, the leftmost among equal ones")
-    func primaryIsHighestZoomLimit() {
-        #expect(CompareZoomSync.primaryIndex(of: []) == nil)
-        // Nothing loaded yet: the leftmost
-        #expect(CompareZoomSync.primaryIndex(of: [(1, nil), (0, nil)]) == 1)
-        // A small screenshot (limit 4) on the left, a large photo (limit 27) on the right: the photo
-        #expect(CompareZoomSync.primaryIndex(of: [(0, 4), (1, 27)]) == 1)
-        // Same size images: the leftmost, as before
-        #expect(CompareZoomSync.primaryIndex(of: [(1, 16), (0, 16)]) == 1)
-        // A loaded image wins over one still loading
-        #expect(CompareZoomSync.primaryIndex(of: [(0, nil), (1, 4)]) == 1)
+    @Test("Compared images share the lowest of their zoom limits (images still loading don't count)")
+    func sharedLimitIsLowest() {
+        #expect(CompareZoomSync.sharedLimit(of: []) == nil)
+        #expect(CompareZoomSync.sharedLimit(of: [nil, nil]) == nil)
+        // A small screenshot (limit 4) and a large photo (limit 27): 4
+        #expect(CompareZoomSync.sharedLimit(of: [27, 4]) == 4)
+        #expect(CompareZoomSync.sharedLimit(of: [nil, 27]) == 27)
     }
 
-    @Test("The model's canvas follows the image that can be zoomed furthest, and the toolbar shows that image's scale")
+    @Test("Zooming a compared image stops at the shared limit, and the toolbar's maximum is that limit")
     @MainActor
-    func modelCanvasFollowsPrimary() async throws {
+    func zoomStopsAtSharedLimit() async throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("large.png", width: 4000, height: 3000)
+        let canvas = CanvasView(frame: NSRect(x: 0, y: 0, width: 1000, height: 750))
+        var reported: (scale: CGFloat, min: CGFloat, max: CGFloat)?
+        canvas.onZoomStateChange = { reported = ($0, $1, $2) }
+        canvas.source = .init(url: url, modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(canvas.hasImage)
+        // 4000 × 3000 fits at 0.25, so by itself it goes up to 16×
+        #expect(abs(canvas.ownZoomLimit - 16) < 0.0001)
+        canvas.zoom(by: 8, animated: false)
+        #expect(abs(canvas.zoomLevel - 8) < 0.0001)
+
+        // A smaller compared image can only reach 4×: this one comes back to 4× and stops there
+        canvas.sharedZoomLimit = 4
+        #expect(abs(canvas.zoomLevel - 4) < 0.0001)
+        canvas.zoom(by: 2, animated: false)
+        #expect(abs(canvas.zoomLevel - 4) < 0.0001)
+        // The toolbar's menu and slider stop at 4× this image's fit scale (100%), not at 400%
+        #expect(abs((reported?.max ?? 0) - 1) < 0.0001)
+
+        // The smaller image unchecked: its own limit again
+        canvas.sharedZoomLimit = nil
+        canvas.zoom(by: 2, animated: false)
+        #expect(abs(canvas.zoomLevel - 8) < 0.0001)
+        #expect(abs((reported?.max ?? 0) - 4) < 0.0001)
+    }
+
+    @Test("The first compared image is the model's canvas, and every image gets the lowest limit")
+    @MainActor
+    func syncSetsSharedLimitAndFirstCanvas() async throws {
+        let folder = try TemporaryFolder()
+        let small = try folder.writeImage("small.png", width: 800, height: 600)
+        let large = try folder.writeImage("large.png", width: 4000, height: 3000)
         let model = ViewerModel()
         model.addsToRecentDocuments = false
         let sync = CompareZoomSync()
         sync.model = model
-        let small = CanvasView(), large = CanvasView()
-        sync.register(small)
-        sync.register(large)
-        sync.setOrder(0, of: small)
-        sync.setOrder(1, of: large)
-        // Before either has loaded, the leftmost
-        #expect(model.canvas === small)
-
-        // The small image fits at 1 (limit 4×), the large one at 0.15 (limit about 27×)
-        sync.zoomStateChanged(small, scale: 1, minScale: 1, maxScale: 4)
-        #expect(model.canvas === small)
-        sync.zoomStateChanged(large, scale: 0.15, minScale: 0.15, maxScale: 4)
-        #expect(model.canvas === large)
-
-        // Only the target's scale reaches the toolbar
-        sync.zoomStateChanged(small, scale: 4, minScale: 1, maxScale: 4)
-        sync.zoomStateChanged(large, scale: 3, minScale: 0.15, maxScale: 4)
-        for _ in 0..<50 where model.zoom.scale != 3 {
+        var views: [CanvasView] = []
+        for (order, url) in [large, small].enumerated() {
+            let view = CanvasView(frame: NSRect(x: 0, y: 0, width: 1000, height: 750))
+            view.onZoomStateChange = { [weak sync, weak view] in
+                guard let sync, let view else { return }
+                sync.zoomStateChanged(view, scale: $0, minScale: $1, maxScale: $2)
+            }
+            sync.register(view)
+            sync.setOrder(order, of: view)
+            view.source = .init(url: url, modified: nil)
+            views.append(view)
+        }
+        #expect(model.canvas === views[0])
+        for _ in 0..<250 where views.contains(where: { !$0.hasImage }) || sync.sharedLimit != 4 {
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(model.zoom.scale == 3)
-        #expect(model.zoom.minScale == 0.15)
+        // The large image (by itself 16×) is limited to the small image's 4×
+        #expect(sync.sharedLimit == 4)
+        #expect(views.allSatisfy { $0.sharedZoomLimit == 4 })
+        #expect(abs(views[0].zoomLimit - 4) < 0.0001)
+        #expect(model.canvas === views[0])
     }
 }
