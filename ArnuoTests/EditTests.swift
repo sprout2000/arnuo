@@ -405,6 +405,14 @@ struct EditTests {
         #expect(session.settings.strokes.isEmpty)
     }
 
+    @Test("Each preset color has its own name for VoiceOver")
+    func presetColorNames() {
+        let names = MarkupColor.allCases.map(\.name)
+        let noneEmpty = names.allSatisfy { !$0.isEmpty }
+        #expect(noneEmpty)
+        #expect(Set(names).count == MarkupColor.allCases.count)
+    }
+
     @Test("Markup can be drawn in any color, not only the presets")
     @MainActor
     func customMarkupColor() throws {

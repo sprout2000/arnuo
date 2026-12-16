@@ -19,6 +19,8 @@ struct CropPanel: View {
                         }
                         .buttonStyle(.bordered)
                         .tint(session.settings.aspect == aspect ? Color.accentColor : nil)
+                        // The chosen one is shown only by its color: tell VoiceOver too
+                        .accessibilityAddTraits(session.settings.aspect == aspect ? .isSelected : [])
                     }
                 }
                 Button { session.togglePortrait() } label: {
@@ -289,8 +291,9 @@ private struct CustomizableColorSwatches: View {
 
     var body: some View {
         SwatchGrid {
-            ForEach(Array(Self.presets.enumerated()), id: \.offset) { _, color in
-                Swatch(color: color.color, isSelected: selection == color) { selection = color }
+            ForEach(MarkupColor.allCases) { preset in
+                let color = RGBColor(preset: preset)
+                Swatch(color: color.color, name: preset.name, isSelected: selection == color) { selection = color }
             }
             CustomColorSwatch(customColor: Self.presets.contains(selection) ? nil : selection.color) {
                 ColorPanel.shared.open(with: selection) { selection = $0 }
@@ -396,6 +399,8 @@ private struct SwatchGrid<Content: View>: View {
 /// A round color button. The chosen color has a ring around it
 private struct Swatch: View {
     let color: Color
+    /// The color's name, read by VoiceOver (the button shows only the color)
+    let name: String
     let isSelected: Bool
     let action: () -> Void
 
@@ -411,6 +416,25 @@ private struct Swatch: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+extension MarkupColor {
+    /// The color's name, for VoiceOver
+    var name: String {
+        switch self {
+        case .black: String(localized: "Black")
+        case .white: String(localized: "White")
+        case .gray: String(localized: "Gray")
+        case .red: String(localized: "Red")
+        case .orange: String(localized: "Orange")
+        case .yellow: String(localized: "Yellow")
+        case .green: String(localized: "Green")
+        case .blue: String(localized: "Blue")
+        case .purple: String(localized: "Purple")
+        }
     }
 }
 
