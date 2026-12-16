@@ -966,6 +966,12 @@ final class ViewerModel: ObservableObject {
     /// It may still be in use: AirDrop reads it only once the other side accepts, and that can be after moving to
     /// another image. Whatever is left is removed at the next launch. Tests shorten it
     var staleShareFileLifetime: TimeInterval = 600
+    /// How many copies no longer current are kept at most; past that, the oldest is removed early.
+    /// Keeps the temporary folder from filling up when moving through many rotated images. Tests lower it
+    var maxStaleShareFiles = 5
+    /// Copies for sharing that are no longer current, oldest first, each with the work that removes it when its time
+    /// is up. Coming back to the same image in the same orientation uses its copy again instead of making another
+    private var staleShareFiles: [(key: ShareKey, file: URL, removal: DispatchWorkItem)] = []
 
     /// Removes files for sharing left from the previous launch (called at launch)
     nonisolated static func removeLeftoverShareFiles() {
@@ -1021,6 +1027,13 @@ final class ViewerModel: ObservableObject {
         shareWork = nil
         guard let key = currentShareKey, key.quarterTurns != 0,
               shareFiles[key] == nil, !preparingShareFiles.contains(key) else { return }
+        // Back to an image whose copy is still kept: use it again
+        if let i = staleShareFiles.firstIndex(where: { $0.key == key }) {
+            let kept = staleShareFiles.remove(at: i)
+            kept.removal.cancel()
+            shareFiles[key] = kept.file
+            return
+        }
         // Runs on the main queue (passed to asyncAfter), so state that this runs on the main actor
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
@@ -1032,19 +1045,34 @@ final class ViewerModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.shareDelay, execute: work)
     }
 
-    /// Stops offering files for sharing other than the one for the current image (in its current orientation),
-    /// and removes them from disk after staleShareFileLifetime, so a share still reading one isn't cut off
+    /// Stops offering files for sharing other than the one for the current image (in its current orientation).
+    /// They're kept on disk for staleShareFileLifetime, so a share still reading one isn't cut off, but no more than
+    /// maxStaleShareFiles of them
     private func removeStaleShareFiles() {
         let current = currentShareKey
         let stale = shareFiles.filter { $0.key != current }
         guard !stale.isEmpty else { return }
         shareFiles = shareFiles.filter { $0.key == current }
         // Not entries that use the original file because a copy couldn't be made
-        let folders = stale.compactMap { key, file in file == key.url ? nil : file.deletingLastPathComponent() }
-        guard !folders.isEmpty else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + staleShareFileLifetime) {
-            for folder in folders { try? FileManager.default.removeItem(at: folder) }
+        for (key, file) in stale where file != key.url {
+            // Runs on the main queue (passed to asyncAfter), so state that this runs on the main actor
+            let removal = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated { self?.removeStaleShareFile(key) }
+            }
+            staleShareFiles.append((key, file, removal))
+            DispatchQueue.main.asyncAfter(deadline: .now() + staleShareFileLifetime, execute: removal)
         }
+        while staleShareFiles.count > maxStaleShareFiles, let oldest = staleShareFiles.first {
+            removeStaleShareFile(oldest.key)
+        }
+    }
+
+    /// Removes a copy no longer current from disk
+    private func removeStaleShareFile(_ key: ShareKey) {
+        guard let i = staleShareFiles.firstIndex(where: { $0.key == key }) else { return }
+        let kept = staleShareFiles.remove(at: i)
+        kept.removal.cancel()
+        try? FileManager.default.removeItem(at: kept.file.deletingLastPathComponent())
     }
 
     /// Makes the rotated file for sharing in the background

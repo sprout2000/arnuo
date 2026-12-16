@@ -167,6 +167,60 @@ struct ShareTests {
         #expect(!FileManager.default.fileExists(atPath: copy.path))
     }
 
+    /// Opens a.jpg to c.jpg (all landscape JPEGs) in a fresh folder
+    private func openThreeImages() throws -> TemporaryFolder {
+        let folder = try TemporaryFolder()
+        folder.closesBeforeRemoval(model)
+        for name in ["a.jpg", "b.jpg", "c.jpg"] {
+            _ = try folder.writeImage(name, width: 40, height: 20, type: .jpeg)
+        }
+        model.open(url: folder.file("a.jpg"))
+        return folder
+    }
+
+    /// Rotates the shown image and waits until its copy for sharing is ready (up to 5 seconds)
+    private func rotateAndWaitForCopy() async throws -> URL {
+        model.rotateRight()
+        for _ in 0..<100 where model.shareURL == nil || model.shareURL == model.currentURL {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let copy = try #require(model.shareURL)
+        #expect(copy != model.currentURL)
+        return copy
+    }
+
+    @Test("Coming back to a rotated image uses its kept copy again instead of making another")
+    func keptCopyIsReused() async throws {
+        let folder = try openThreeImages()
+        defer { withExtendedLifetime(folder) {} }
+        let copy = try await rotateAndWaitForCopy()
+
+        model.next()
+        try await Task.sleep(for: .milliseconds(100))
+        model.previous()
+        #expect(model.currentURL?.lastPathComponent == "a.jpg")
+        // Right away: no new copy has to be made
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(model.shareURL == copy)
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    @Test("Past the limit of kept copies, the oldest is removed early")
+    func keptCopiesAreLimited() async throws {
+        let folder = try openThreeImages()
+        defer { withExtendedLifetime(folder) {} }
+        model.maxStaleShareFiles = 1
+        let first = try await rotateAndWaitForCopy()
+        model.next()
+        let second = try await rotateAndWaitForCopy()
+        model.next()
+        _ = try await rotateAndWaitForCopy()
+
+        // Two copies are no longer current, and only one may be kept: the oldest (a.jpg's) is gone
+        #expect(!FileManager.default.fileExists(atPath: first.path))
+        #expect(FileManager.default.fileExists(atPath: second.path))
+    }
+
     @Test("When the rotated image is overwritten, a new rotated copy is made")
     func shareRotatedCopyAfterOverwrite() async throws {
         let folder = try TemporaryFolder()
