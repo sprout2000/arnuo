@@ -133,6 +133,9 @@ final class CanvasView: NSView {
     var frameAnimationInfo: (count: Int, loops: Int?, durations: [Double]) = (0, nil, [])
     /// Decodes the playing animation's frames in the background. nonisolated(unsafe) so deinit can cancel it
     nonisolated(unsafe) var frameDecoder: AnimationFrameDecoder?
+    /// The path the playing (or paused) animation was opened with. Its contents read into memory are let go when
+    /// another image is shown or the view goes away. nonisolated(unsafe) so deinit can read it
+    nonisolated(unsafe) var frameSourcePath: String?
     /// Shows the next frame when the current one's duration is up. nil while waiting for the next frame to be decoded
     nonisolated(unsafe) var frameTimer: Timer?
     /// Frames decoded and waiting for their turn, in order
@@ -281,6 +284,7 @@ final class CanvasView: NSView {
         zoomTimer?.invalidate()
         frameTimer?.invalidate()
         frameDecoder?.cancel()   // Otherwise its queue would wait for a place forever
+        if let frameSourcePath { AnimationFrameDecoder.lastRead.release(openedAs: frameSourcePath) }
         fullScreenObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
@@ -584,6 +588,9 @@ final class CanvasView: NSView {
             pendingQuarterTurns = nil
             shownQuarterTurns = turns
         }
+        // The previous animation's contents read into memory aren't needed any more (a new image starts afresh)
+        if let frameSourcePath { AnimationFrameDecoder.lastRead.release(openedAs: frameSourcePath) }
+        frameSourcePath = nil
         isFrameAnimated = decoded?.isAnimated ?? false
         frameOrientation = decoded?.frameOrientation ?? 1
         // A new image: show its first frame and play it from the start

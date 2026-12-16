@@ -63,6 +63,7 @@ extension CanvasView {
                                             orientation: frameOrientation, colorSpace: frameColorSpace,
                                             aheadCount: ahead)
         frameDecoder = decoder
+        frameSourcePath = url.path
         // The frame on screen when it stopped keeps the time it had left; frames arriving meanwhile wait for it
         if let timeLeft = heldFrameTimeLeft, timeLeft > 0 { scheduleNextFrame(after: timeLeft) }
         heldFrameTimeLeft = nil

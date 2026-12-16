@@ -206,6 +206,44 @@ struct AnimatedImageTests {
         #expect(changed == (try Data(contentsOf: url)))
     }
 
+    @Test("What was read into memory is let go when the image is no longer shown, and only for that image")
+    func lastReadIsReleasedForItsImage() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        _ = try #require(AnimationFrameDecoder.readIntoMemory(url, openedAs: url))
+        #expect(AnimationFrameDecoder.lastRead.holds(openedAs: url.path))
+        // Another image's release leaves it
+        AnimationFrameDecoder.lastRead.release(openedAs: folder.file("other.png").path)
+        #expect(AnimationFrameDecoder.lastRead.holds(openedAs: url.path))
+        AnimationFrameDecoder.lastRead.release(openedAs: url.path)
+        #expect(!AnimationFrameDecoder.lastRead.holds(openedAs: url.path))
+    }
+
+    @MainActor
+    @Test("Showing another image after an animation lets go of the animation read into memory")
+    func showingAnotherImageReleasesLastRead() async throws {
+        let folder = try TemporaryFolder()
+        let anim = try folder.writeAPNG("anim.png")
+        let still = try folder.writeImage("still.png")
+        let view = CanvasView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+        view.source = .init(url: anim, modified: nil)
+        for _ in 0..<250 where !view.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(view.hasImage)
+        // As playing it from a disk that can be ejected would have kept it
+        _ = AnimationFrameDecoder.readIntoMemory(anim, openedAs: anim)
+        view.frameSourcePath = anim.path
+        #expect(AnimationFrameDecoder.lastRead.holds(openedAs: anim.path))
+
+        view.source = .init(url: still, modified: nil)
+        for _ in 0..<250 where AnimationFrameDecoder.lastRead.holds(openedAs: anim.path) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!AnimationFrameDecoder.lastRead.holds(openedAs: anim.path))
+        #expect(view.url == still)
+    }
+
     @Test("Frame durations: as the file says, with GIF frames of 0 or 0.01 seconds shown for 0.1 seconds")
     func frameDurations() throws {
         let folder = try TemporaryFolder()
