@@ -314,7 +314,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 - **What's shared:** If the image isn't rotated, the original file is shared.
 - **When rotated:**
   - A rotated copy is made in the background and shared instead. Making it starts 0.4 seconds after rotating.
-  - When moving to another image, the copy is no longer shared, and it's removed 10 minutes later (a share such as AirDrop may still be reading it). Any copies left are removed at the next launch.
+  - When moving to another image, the copy is no longer shared, and it's removed 10 minutes later (a share such as AirDrop may still be reading it). Coming back to the image in the same orientation within that time uses the copy again. At most five such copies are kept; past that, the oldest is removed early. Any copies left are removed at the next launch.
   - When the image is overwritten, the copy is made again (also when the new file kept the old one's date).
 
 ### 12.5 Set as Desktop Picture
