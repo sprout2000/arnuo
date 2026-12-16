@@ -210,6 +210,22 @@ struct AnimatedImageTests {
         #expect(changed.data == (try Data(contentsOf: url)))
     }
 
+    @Test("A file larger than one piece is read whole, and reading stops once playback is stopped")
+    func readStopsWhenCancelled() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.file("big.gif")
+        let bytes = Data((0..<(AnimationFrameDecoder.readPieceSize * 2 + 123)).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        try bytes.write(to: url)
+        let whole = try #require(AnimationFrameDecoder.readIntoMemory(url))
+        #expect(whole.data == bytes)
+        // Stopped after the first piece: nothing is returned, and no more is read
+        var checks = 0
+        #expect(AnimationFrameDecoder.readIntoMemory(url, isCancelled: { checks += 1; return checks > 1 }) == nil)
+        #expect(checks == 2)
+        // Stopped before reading: no source either (it isn't played from the file instead)
+        #expect(AnimationFrameDecoder.makeSource(url, readsIntoMemory: true, isCancelled: { true }) == nil)
+    }
+
     @MainActor
     @Test("A view keeps what its animation read into memory, and lets go of it when it shows another image")
     func viewKeepsReadUntilAnotherImage() async throws {
