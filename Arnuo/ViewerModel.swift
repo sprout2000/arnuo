@@ -966,8 +966,9 @@ final class ViewerModel: ObservableObject {
     @Published private var shareFiles: [ShareKey: URL] = [:]
     /// The original file's version when each copy in shareFiles was made (nil if it couldn't be read)
     private var shareFileSources: [ShareKey: SourceVersion?] = [:]
-    /// Kept copies offered again whose original is being checked (see checkReusedShareFile)
-    private var checkingShareFiles: Set<URL> = []
+    /// Kept copies offered again whose original is being checked (see checkReusedShareFile), each with whether it was
+    /// offered again once more during the check (the check may have read the original before it was rewritten)
+    private var checkingShareFiles: [URL: Bool] = [:]
 
     /// What tells one content of a file from another when its modification date and inode didn't change (it was
     /// rewritten in place and its date set back): the status change time, which can't be set back, and the size
@@ -1122,14 +1123,25 @@ final class ViewerModel: ObservableObject {
     /// (a share started in the meantime may be reading it)
     private func checkReusedShareFile(_ file: URL, for key: ShareKey, source: SourceVersion?) {
         // One check per copy: on a network volume that stopped answering, each check holds a thread until the request
-        // times out, so coming back to the image again doesn't start another
-        guard !checkingShareFiles.contains(file) else { return }
-        checkingShareFiles.insert(file)
+        // times out, so coming back to the image again doesn't start another. It's noted instead, and the original
+        // is checked again when the check is done
+        guard checkingShareFiles[file] == nil else {
+            checkingShareFiles[file] = true
+            return
+        }
+        checkingShareFiles[file] = false
         Task { [weak self] in
             let unchanged = await Task.detached(priority: .medium) { SourceVersion.of(key.url) == source }.value
             guard let self else { return }
-            self.checkingShareFiles.remove(file)
-            guard !unchanged else { return }
+            let offeredAgain = self.checkingShareFiles.removeValue(forKey: file) ?? false
+            guard !unchanged else {
+                // Offered again during the check and still offered: check again (if it's no longer offered, the next
+                // return to the image checks it)
+                if offeredAgain, self.shareFiles[key] == file {
+                    self.checkReusedShareFile(file, for: key, source: source)
+                }
+                return
+            }
             if self.shareFiles[key] == file {
                 // Still offered: stop offering it, keep it on disk, and make a new one
                 self.shareFiles[key] = nil
