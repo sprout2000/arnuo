@@ -83,7 +83,9 @@ final class AnimationFrameDecoder: @unchecked Sendable {
         let frameCount = frameCount
         guard frameCount > 0 else { return }
         queue.async { [self] in
-            guard let source = Self.makeSource(url) else { return }
+            // Reading a file into memory (see makeSource) can take a while on a network volume: not when already
+            // stopped, and nothing more when stopped meanwhile
+            guard !isCancelled, let source = Self.makeSource(url), !isCancelled else { return }
             var next = index % frameCount
             var failures = 0
             while true {
@@ -107,25 +109,73 @@ final class AnimationFrameDecoder: @unchecked Sendable {
         }
     }
 
-    /// Files at most this large on a disk that can be ejected are read into memory to play (see makeSource)
-    static let maxReadIntoMemory = 256 * 1024 * 1024
+    /// Files at most this large on a disk that can be ejected are read into memory to play (see makeSource).
+    /// Larger ones are played from the file: reading them first would hold back the start of playback, and they're rare
+    static let maxReadIntoMemory = 64 * 1024 * 1024
 
     /// The source the frames are decoded from. No cache in it: each frame is drawn into its own bitmap, and the
     /// source keeping every decoded frame too would hold the whole animation in memory.
     /// A source made from the URL keeps the file mapped for as long as it plays, so a disk holding it couldn't be
     /// ejected ("in use by Arnuo"). A file on a disk that can be ejected (external, removable or network) is read
-    /// into memory instead, unless it's very large. Files on the Mac's own disk are still mapped (nothing to eject)
+    /// into memory instead, unless it's larger than maxReadIntoMemory. Files on the Mac's own disk are still mapped
+    /// (nothing to eject). For an image opened through a symbolic link, the file it points to is the one that counts
     /// - Parameter readsIntoMemory: Whether to read the file into memory (by default, if it's on a disk that can be
     ///   ejected; tests set it)
     nonisolated static func makeSource(_ url: URL, readsIntoMemory: Bool? = nil) -> CGImageSource? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        if readsIntoMemory ?? isOnEjectableVolume(url),
-           let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= maxReadIntoMemory,
-           let data = try? Data(contentsOf: url) {
+        // The link's own size and disk would be read otherwise (a link is a few bytes, and may be on another disk)
+        let file = url.resolvingSymlinksInPath()
+        if readsIntoMemory ?? isOnEjectableVolume(file), let data = readIntoMemory(file) {
             return CGImageSourceCreateWithData(data as CFData, options)
         }
         return CGImageSourceCreateWithURL(url as CFURL, options)
     }
+
+    /// The file's contents if it's at most maxReadIntoMemory. The last file read is kept, so playback that's
+    /// paused and resumed (a new decoder each time) doesn't read it again: it's used again only while the file is
+    /// the same one (path, size, modification date and file identifier)
+    nonisolated static func readIntoMemory(_ file: URL) -> Data? {
+        // Read afresh: a URL keeps the resource values it read before
+        let fresh = URL(fileURLWithPath: file.path)
+        guard let values = try? fresh.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey,
+                                                              .fileIdentifierKey]),
+              let size = values.fileSize, size <= maxReadIntoMemory else { return nil }
+        let key = ReadFile(path: file.path, size: size, date: values.contentModificationDate,
+                           identifier: values.fileIdentifier)
+        if let data = lastRead.data(for: key) { return data }
+        guard let data = try? Data(contentsOf: fresh) else { return nil }
+        lastRead.keep(data, for: key)
+        return data
+    }
+
+    /// Which file a read was of
+    struct ReadFile: Equatable, Sendable {
+        let path: String
+        let size: Int
+        let date: Date?
+        let identifier: UInt64?
+    }
+
+    /// The last file read into memory, shared by the decoders (one entry, so it holds at most maxReadIntoMemory)
+    /// @unchecked Sendable: its state is guarded by the lock
+    final class LastRead: @unchecked Sendable {
+        private let lock = NSLock()
+        private var file: ReadFile?
+        private var data: Data?
+
+        func data(for key: ReadFile) -> Data? {
+            lock.withLock { file == key ? data : nil }
+        }
+
+        func keep(_ newData: Data, for key: ReadFile) {
+            lock.withLock {
+                file = key
+                data = newData
+            }
+        }
+    }
+
+    static let lastRead = LastRead()
 
     /// Whether the file is on a disk that can be ejected or unmounted: external, removable or on a network.
     /// If it can't be told, not (the file is then mapped, as before)

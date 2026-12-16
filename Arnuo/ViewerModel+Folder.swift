@@ -244,6 +244,9 @@ extension ViewerModel {
         // cancelled, which replaces it (and changes folderWatchGeneration), so the result is used only if that's unchanged
         let fd = folderWatcher?.isCancelled == false ? watchedFolderFD : nil
         let watch = folderWatchGeneration
+        // A reread that follows starting the watcher again doesn't start it again (see below)
+        let followsRewatch = rereadFollowsRewatch
+        rereadFollowsRewatch = false
         Task { [weak self] in
             let links = self?.listedLinkNames ?? []
             let (moved, listing, isWatching) = await Task.detached(priority: .userInitiated) {
@@ -254,9 +257,18 @@ extension ViewerModel {
                 let listing = list(folder, links)
                 // Whether the watcher still watches this folder, read only when it could be listed. After its disk
                 // was ejected and inserted again, or it was deleted and made again, the watcher points to the folder
-                // that's gone and no longer reports changes (nil: not read)
+                // that's gone and no longer reports changes (nil: not read, or not known)
                 guard listing != nil else { return (nil, listing, nil) }
-                return (nil, listing, fd.map { ViewerModel.isFolder(folder, openAs: $0) } ?? false)
+                guard let fd else { return (nil, listing, false) }   // Nothing watches it
+                if ViewerModel.isFolder(folder, openAs: fd) { return (nil, listing, true) }
+                // The watched folder may have been renamed or moved after it was listed: follow it. Its descriptor
+                // is the only way to find where it went, so the watcher isn't replaced then
+                if let moved = ViewerModel.movedLocation(of: folder, fd: fd) { return (moved, nil, nil) }
+                // Another folder is at this path now (the disk inserted again, or the folder made again): watch that.
+                // If nothing is there (e.g. just moved to the Trash), leave the watcher as it is
+                var current = stat()
+                guard stat(folder.path, &current) == 0 else { return (nil, listing, nil) }
+                return (nil, listing, false)
             }.value
             guard let self, generation == self.refreshGeneration else { return }
             // If the watched folder was switched while reading, read again in the new location
@@ -275,17 +287,12 @@ extension ViewerModel {
             }
             self.applyFolderListing(listing)
             // Watch the folder there now, and reread it once more: what changed after it was listed and before the
-            // watcher started wasn't seen
-            // (not again for a watcher started here that still doesn't match: rereading wouldn't stop)
-            guard let isWatching, self.folderWatchGeneration == watch else { return }
-            if isWatching {
-                // The watcher started here matches: if the folder is lost and found again later, watch it again then
-                if self.rewatchGeneration == watch { self.rewatchGeneration = nil }
-            } else if self.rewatchGeneration != watch {
-                self.watchFolder(folder)
-                self.rewatchGeneration = self.folderWatchGeneration
-                self.scheduleRefresh()
-            }
+            // watcher started wasn't seen. That reread doesn't start the watcher again even if it still doesn't
+            // match (rereading wouldn't stop); later rereads (a change, or coming back to Arnuo) may
+            guard isWatching == false, !followsRewatch, self.folderWatchGeneration == watch else { return }
+            self.watchFolder(folder)
+            self.rereadFollowsRewatch = true
+            self.scheduleRefresh()
         }
     }
 

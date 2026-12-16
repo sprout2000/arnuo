@@ -167,6 +167,45 @@ struct AnimatedImageTests {
         #expect(AnimationFrameDecoder.decodeFrame(inMemory, at: 1, orientation: 1) != nil)
     }
 
+    @Test("Through a symbolic link, the file it points to is read into memory (its size, not the link's)")
+    func linkIsReadAsItsTarget() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        let link = folder.file("link.png")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+        let size = try #require(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        let data = try #require(AnimationFrameDecoder.readIntoMemory(link.resolvingSymlinksInPath()))
+        #expect(data.count == size)
+        let source = try #require(AnimationFrameDecoder.makeSource(link, readsIntoMemory: true))
+        #expect(CGImageSourceGetCount(source) > 1)
+    }
+
+    @Test("A file larger than the limit isn't read into memory (it's played from the file)")
+    func largeFileIsNotReadIntoMemory() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.file("large.gif")
+        // A sparse file: large, without writing that much
+        #expect(FileManager.default.createFile(atPath: url.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: UInt64(AnimationFrameDecoder.maxReadIntoMemory + 1))
+        try handle.close()
+        #expect(AnimationFrameDecoder.readIntoMemory(url) == nil)
+    }
+
+    @Test("The last file read into memory is used again while it's the same file, and read again once it changes")
+    func lastReadIsReusedUntilFileChanges() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        let first = try #require(AnimationFrameDecoder.readIntoMemory(url))
+        // Changed on disk without the reuse noticing would give the old contents
+        let again = try #require(AnimationFrameDecoder.readIntoMemory(url))
+        #expect(again == first)
+        _ = try folder.writeAPNG("anim.png", width: 60, height: 30)
+        let changed = try #require(AnimationFrameDecoder.readIntoMemory(url))
+        #expect(changed != first)
+        #expect(changed == (try Data(contentsOf: url)))
+    }
+
     @Test("Frame durations: as the file says, with GIF frames of 0 or 0.01 seconds shown for 0.1 seconds")
     func frameDurations() throws {
         let folder = try TemporaryFolder()
