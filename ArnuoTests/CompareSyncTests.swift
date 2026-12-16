@@ -271,4 +271,63 @@ struct CompareSyncTests {
         #expect(loaded)
         #expect(model.canvas === normal)
     }
+
+    @Test("An image added after the shared limit is set gets it too, even when the limit stays the same")
+    @MainActor
+    func addedImageGetsSharedLimit() async throws {
+        let folder = try TemporaryFolder()
+        let small = try folder.writeImage("small.png", width: 800, height: 600)
+        let large = try folder.writeImage("large.png", width: 4000, height: 3000)
+        let added = try folder.writeImage("added.png", width: 4000, height: 3000)
+        let sync = CompareZoomSync()
+        let views = try await makePanes([small, large], sync: sync)
+        for _ in 0..<250 where !views.allSatisfy(\.hasImage) || sync.sharedLimit != 4 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(sync.sharedLimit == 4)
+
+        // A third, large image is checked: the shared limit stays 4
+        let view = CanvasView(frame: NSRect(x: 0, y: 0, width: 1000, height: 750))
+        view.onZoomStateChange = { [weak sync, weak view] in
+            guard let sync, let view else { return }
+            sync.zoomStateChanged(view, scale: $0, minScale: $1, maxScale: $2)
+        }
+        sync.register(view)
+        sync.setOrder(2, of: view)
+        view.source = .init(url: added, modified: nil)
+        for _ in 0..<250 where !view.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(sync.sharedLimit == 4)
+        #expect(view.sharedZoomLimit == 4)
+        view.zoom(by: 8, animated: false)
+        #expect(abs(view.zoomFactor - 4) < 0.0001)
+        withExtendedLifetime(views) {}
+    }
+
+    @Test("The toolbar gets the first image's zoom limit as it is after the shared limit changed, not the one it reported before")
+    @MainActor
+    func toolbarGetsCurrentLimit() async throws {
+        let folder = try TemporaryFolder()
+        let first = try folder.writeImage("first.png", width: 1600, height: 1200)
+        let large = try folder.writeImage("large.png", width: 4000, height: 3000)
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        let sync = CompareZoomSync()
+        sync.model = model
+        let views = try await makePanes([first, large], sync: sync)
+        for _ in 0..<250 where !views.allSatisfy(\.hasImage) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        // The first image sets the limit (1600 px in 1000 px: fit 0.625, 400% is 6.4×)
+        #expect(abs((sync.sharedLimit ?? 0) - 6.4) < 0.0001)
+
+        // The window narrows: the first image's own limit rises, and so does the shared one.
+        // Its report carries the limit from before the shared one changed
+        views[0].setFrameSize(NSSize(width: 800, height: 600))
+        for _ in 0..<50 { await Task.yield() }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(abs((sync.sharedLimit ?? 0) - 8) < 0.0001)
+        #expect(abs(model.zoom.maxScale - 4) < 0.0001)
+    }
 }
