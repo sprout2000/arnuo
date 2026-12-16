@@ -26,8 +26,8 @@ struct CompareView: View {
                                     modified: model.modificationDates[url],
                                     identity: model.fileIdentifiers[url],
                                     rotation: model.rotation(of: url),
-                                    // The first image is the target of the bottom toolbar's zoom level and of keyboard actions
-                                    isPrimary: url == urls.first,
+                                    // Breaks ties when choosing the image the toolbar and keys zoom (leftmost first)
+                                    order: urls.firstIndex(of: url) ?? 0,
                                     sync: sync,
                                     model: model)
                     }
@@ -66,9 +66,78 @@ final class CompareZoomSync: ObservableObject {
     private let views = NSHashTable<CanvasView>.weakObjects()
     /// The current zoom level and position (to align images that finish loading later)
     private(set) var state: (zoomFactor: CGFloat, relativeOffset: CGPoint)?
+    /// The model whose canvas (the target of the keys and the bottom toolbar's zoom controls) and zoom level are set
+    weak var model: ViewerModel?
+    /// Each image's position among the compared images and its last reported zoom limits
+    private var panes: [ObjectIdentifier: (view: WeakCanvas, order: Int, minScale: CGFloat?, maxScale: CGFloat?)] = [:]
+    /// The image the keys and the bottom toolbar zoom, and whose zoom level the toolbar shows
+    private weak var primary: CanvasView?
+
+    /// A weak reference to a compared image's view (a closed one drops out)
+    struct WeakCanvas {
+        weak var view: CanvasView?
+    }
 
     func register(_ view: CanvasView) {
         views.add(view)
+    }
+
+    /// Sets an image's position among the compared images (it changes when an image before it is unchecked)
+    func setOrder(_ order: Int, of view: CanvasView) {
+        let key = ObjectIdentifier(view)
+        if let pane = panes[key], pane.view.view === view {
+            guard pane.order != order else { return }
+            panes[key]?.order = order
+        } else {
+            // New, or a closed image's entry whose identifier a new view now has
+            panes[key] = (WeakCanvas(view: view), order, nil, nil)
+        }
+        choosePrimary()
+    }
+
+    /// An image's scale or zoom limits changed (loaded, resized, rotated or zoomed). The toolbar shows the primary image's
+    func zoomStateChanged(_ view: CanvasView, scale: CGFloat, minScale: CGFloat, maxScale: CGFloat) {
+        let key = ObjectIdentifier(view)
+        if panes[key]?.view.view !== view {
+            // Reported before its position was set: placed last until setOrder places it
+            panes[key] = (WeakCanvas(view: view), Int.max, nil, nil)
+        }
+        if panes[key]?.minScale != minScale || panes[key]?.maxScale != maxScale {
+            panes[key]?.minScale = minScale
+            panes[key]?.maxScale = maxScale
+            choosePrimary()
+        }
+        if view === primary {
+            model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
+        }
+    }
+
+    /// Makes the image that can be zoomed furthest the target of the keys and the bottom toolbar.
+    /// The others stop at their own limits and follow it, so zooming with the keys keeps working past a smaller
+    /// image's limit (if a smaller image were the target, it would stop there, and zooming out would start from its limit)
+    private func choosePrimary() {
+        panes = panes.filter { $0.value.view.view != nil }
+        let live = Array(panes.values)
+        let candidates = live.map { pane in
+            (order: pane.order, zoomLimit: pane.minScale.flatMap { min in pane.maxScale.map { $0 / min } })
+        }
+        guard let chosen = Self.primaryIndex(of: candidates),
+              let view = live[chosen].view.view, view !== primary else { return }
+        primary = view
+        model?.canvas = view
+        view.reportZoomState()   // Show its zoom level
+    }
+
+    /// Which image the keys and the bottom toolbar zoom: the one with the highest zoom limit (the largest zoom factor
+    /// it can reach), and among equal ones, or before any has loaded, the first. nil if there are none (internal so tests can use it)
+    /// - Parameter panes: Each image's position and zoom limit (its maximum scale over its fit scale; nil if not loaded yet)
+    nonisolated static func primaryIndex(of panes: [(order: Int, zoomLimit: CGFloat?)]) -> Int? {
+        panes.indices.min { a, b in
+            let la = panes[a].zoomLimit ?? 0, lb = panes[b].zoomLimit ?? 0
+            // A clearly higher limit wins (allowing for rounding); otherwise the one further left
+            if abs(la - lb) > 1e-6 { return la > lb }
+            return panes[a].order < panes[b].order
+        }
     }
 
     /// When the zoom level or position of one image changes, apply it to the others
@@ -94,7 +163,8 @@ private struct ComparePane: NSViewRepresentable {
     let modified: Date?
     let identity: UInt64?
     let rotation: Int
-    let isPrimary: Bool
+    /// Its position among the compared images
+    let order: Int
     let sync: CompareZoomSync
     let model: ViewerModel
 
@@ -106,6 +176,11 @@ private struct ComparePane: NSViewRepresentable {
             sync.viewChanged(view, zoomFactor: zoomFactor, relativeOffset: relativeOffset)
         }
         view.syncedViewState = { [weak sync] in sync?.state }
+        // Scale and zoom limits go to the sync, which picks the image the toolbar shows and the keys zoom
+        view.onZoomStateChange = { [weak sync, weak view] scale, minScale, maxScale in
+            guard let sync, let view else { return }
+            sync.zoomStateChanged(view, scale: scale, minScale: minScale, maxScale: maxScale)
+        }
         sync.register(view)
         update(view)
         return view
@@ -117,20 +192,8 @@ private struct ComparePane: NSViewRepresentable {
 
     private func update(_ view: CanvasView) {
         view.show(.init(url: url, modified: modified, identity: identity), quarterTurns: rotation)
-        if isPrimary {
-            // Show the first image's scale in the bottom toolbar's zoom level and slider.
-            // Zooming with the keys or the toolbar applies to this image, and the others follow it
-            view.onZoomStateChange = { [weak model] scale, minScale, maxScale in
-                model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
-            }
-            // When it has just become the first image (the previous first one was unchecked), show its scale
-            if model.canvas !== view {
-                model.canvas = view
-                view.reportZoomState()
-            }
-        } else {
-            view.onZoomStateChange = nil
-        }
+        sync.model = model
+        sync.setOrder(order, of: view)
         // Show the full screen zoom level whichever image is zoomed
         view.onUserZoom = { [weak model] in model?.zoom.noteUserZoom() }
     }
