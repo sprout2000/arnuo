@@ -95,7 +95,10 @@ final class AnimationFrameDecoder: @unchecked Sendable {
         queue.async { [self] in
             // Reading a file into memory (see makeSource) can take a while on a network volume: not when already
             // stopped, and nothing more when stopped meanwhile (what was read is dropped with this decoder)
-            guard !isCancelled, let (source, read) = Self.makeSource(url, readsIntoMemory: readsIntoMemory, reusing: reusing), !isCancelled else { return }
+            guard !isCancelled,
+                  let (source, read) = Self.makeSource(url, readsIntoMemory: readsIntoMemory, reusing: reusing,
+                                                       isCancelled: { [self] in isCancelled }),
+                  !isCancelled else { return }
             // (only contents read anew: compared by the file, not the bytes)
             if let read, read.file != reusing?.file, let kept {
                 DispatchQueue.main.async { MainActor.assumeIsolated { kept(read) } }
@@ -126,6 +129,8 @@ final class AnimationFrameDecoder: @unchecked Sendable {
     /// Files at most this large on a disk that can be ejected are read into memory to play (see makeSource).
     /// Larger ones are played from the file: reading them first would hold back the start of playback, and they're rare
     static let maxReadIntoMemory = 64 * 1024 * 1024
+    /// How much is read at a time (see readIntoMemory)
+    static let readPieceSize = 4 * 1024 * 1024
 
     /// The source the frames are decoded from, and the file's contents if they were read into memory.
     /// No cache in the source: each frame is drawn into its own bitmap, and the source keeping every decoded frame
@@ -138,22 +143,31 @@ final class AnimationFrameDecoder: @unchecked Sendable {
     ///   - readsIntoMemory: Whether to read the file into memory (by default, if it's on a disk that can be
     ///     ejected; tests set it)
     ///   - reusing: Contents read before for this image, used again if the file is unchanged
-    nonisolated static func makeSource(_ url: URL, readsIntoMemory: Bool? = nil,
-                                       reusing: KeptRead? = nil) -> (CGImageSource, KeptRead?)? {
+    ///   - isCancelled: Whether playback was stopped meanwhile: reading stops, and nil is returned
+    nonisolated static func makeSource(_ url: URL, readsIntoMemory: Bool? = nil, reusing: KeptRead? = nil,
+                                       isCancelled: () -> Bool = { false }) -> (CGImageSource, KeptRead?)? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         // The link's own size and disk would be read otherwise (a link is a few bytes, and may be on another disk)
         let file = url.resolvingSymlinksInPath()
-        if readsIntoMemory ?? isOnEjectableVolume(file), let read = readIntoMemory(file, reusing: reusing),
-           let source = CGImageSourceCreateWithData(read.data as CFData, options) {
-            return (source, read)
+        if readsIntoMemory ?? isOnEjectableVolume(file) {
+            if let read = readIntoMemory(file, reusing: reusing, isCancelled: isCancelled),
+               let source = CGImageSourceCreateWithData(read.data as CFData, options) {
+                return (source, read)
+            }
+            // Not mapped for playback that's already stopped
+            if isCancelled() { return nil }
         }
         return CGImageSourceCreateWithURL(url as CFURL, options).map { ($0, nil) }
     }
 
     /// The file's contents if it's at most maxReadIntoMemory. Contents read before are used again while the file
     /// is the same one (path, size, modification date and file identifier), so playback that's paused and resumed
-    /// (a new decoder each time) doesn't read it again
-    nonisolated static func readIntoMemory(_ file: URL, reusing: KeptRead? = nil) -> KeptRead? {
+    /// (a new decoder each time) doesn't read it again.
+    /// Read a piece at a time, so playback that's stopped (moving on to another image, or pausing) stops its read
+    /// at once: going quickly through several animations on a slow disk would otherwise read each of them whole,
+    /// side by side, and hold back the one finally shown
+    nonisolated static func readIntoMemory(_ file: URL, reusing: KeptRead? = nil,
+                                           isCancelled: () -> Bool = { false }) -> KeptRead? {
         // Read afresh: a URL keeps the resource values it read before
         let fresh = URL(fileURLWithPath: file.path)
         guard let values = try? fresh.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey,
@@ -162,7 +176,18 @@ final class AnimationFrameDecoder: @unchecked Sendable {
         let key = ReadFile(path: file.path, size: size, date: values.contentModificationDate,
                            identifier: values.fileIdentifier)
         if let reusing, reusing.file == key { return reusing }
-        guard let data = try? Data(contentsOf: fresh) else { return nil }
+        guard let handle = try? FileHandle(forReadingFrom: fresh) else { return nil }
+        defer { try? handle.close() }
+        var data = Data(capacity: size)
+        while true {
+            if isCancelled() { return nil }
+            let piece: Data?
+            do { piece = try handle.read(upToCount: readPieceSize) } catch { return nil }
+            guard let piece, !piece.isEmpty else { break }   // The end of the file
+            data.append(piece)
+            // Grown since its size was read: not the file that was checked, and over the limit perhaps
+            if data.count > maxReadIntoMemory { return nil }
+        }
         return KeptRead(file: key, data: data)
     }
 

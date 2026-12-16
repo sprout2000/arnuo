@@ -87,12 +87,14 @@ extension ViewerModel {
     // MARK: - Watching and rereading the folder, and missing images
 
     /// When the folder's contents change (added, deleted, moved, renamed and so on), updates the list without warning
-    func watchFolder(_ folder: URL) {
+    /// - Parameter opened: The folder already opened (O_EVTONLY) off the main actor, if it was (see refreshFolder).
+    ///   It's then owned by the watcher, and closed with it
+    func watchFolder(_ folder: URL, opened: Int32? = nil) {
         folderWatcher?.cancel()
         folderWatcher = nil
         watchedFolder = folder
         watchedFolderFD = nil
-        let fd = Darwin.open(folder.path, O_EVTONLY)
+        let fd = opened ?? Darwin.open(folder.path, O_EVTONLY)
         guard fd >= 0 else { return }
         watchedFolderFD = fd
         let source = DispatchSource.makeFileSystemObjectSource(
@@ -249,27 +251,33 @@ extension ViewerModel {
         rereadFollowsRewatch = false
         Task { [weak self] in
             let links = self?.listedLinkNames ?? []
-            let (moved, listing, isWatching) = await Task.detached(priority: .userInitiated) {
-                () -> (URL?, FolderListing?, Bool?) in
+            let (moved, listing, isWatching, opened) = await Task.detached(priority: .userInitiated) {
+                () -> (URL?, FolderListing?, Bool?, Int32?) in
                 if looksUpMove, let fd, let moved = ViewerModel.movedLocation(of: folder, fd: fd) {
-                    return (moved, nil, nil)
+                    return (moved, nil, nil, nil)
                 }
                 let listing = list(folder, links)
                 // Whether the watcher still watches this folder, read only when it could be listed. After its disk
                 // was ejected and inserted again, or it was deleted and made again, the watcher points to the folder
                 // that's gone and no longer reports changes (nil: not read, or not known)
-                guard listing != nil else { return (nil, listing, nil) }
-                guard let fd else { return (nil, listing, false) }   // Nothing watches it
-                if ViewerModel.isFolder(folder, openAs: fd) { return (nil, listing, true) }
+                guard listing != nil else { return (nil, listing, nil, nil) }
+                // Not watched: the folder is opened here to watch it, as opening it can wait on a server too.
+                // Not for a reread that won't start the watcher again (below)
+                let open = { followsRewatch ? nil : Darwin.open(folder.path, O_EVTONLY) }
+                guard let fd else { return (nil, listing, false, open()) }   // Nothing watches it
+                if ViewerModel.isFolder(folder, openAs: fd) { return (nil, listing, true, nil) }
                 // The watched folder may have been renamed or moved after it was listed: follow it. Its descriptor
                 // is the only way to find where it went, so the watcher isn't replaced then
-                if let moved = ViewerModel.movedLocation(of: folder, fd: fd) { return (moved, nil, nil) }
+                if let moved = ViewerModel.movedLocation(of: folder, fd: fd) { return (moved, nil, nil, nil) }
                 // Another folder is at this path now (the disk inserted again, or the folder made again): watch that.
                 // If nothing is there (e.g. just moved to the Trash), leave the watcher as it is
                 var current = stat()
-                guard stat(folder.path, &current) == 0 else { return (nil, listing, nil) }
-                return (nil, listing, false)
+                guard stat(folder.path, &current) == 0 else { return (nil, listing, nil, nil) }
+                return (nil, listing, false, open())
             }.value
+            // Closed unless the watcher takes it
+            var unused = opened
+            defer { if let unused, unused >= 0 { Darwin.close(unused) } }
             guard let self, generation == self.refreshGeneration else { return }
             // If the watched folder was switched while reading, read again in the new location
             guard self.watchedFolder == folder else {
@@ -290,7 +298,8 @@ extension ViewerModel {
             // watcher started wasn't seen. That reread doesn't start the watcher again even if it still doesn't
             // match (rereading wouldn't stop); later rereads (a change, or coming back to Arnuo) may
             guard isWatching == false, !followsRewatch, self.folderWatchGeneration == watch else { return }
-            self.watchFolder(folder)
+            self.watchFolder(folder, opened: opened)
+            unused = nil
             self.rereadFollowsRewatch = true
             self.scheduleRefresh()
         }
