@@ -231,7 +231,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
   - The images are in the same order as the thumbnails.
   - There's a 4 pt gap between the images.
 - **Zooming and panning:** Zooming or panning one image zooms or pans the others the same way. When the compared images change, all of them are fitted to the window again.
-- **Keys and the bottom toolbar:** Zooming with the keys or the bottom toolbar's zoom controls zooms the image that can be zoomed furthest (the leftmost among equal ones), and the toolbar shows its zoom level. An image that reaches its own limit (400% of its actual size) stops there while the others go on.
+- **Zoom limit:** The images can be zoomed only as far as all of them can follow: each image's own limit is 400% of its actual size, and the lowest of these applies to all of them, so they always show the same zoom. The bottom toolbar's zoom level, menu and slider are those of the first image, and stop at that limit.
 - **Ending:**
   - Deselecting images until only one is left ends the comparison and shows that image.
   - Pressing Esc ends the comparison and returns to the image that was shown (or the first compared image, if that one was deselected).

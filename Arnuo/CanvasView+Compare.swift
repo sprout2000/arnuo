@@ -60,7 +60,8 @@ extension CanvasView {
         cancelResetAnimation()
         cancelZoomAnimation()
         let synced = Self.syncedView(zoomFactor: newZoom, relativeOffset: relative,
-                                     imageSize: pointSize, area: imageArea.size, maxScale: maxScale)
+                                     imageSize: pointSize, area: imageArea.size,
+                                     maxScale: fitScale * zoomLimit)   // Also within the compared images' shared limit
         zoomFactor = synced.zoomFactor
         offset = synced.offset
         targetZoom = zoomFactor
