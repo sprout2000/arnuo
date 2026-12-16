@@ -98,6 +98,19 @@ struct CanvasViewTests {
         #expect(isClose(canvas.displayScale, 1))
     }
 
+    @Test("A scale chosen from the zoom menu is reached by animating, as zooming with keys is")
+    func setScaleAnimated() async throws {
+        let canvas = try await makeCanvas().canvas
+        canvas.setScale(1, animated: true)
+        #expect(canvas.isZoomAnimating)
+        #expect(canvas.displayScale < 1)
+        for _ in 0..<100 where canvas.isZoomAnimating {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!canvas.isZoomAnimating)
+        #expect(isClose(canvas.displayScale, 1))
+    }
+
     @Test("Zooming around a point shifts the position so the area near that point stays visible")
     func zoomAroundAnchor() async throws {
         let canvas = try await makeCanvas().canvas

@@ -1296,10 +1296,12 @@ final class ViewerModel: ObservableObject {
         }
     }
 
-    /// Sets the scale from the slider
-    func setZoomScale(_ scale: CGFloat) {
-        zoom.scale = scale
-        canvas?.setScale(scale)
+    /// Sets the scale from the slider (at once, following the knob) or the zoom menu (animated)
+    /// - Parameter animated: Whether to zoom smoothly. Then the shown scale follows the animation as it runs,
+    ///   rather than jumping to the chosen one first
+    func setZoomScale(_ scale: CGFloat, animated: Bool = false) {
+        if !animated { zoom.scale = scale }
+        canvas?.setScale(scale, animated: animated)
     }
 
     /// Scale notifications from the canvas (may be called while drawing, so applied in the next run loop pass)
