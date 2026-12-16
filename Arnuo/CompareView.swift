@@ -70,7 +70,7 @@ final class CompareZoomSync: ObservableObject {
     weak var model: ViewerModel?
     /// Each image's position among the compared images and the zoom factor it can reach by itself (nil until loaded)
     private var panes: [ObjectIdentifier: (view: WeakCanvas, order: Int, ownLimit: CGFloat?)] = [:]
-    /// The first image: the target of the keys and the bottom toolbar, whose zoom level the toolbar shows
+    /// The first loaded image: the target of the keys and the bottom toolbar, whose zoom level the toolbar shows
     private weak var primary: CanvasView?
     /// The zoom factor all the compared images can reach (the lowest of their own limits)
     private(set) var sharedLimit: CGFloat?
@@ -82,6 +82,15 @@ final class CompareZoomSync: ObservableObject {
 
     func register(_ view: CanvasView) {
         views.add(view)
+    }
+
+    /// Forgets an image taken out of the comparison, and works out the shared limit and the first image again
+    func remove(_ view: CanvasView) {
+        views.remove(view)
+        let key = ObjectIdentifier(view)
+        if panes[key]?.view.view === view { panes[key] = nil }
+        if primary === view { primary = nil }
+        update()
     }
 
     /// Sets an image's position among the compared images (it changes when an image before it is unchecked)
@@ -115,7 +124,7 @@ final class CompareZoomSync: ObservableObject {
         }
     }
 
-    /// Makes the first image the target of the keys and the bottom toolbar, and limits every image's zoom to the
+    /// Makes the first loaded image the target of the keys and the bottom toolbar, and limits every image's zoom to the
     /// lowest of their limits. So they always show the same zoom: none can be zoomed (by pinching, the keys or the
     /// toolbar, whose menu and slider stop there too) past where a smaller image has to stop
     private func update() {
@@ -126,10 +135,21 @@ final class CompareZoomSync: ObservableObject {
             sharedLimit = limit
             for pane in live { pane.view.view?.sharedZoomLimit = limit }
         }
-        guard let first = live.min(by: { $0.order < $1.order })?.view.view, first !== primary else { return }
+        guard let index = Self.primaryIndex(of: live.map { ($0.order, $0.ownLimit != nil) }),
+              let first = live[index].view.view, first !== primary else { return }
         primary = first
         model?.canvas = first
         first.reportZoomState()   // Show its zoom level
+    }
+
+    /// The image the keys and the bottom toolbar zoom: the first one that has loaded (an image that couldn't be read
+    /// can't be zoomed, so the keys would do nothing), or the first one while none has. nil if there are none
+    /// (internal so tests can use it)
+    nonisolated static func primaryIndex(of panes: [(order: Int, loaded: Bool)]) -> Int? {
+        panes.indices.min { a, b in
+            if panes[a].loaded != panes[b].loaded { return panes[a].loaded }
+            return panes[a].order < panes[b].order
+        }
     }
 
     /// The zoom factor every compared image can reach: the lowest of their own limits (images not loaded yet don't count).
@@ -186,6 +206,15 @@ private struct ComparePane: NSViewRepresentable {
 
     func updateNSView(_ view: CanvasView, context: Context) {
         update(view)
+    }
+
+    /// The sync, kept so a pane taken away can be removed from it
+    func makeCoordinator() -> CompareZoomSync { sync }
+
+    /// An image taken out of the comparison: the sync forgets it at once, so the shared zoom limit and the image the
+    /// keys zoom are worked out again without it (waiting for the view to be freed, or for another pane to change, could leave them stale)
+    static func dismantleNSView(_ view: CanvasView, coordinator: CompareZoomSync) {
+        coordinator.remove(view)
     }
 
     private func update(_ view: CanvasView) {

@@ -170,4 +170,69 @@ struct CompareSyncTests {
         #expect(abs(views[0].zoomLimit - 4) < 0.0001)
         #expect(model.canvas === views[0])
     }
+
+    @Test("The keys and the toolbar zoom the first loaded image (an image that couldn't be read can't be zoomed)")
+    func primaryIsFirstLoaded() {
+        #expect(CompareZoomSync.primaryIndex(of: []) == nil)
+        #expect(CompareZoomSync.primaryIndex(of: [(1, true), (0, true)]) == 1)
+        // The leftmost couldn't be read (or hasn't loaded yet): the next one
+        #expect(CompareZoomSync.primaryIndex(of: [(0, false), (1, true)]) == 1)
+        // None loaded yet: the leftmost
+        #expect(CompareZoomSync.primaryIndex(of: [(1, false), (0, false)]) == 1)
+    }
+
+    /// Loads images in compare panes registered with a sync, in this order, and waits until they have loaded or failed
+    @MainActor
+    private func makePanes(_ urls: [URL], sync: CompareZoomSync) async throws -> [CanvasView] {
+        var views: [CanvasView] = []
+        for (order, url) in urls.enumerated() {
+            let view = CanvasView(frame: NSRect(x: 0, y: 0, width: 1000, height: 750))
+            view.onZoomStateChange = { [weak sync, weak view] in
+                guard let sync, let view else { return }
+                sync.zoomStateChanged(view, scale: $0, minScale: $1, maxScale: $2)
+            }
+            sync.register(view)
+            sync.setOrder(order, of: view)
+            view.source = .init(url: url, modified: nil)
+            views.append(view)
+        }
+        return views
+    }
+
+    @Test("Taking the smallest image out of the comparison raises the shared limit at once")
+    @MainActor
+    func removingSmallestRaisesLimit() async throws {
+        let folder = try TemporaryFolder()
+        let large = try folder.writeImage("large.png", width: 4000, height: 3000)
+        let small = try folder.writeImage("small.png", width: 800, height: 600)
+        let sync = CompareZoomSync()
+        let views = try await makePanes([large, small], sync: sync)
+        for _ in 0..<250 where sync.sharedLimit != 4 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(sync.sharedLimit == 4)
+
+        // The small image is unchecked, while the large one stays where it is (nothing else changes)
+        sync.remove(views[1])
+        #expect(abs((sync.sharedLimit ?? 0) - 16) < 0.0001)
+        #expect(abs((views[0].sharedZoomLimit ?? 0) - 16) < 0.0001)
+    }
+
+    @Test("With an unreadable image on the left, the keys and the toolbar zoom the next image")
+    @MainActor
+    func unreadableLeftmostIsSkipped() async throws {
+        let folder = try TemporaryFolder()
+        let broken = try folder.writeText("broken.png", "not an image")
+        let image = try folder.writeImage("image.png", width: 800, height: 600)
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        let sync = CompareZoomSync()
+        sync.model = model
+        let views = try await makePanes([broken, image], sync: sync)
+        for _ in 0..<250 where model.canvas !== views[1] {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.canvas === views[1])
+        #expect(!views[0].hasImage)
+    }
 }
