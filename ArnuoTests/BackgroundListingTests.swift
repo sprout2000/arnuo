@@ -59,6 +59,37 @@ struct BackgroundListingTests {
         #expect(model.currentRotation == 1)
     }
 
+    @Test("Moving to another image doesn't wait for the network volume: the file is looked up in the background, then checked")
+    func currentFileIsLookedUpInBackground() async throws {
+        model.open(url: folder.file("b.png"))
+        try await waitUntilListed()
+        final class Warnings { var count = 0 }
+        let warnings = Warnings()
+        model.notesWarning = { _ in warnings.count += 1 }
+        // A file server slow to answer, which says c.png is no longer on the Mac
+        model.looksUpCurrentFile = { url, _ in
+            Thread.sleep(forTimeInterval: 1)
+            return ViewerModel.CurrentFileState(exists: true, isDownloaded: url.lastPathComponent != "c.png",
+                                                folderExists: true)
+        }
+        model.next()
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+
+        // The window keeps answering while the lookup waits
+        let clock = ContinuousClock()
+        let start = clock.now
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(clock.now - start < .milliseconds(600))
+        #expect(model.files.count == 3)
+
+        // Once it answers, the image is checked as before: removed from the list with a warning
+        for _ in 0..<60 where model.files.count == 3 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "b.png"])
+        #expect(warnings.count == 1)
+    }
+
     @Test("If another image is opened meanwhile, the earlier listing isn't used")
     func laterOpenWins() async throws {
         let other = try TemporaryFolder()

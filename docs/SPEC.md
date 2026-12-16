@@ -126,6 +126,8 @@ For a folder on a volume outside the Mac, such as a file server:
 
 A rotation set while the folder is being listed is kept. If another image is opened meanwhile, the earlier listing isn't used. If the opened image is removed from the list meanwhile (moved to the Trash, or it couldn't be moved there or read), the other images are still shown when the listing is done, starting with the image after it. If it's renamed meanwhile, it's shown under its new name, keeping its rotation.
 
+When moving to another image in such a folder, whether its file is still there is also looked up in the background, so a file server that stops answering doesn't freeze the window until the request times out. One lookup runs at a time; when it's done, the image shown then is checked as usual (missing, not downloaded or unreadable).
+
 ### 4.5 Checking the Content
 
 - **Listed images:** After opening, Arnuo checks in the background, 20 files at a time, whether each listed file can be read as an image.

@@ -381,10 +381,55 @@ extension ViewerModel {
     }
 
     /// Checks the image to show. If the file is gone or can't be read, warns and removes it from the list
-    /// Not while editing: the original is kept open for editing, so it's checked when editing ends
+    /// Not while editing: the original is kept open for editing, so it's checked when editing ends.
+    /// On a network volume the file is looked up in the background (see `checksFilesInBackground`)
     func checkCurrentFile() {
         guard !isEditing, let url = currentURL else { return }
-        guard FileManager.default.fileExists(atPath: url.path) else {
+        guard checksFilesInBackground else {
+            checkCurrentFile(url, state: looksUpCurrentFile(url, watchedFolder))
+            return
+        }
+        // One lookup at a time: when it's done, the image shown then is checked (a lookup for an image left meanwhile
+        // isn't used)
+        guard !isLookingUpCurrentFile else { return }
+        isLookingUpCurrentFile = true
+        let lookUp = looksUpCurrentFile
+        let folder = watchedFolder
+        Task { [weak self] in
+            let state = await Task.detached(priority: .medium) { lookUp(url, folder) }.value
+            guard let self else { return }
+            self.isLookingUpCurrentFile = false
+            if self.currentURL == url {
+                // Editing started meanwhile: it's checked when editing ends
+                if !self.isEditing { self.checkCurrentFile(url, state: state) }
+            } else {
+                self.checkCurrentFile()
+            }
+        }
+    }
+
+    /// What's found at the shown image's location, read off the main actor on network volumes
+    struct CurrentFileState: Sendable {
+        /// Whether a file is there
+        var exists: Bool
+        /// Whether it's on the Mac (false for an iCloud file not downloaded)
+        var isDownloaded: Bool
+        /// Whether the watched folder is still there (only read when the file is missing)
+        var folderExists: Bool
+    }
+
+    /// Reads what's at the image's location
+    nonisolated static func currentFileState(of url: URL, watchedFolder: URL?) -> CurrentFileState {
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        return CurrentFileState(
+            exists: exists,
+            isDownloaded: exists ? isDownloaded(url) : true,
+            folderExists: exists || watchedFolder.map { FileManager.default.fileExists(atPath: $0.path) } ?? true)
+    }
+
+    /// Checks the shown image with what was found at its location
+    private func checkCurrentFile(_ url: URL, state: CurrentFileState) {
+        guard state.exists else {
             // If the folder was only renamed or moved, switch to the new location
             // (this may notice it before the folder watcher rereads the folder)
             if let moved = movedFolderLocation() {
@@ -393,7 +438,7 @@ extension ViewerModel {
             }
             // If the whole watched folder is gone (e.g. its disk was ejected), remove all missing images at once.
             // Check this before comparing paths (for a path that no longer exists, /var and /private/var can't be resolved and look like different folders)
-            if folderWatcher != nil, let watchedFolder, !FileManager.default.fileExists(atPath: watchedFolder.path) {
+            if folderWatcher != nil, watchedFolder != nil, !state.folderExists {
                 applyFolderListing(nil)
                 return
             }
@@ -411,7 +456,7 @@ extension ViewerModel {
             return
         }
         // When it was returned to iCloud only after being listed (no longer on the Mac)
-        guard Self.isDownloaded(url) else {
+        guard state.isDownloaded else {
             stopSlideshow()
             removeFromList(url)
             showNotDownloadedAlert(for: url, removedFromList: true)
