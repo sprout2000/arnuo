@@ -999,7 +999,9 @@ final class ViewerModel: ObservableObject {
     var maxStaleShareFiles = 5
     /// Copies for sharing that are no longer current, oldest first, each with the work that removes it when its time
     /// is up. Coming back to the same image in the same orientation uses its copy again instead of making another
-    private var staleShareFiles: [(key: ShareKey, file: URL, source: SourceVersion?, removal: DispatchWorkItem)] = []
+    /// A copy found out of date is no longer reusable, but stays on disk until its time is up (a share may still read it)
+    private var staleShareFiles: [(key: ShareKey, file: URL, source: SourceVersion?, reusable: Bool,
+                                   removal: DispatchWorkItem)] = []
 
     /// Removes files for sharing left from the previous launch (called at launch)
     nonisolated static func removeLeftoverShareFiles() {
@@ -1058,19 +1060,24 @@ final class ViewerModel: ObservableObject {
         // Back to an image whose copy is still kept: use it again, if it's still on disk and the original wasn't
         // rewritten meanwhile (in place, keeping its date and inode). Checked in the background, as the original
         // may be on a network volume
-        if let kept = staleShareFiles.first(where: { $0.key == key }) {
+        if let kept = staleShareFiles.first(where: { $0.key == key && $0.reusable }) {
             preparingShareFiles.insert(key)
             let (file, source) = (kept.file, kept.source)
             Task { [weak self] in
-                let usable = await Task.detached(priority: .medium) {
-                    FileManager.default.fileExists(atPath: file.path) && SourceVersion.of(key.url) == source
+                let (exists, unchanged) = await Task.detached(priority: .medium) {
+                    (FileManager.default.fileExists(atPath: file.path), SourceVersion.of(key.url) == source)
                 }.value
                 guard let self else { return }
                 self.preparingShareFiles.remove(key)
-                guard let i = self.staleShareFiles.firstIndex(where: { $0.key == key && $0.file == file }),
-                      usable else {
-                    // Out of date, or removed meanwhile: make a new one if it's still the current image's
-                    if !usable { self.removeStaleShareFile(key) }
+                guard let i = self.staleShareFiles.firstIndex(where: { $0.file == file }), exists, unchanged else {
+                    // Gone from disk: forget it. Out of date: don't use it again, but leave it on disk until its
+                    // time is up (a share such as AirDrop may still be reading it)
+                    if !exists {
+                        self.removeStaleShareFile(at: file)
+                    } else if !unchanged, let i = self.staleShareFiles.firstIndex(where: { $0.file == file }) {
+                        self.staleShareFiles[i].reusable = false
+                    }
+                    // Make a new one if it's still the current image's
                     if self.currentShareKey == key { self.prepareShareFile() }
                     return
                 }
@@ -1108,19 +1115,20 @@ final class ViewerModel: ObservableObject {
         for (key, file) in stale where file != key.url {
             // Runs on the main queue (passed to asyncAfter), so state that this runs on the main actor
             let removal = DispatchWorkItem { [weak self] in
-                MainActor.assumeIsolated { self?.removeStaleShareFile(key) }
+                MainActor.assumeIsolated { self?.removeStaleShareFile(at: file) }
             }
-            staleShareFiles.append((key, file, sources[key] ?? nil, removal))
+            staleShareFiles.append((key, file, sources[key] ?? nil, true, removal))
             DispatchQueue.main.asyncAfter(deadline: .now() + staleShareFileLifetime, execute: removal)
         }
         while staleShareFiles.count > maxStaleShareFiles, let oldest = staleShareFiles.first {
-            removeStaleShareFile(oldest.key)
+            removeStaleShareFile(at: oldest.file)
         }
     }
 
-    /// Removes a copy no longer current from disk
-    private func removeStaleShareFile(_ key: ShareKey) {
-        guard let i = staleShareFiles.firstIndex(where: { $0.key == key }) else { return }
+    /// Removes a copy no longer current from disk. Found by its file: an out-of-date copy and the new one made in its
+    /// place can both be kept for the same image
+    private func removeStaleShareFile(at file: URL) {
+        guard let i = staleShareFiles.firstIndex(where: { $0.file == file }) else { return }
         let kept = staleShareFiles.remove(at: i)
         kept.removal.cancel()
         try? FileManager.default.removeItem(at: kept.file.deletingLastPathComponent())
