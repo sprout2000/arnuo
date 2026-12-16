@@ -949,6 +949,10 @@ final class ViewerModel: ObservableObject {
     private var shareWork: DispatchWorkItem?
     /// The wait after rotating before making the file for sharing (seconds)
     private static let shareDelay: TimeInterval = 0.4
+    /// How long a copy for sharing is kept after it stops being the current image's (seconds).
+    /// It may still be in use: AirDrop reads it only once the other side accepts, and that can be after moving to
+    /// another image. Whatever is left is removed at the next launch. Tests shorten it
+    var staleShareFileLifetime: TimeInterval = 600
 
     /// Removes files for sharing left from the previous launch (called at launch)
     nonisolated static func removeLeftoverShareFiles() {
@@ -1015,15 +1019,19 @@ final class ViewerModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.shareDelay, execute: work)
     }
 
-    /// Removes files for sharing other than the one for the current image (in its current orientation)
+    /// Stops offering files for sharing other than the one for the current image (in its current orientation),
+    /// and removes them from disk after staleShareFileLifetime, so a share still reading one isn't cut off
     private func removeStaleShareFiles() {
         let current = currentShareKey
         let stale = shareFiles.filter { $0.key != current }
         guard !stale.isEmpty else { return }
-        for (key, file) in stale where file != key.url {   // Don't remove entries that use the original file because a copy couldn't be made
-            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
-        }
         shareFiles = shareFiles.filter { $0.key == current }
+        // Not entries that use the original file because a copy couldn't be made
+        let folders = stale.compactMap { key, file in file == key.url ? nil : file.deletingLastPathComponent() }
+        guard !folders.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + staleShareFileLifetime) {
+            for folder in folders { try? FileManager.default.removeItem(at: folder) }
+        }
     }
 
     /// Makes the rotated file for sharing in the background
