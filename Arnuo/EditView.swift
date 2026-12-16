@@ -155,6 +155,8 @@ private struct EditPreview: View {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 36))
                         .foregroundStyle(.secondary)
+                        // Say what it means rather than the symbol's name
+                        .accessibilityLabel("This file can’t be opened")
                 } else {
                     ProgressView()
                 }

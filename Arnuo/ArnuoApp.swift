@@ -221,6 +221,10 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(ViewerModel.slideshowIntervalKey)
     private var interval: Double = ViewerModel.defaultSlideshowInterval
+    /// The interval in the unit of the system language (e.g. 3 sec)
+    private var intervalText: String {
+        Duration.seconds(Int(interval)).formatted(.units(allowed: [.seconds], width: .abbreviated))
+    }
     @AppStorage(ViewerModel.skipTrashConfirmationKey)
     private var skipTrashConfirmation = false
     @AppStorage(AppearanceMode.key)
@@ -277,9 +281,12 @@ struct SettingsView: View {
                     Spacer(minLength: 12)
                     Slider(value: $interval, in: ViewerModel.slideshowIntervalRange, step: 1)
                         .frame(width: 180)
+                        // Name it after the text beside it, and read the seconds as shown (by default it's read as
+                        // a percentage of the range)
+                        .accessibilityLabel("Interval")
+                        .accessibilityValue(Text(verbatim: intervalText))
                     // Show the seconds in the unit of the system language (e.g. 3 sec)
-                    Text(verbatim: Duration.seconds(Int(interval))
-                        .formatted(.units(allowed: [.seconds], width: .abbreviated)))
+                    Text(verbatim: intervalText)
                         .monospacedDigit()
                         .frame(minWidth: 48, alignment: .trailing)
                 }

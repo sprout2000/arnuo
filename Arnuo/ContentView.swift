@@ -455,6 +455,7 @@ struct ContentView: View {
         VStack(spacing: 12) {
             Image(systemName: "photo.on.rectangle.angled")
                 .font(.system(size: 48))
+                .accessibilityHidden(true)   // Decorative: the text below says it
             Text("Drop an image here, or press ⌘O to open one")
         }
         .foregroundStyle(.secondary)
@@ -757,6 +758,8 @@ private struct ZoomSlider: View {
         .help("Zoom")
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Zoom")
+        // Read the zoom level as the toolbar shows it (by default it's the slider's logarithmic position in its range)
+        .accessibilityValue(Text(verbatim: "\(Int((zoom.scale * 100).rounded()))%"))
     }
 }
 
@@ -785,6 +788,10 @@ private struct ImageInfoLabel: View {
                     .fixedSize()
                     .layoutPriority(1)
                     .help("Dimensions")
+                    // Read as "Dimensions, 4000 × 3000" rather than the icon's name and a bare number
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Dimensions")
+                    .accessibilityValue(Text(verbatim: "\(size.width) × \(size.height)"))
                 }
                 if let bytes = info.fileSize {
                     HStack(spacing: 4) {
@@ -795,6 +802,9 @@ private struct ImageInfoLabel: View {
                     .fixedSize()
                     .layoutPriority(1)
                     .help("File Size")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("File Size")
+                    .accessibilityValue(Text(verbatim: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)))
                 }
             }
         }
