@@ -99,6 +99,18 @@ final class CanvasView: NSView {
         guard zoomTimer == nil, resetTimer == nil else { return false }
         return abs(zoomFactor - 1) < 1e-6
     }
+    /// Whether fitted to the window or on the way back to it (Fit to Window's animation, or a zoom out that ends there).
+    /// ← and → go by this: pressed right after Fit to Window, they move to the previous or next image instead of panning,
+    /// which would stop the animation halfway
+    var isFittedOrReturningToFit: Bool {
+        if resetTimer != nil { return true }
+        if zoomTimer != nil { return abs(targetZoom - 1) < 1e-6 }
+        return abs(zoomFactor - 1) < 1e-6
+    }
+    /// Whether the image moved to is still loading (the one shown is an earlier image)
+    var isLoadingImage: Bool { displayedGeneration != loadGeneration }
+    /// Called when a newly loaded image appears, or turns out to be unreadable (the slideshow waits for this)
+    var onImageShown: (() -> Void)?
     /// Whether a zoom animation is running
     var isZoomAnimating: Bool { zoomTimer != nil }
     var offset: CGPoint = .zero
@@ -601,6 +613,7 @@ final class CanvasView: NSView {
             // If it couldn't be read, reset the zoom level display to 100% (don't keep the previous image's value)
             onZoomStateChange?(1, 1, maxScale)
         }
+        onImageShown?()
     }
 
     /// When zoomed in so far that the scaled-down image lacks detail, reloads at the original size.

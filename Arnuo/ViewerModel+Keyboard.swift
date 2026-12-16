@@ -137,7 +137,8 @@ extension ViewerModel {
         // (when zoomed in, pan as before; during a slideshow, previous / next ignore it)
         // (in right-to-left languages, ← is next and → is previous, following the screen layout)
         // (while comparing, there's no previous or next, so do nothing)
-        if event.keyCode == 123 || event.keyCode == 124, canvas?.isFittedToWindow ?? true {
+        // (also while Fit to Window's animation runs: panning would stop it halfway)
+        if event.keyCode == 123 || event.keyCode == 124, canvas?.isFittedOrReturningToFit ?? true {
             if !isComparing {
                 (event.keyCode == 123) != isRightToLeft ? previous() : next()
             }
