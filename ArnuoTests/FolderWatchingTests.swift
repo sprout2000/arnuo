@@ -86,8 +86,11 @@ struct FolderWatchingTests {
         model.folderWatcher?.cancel()
         model.watchedFolderFD = nil
         model.refreshFolder()
-        try await Task.sleep(for: .milliseconds(1500))
-        // The reread, and one more after the watcher was started again; none after that
+        // The reread, and one more after the watcher was started again (waited for, as the main actor may be busy
+        // with other tests); then none after that, well past the 0.3 seconds a reread waits
+        try await waitUntil { counter.value >= 2 }
+        #expect(counter.value == 2)
+        try await Task.sleep(for: .milliseconds(1000))
         #expect(counter.value == 2)
         #expect(model.isWatchingFolder(folder.url))
     }
