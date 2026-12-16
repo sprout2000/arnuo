@@ -167,6 +167,9 @@ struct FolderValidationTests {
 
     @Test("On a case-sensitive disk, opening an image doesn't list again a removed file differing only in letter case")
     func otherFileInOtherCaseStaysRemoved() {
+        // The listed paths don't exist, so the check of the shown image finds it missing afterward: note that warning
+        // instead of showing a dialog that stops the test run
+        _ = noteWarnings()
         // A listing as a case-sensitive folder gives it: C.png was opened, and while the folder was being listed it was
         // renamed to d.png. c.png is another file, removed from the list before
         let dir = URL(fileURLWithPath: "/Volumes/Share/Photos")
@@ -193,6 +196,9 @@ struct FolderValidationTests {
 
     @Test("On a case-insensitive disk, an image opened in other letter case is found after it was saved over")
     func otherCaseFoundAfterSaveOver() {
+        // The listed paths don't exist, so the check of the shown image finds it missing afterward: note that warning
+        // instead of showing a dialog that stops the test run
+        _ = noteWarnings()
         // C.png was opened (identifier 3); while the folder was being listed, c.png was saved over under a new identifier
         let dir = URL(fileURLWithPath: "/Volumes/Share/Photos")
         let a = dir.appendingPathComponent("a.png"), c = dir.appendingPathComponent("c.png")
@@ -206,6 +212,9 @@ struct FolderValidationTests {
 
     @Test("On a case-insensitive disk, a removed image opened in other letter case is listed again without identifiers")
     func otherCaseListedAgainWithoutIdentifiers() {
+        // The listed paths don't exist, so the check of the shown image finds it missing afterward: note that warning
+        // instead of showing a dialog that stops the test run
+        _ = noteWarnings()
         let dir = URL(fileURLWithPath: "/Volumes/Share/Photos")
         let a = dir.appendingPathComponent("a.png"), c = dir.appendingPathComponent("c.png")
         let now = Date()
