@@ -74,6 +74,29 @@ struct FolderWatchingTests {
         #expect(names == ["a.png", "b.png", "c.png"])
     }
 
+    @Test("A folder deleted and made again a second time is watched again by a reread too")
+    func rereadWatchesFolderRecreatedTwice() async throws {
+        model.open(url: folder.file("a.png"))
+        for round in 1...2 {
+            // Delete the folder and make it again at the same place (like ejecting a card and inserting it again)
+            try FileManager.default.removeItem(at: folder.url)
+            try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+            try folder.writeImage("a.png")
+            #expect(!model.isWatchingFolder(folder.url))
+
+            model.refreshFolder()   // What Arnuo does when it becomes the active app
+            try await waitUntil { model.isWatchingFolder(folder.url) && names == ["a.png"] }
+            #expect(model.isWatchingFolder(folder.url), "round \(round)")
+            // Let the reread that follows starting the watcher run, as it would before the next eject
+            try await waitUntil { model.rewatchGeneration == nil }
+            #expect(model.rewatchGeneration == nil, "round \(round)")
+        }
+        // Changes in the folder made the second time are noticed without another reread
+        try folder.writeImage("b.png")
+        try await waitUntil { names.count == 2 }
+        #expect(names == ["a.png", "b.png"])
+    }
+
     @Test("A reread that finds the watcher stopped starts it again and rereads once more, and no more than that")
     func stoppedWatcherIsStartedAgainOnce() async throws {
         model.open(url: folder.file("a.png"))

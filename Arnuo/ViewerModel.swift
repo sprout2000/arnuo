@@ -164,7 +164,8 @@ final class ViewerModel: ObservableObject {
     /// watcher isn't used (the folder may have been made again or reopened under the same path)
     var folderWatchGeneration = 0
     /// The `folderWatchGeneration` of a watcher started by a reread because the earlier one no longer watched the
-    /// folder. That reread doesn't start another for it, so a folder whose watcher never matches isn't reread forever
+    /// folder. That reread doesn't start another for it, so a folder whose watcher never matches isn't reread forever.
+    /// Cleared once a reread finds that watcher matches, so a folder lost and found again later is watched again
     var rewatchGeneration: Int?
     var watchedFolder: URL?
     /// The watched folder's file descriptor. It keeps pointing to the same folder after a rename or move,

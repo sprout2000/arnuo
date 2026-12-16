@@ -247,15 +247,16 @@ extension ViewerModel {
         Task { [weak self] in
             let links = self?.listedLinkNames ?? []
             let (moved, listing, isWatching) = await Task.detached(priority: .userInitiated) {
-                () -> (URL?, FolderListing?, Bool) in
+                () -> (URL?, FolderListing?, Bool?) in
                 if looksUpMove, let fd, let moved = ViewerModel.movedLocation(of: folder, fd: fd) {
-                    return (moved, nil, true)
+                    return (moved, nil, nil)
                 }
                 let listing = list(folder, links)
                 // Whether the watcher still watches this folder, read only when it could be listed. After its disk
                 // was ejected and inserted again, or it was deleted and made again, the watcher points to the folder
-                // that's gone and no longer reports changes
-                return (nil, listing, listing == nil || fd.map { ViewerModel.isFolder(folder, openAs: $0) } ?? false)
+                // that's gone and no longer reports changes (nil: not read)
+                guard listing != nil else { return (nil, listing, nil) }
+                return (nil, listing, fd.map { ViewerModel.isFolder(folder, openAs: $0) } ?? false)
             }.value
             guard let self, generation == self.refreshGeneration else { return }
             // If the watched folder was switched while reading, read again in the new location
@@ -275,8 +276,12 @@ extension ViewerModel {
             self.applyFolderListing(listing)
             // Watch the folder there now, and reread it once more: what changed after it was listed and before the
             // watcher started wasn't seen
-            // (not again for a watcher started here: if it still doesn't match, rereading wouldn't stop)
-            if !isWatching, self.folderWatchGeneration == watch, self.rewatchGeneration != watch {
+            // (not again for a watcher started here that still doesn't match: rereading wouldn't stop)
+            guard let isWatching, self.folderWatchGeneration == watch else { return }
+            if isWatching {
+                // The watcher started here matches: if the folder is lost and found again later, watch it again then
+                if self.rewatchGeneration == watch { self.rewatchGeneration = nil }
+            } else if self.rewatchGeneration != watch {
                 self.watchFolder(folder)
                 self.rewatchGeneration = self.folderWatchGeneration
                 self.scheduleRefresh()
