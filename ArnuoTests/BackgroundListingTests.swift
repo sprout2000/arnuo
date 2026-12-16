@@ -67,9 +67,9 @@ struct BackgroundListingTests {
         let warnings = Warnings()
         model.notesWarning = { _ in warnings.count += 1 }
         // A file server slow to answer, which says c.png is no longer on the Mac
-        model.looksUpCurrentFile = { url, _ in
+        model.looksUpCurrentFile = { lookup in
             Thread.sleep(forTimeInterval: 1)
-            return ViewerModel.CurrentFileState(exists: true, isDownloaded: url.lastPathComponent != "c.png",
+            return ViewerModel.CurrentFileState(exists: true, isDownloaded: lookup.url.lastPathComponent != "c.png",
                                                 folderExists: true)
         }
         model.next()
@@ -88,6 +88,88 @@ struct BackgroundListingTests {
         }
         #expect(model.files.map(\.lastPathComponent) == ["a.png", "b.png"])
         #expect(warnings.count == 1)
+    }
+
+    /// Counts the lookups made off the main actor
+    final class LookupCount: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        /// Counts one more lookup and returns how many there have been
+        func next() -> Int { lock.withLock { value += 1; return value } }
+    }
+
+    @Test("A check asked for while the lookup is under way isn't dropped: the image is looked up again afterwards")
+    func checkDuringLookupIsRunAgain() async throws {
+        model.open(url: folder.file("b.png"))
+        try await waitUntilListed()
+        final class Warnings { var count = 0 }
+        let warnings = Warnings()
+        model.notesWarning = { _ in warnings.count += 1 }
+        // The first lookup (slow) still finds c.png; by the second one, it was returned to iCloud only
+        let count = LookupCount()
+        model.looksUpCurrentFile = { lookup in
+            let n = count.next()
+            if n == 1 { Thread.sleep(forTimeInterval: 0.5) }
+            return ViewerModel.CurrentFileState(exists: true, isDownloaded: n == 1 || lookup.url.lastPathComponent != "c.png",
+                                                folderExists: true)
+        }
+        model.next()
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+        // A reread finds c.png changed while the first lookup waits
+        try await Task.sleep(for: .milliseconds(100))
+        model.checkCurrentFile()
+        #expect(model.currentFileRecheckRequested)
+
+        // Up to 10 seconds: the lookups run on the shared thread pool, which can be slow while other tests run
+        for _ in 0..<200 where model.files.count == 3 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(model.files.map(\.lastPathComponent) == ["a.png", "b.png"])
+        #expect(warnings.count == 1)
+    }
+
+    @Test("A lookup made before the folder was watched anew isn't used for the folder watched now")
+    func lookupForEarlierWatcherIsNotUsed() async throws {
+        model.open(url: folder.file("b.png"))
+        try await waitUntilListed()
+        // The first lookup (slow) finds the folder gone; the folder then there is fine
+        let count = LookupCount()
+        model.looksUpCurrentFile = { _ in
+            if count.next() == 1 {
+                Thread.sleep(forTimeInterval: 0.5)
+                return ViewerModel.CurrentFileState(exists: false, isDownloaded: true, folderExists: false)
+            }
+            return ViewerModel.CurrentFileState(exists: true, isDownloaded: true, folderExists: true)
+        }
+        model.next()
+        // The folder is made again under the same path and watched anew while the lookup waits
+        try await Task.sleep(for: .milliseconds(100))
+        model.watchFolder(folder.url)
+
+        try await Task.sleep(for: .milliseconds(1000))
+        #expect(model.files.count == 3)
+        #expect(model.currentURL?.lastPathComponent == "c.png")
+    }
+
+    @Test("For a missing file, the lookup also reads whether it was in the watched folder and where the folder went")
+    func lookupReadsFolderForMissingFile() throws {
+        let missing = folder.file("gone.png")
+        let fd = Darwin.open(folder.url.path, O_EVTONLY)
+        defer { Darwin.close(fd) }
+        let state = ViewerModel.currentFileState(of: .init(url: missing, watchedFolder: folder.url, watchedFolderFD: fd))
+        #expect(!state.exists)
+        #expect(state.folderExists)
+        #expect(state.isInWatchedFolder)
+        #expect(state.movedFolder == nil)
+
+        // After the folder is renamed, the descriptor tells where it went
+        let renamed = folder.url.deletingLastPathComponent()
+            .appendingPathComponent(folder.url.lastPathComponent + "-renamed", isDirectory: true)
+        try FileManager.default.moveItem(at: folder.url, to: renamed)
+        defer { try? FileManager.default.moveItem(at: renamed, to: folder.url) }
+        let moved = ViewerModel.currentFileState(of: .init(url: missing, watchedFolder: folder.url, watchedFolderFD: fd))
+        #expect(!moved.folderExists)
+        #expect(moved.movedFolder?.resolvingSymlinksInPath().path == renamed.resolvingSymlinksInPath().path)
     }
 
     @Test("If another image is opened meanwhile, the earlier listing isn't used")
