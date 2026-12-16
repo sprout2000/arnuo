@@ -129,7 +129,14 @@ final class CompareZoomSync: ObservableObject {
             update()
         }
         if view === primary {
-            model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
+            // Its values as they are now, not those reported: update() may have changed the shared limit since, and the
+            // view's report of that (queued first) would otherwise be overwritten by these older ones
+            // (an image that couldn't be read has no scale of its own: its report is passed on as it is)
+            if view.image != nil {
+                model?.updateZoomState(scale: view.currentScale, minScale: view.fitScale, maxScale: view.fitScale * view.zoomLimit)
+            } else {
+                model?.updateZoomState(scale: scale, minScale: minScale, maxScale: maxScale)
+            }
         }
     }
 
@@ -140,10 +147,9 @@ final class CompareZoomSync: ObservableObject {
         panes = panes.filter { $0.value.view.view != nil }
         let live = Array(panes.values)
         let limit = Self.sharedLimit(of: live.map(\.ownLimit))
-        if limit != sharedLimit {
-            sharedLimit = limit
-            for pane in live { pane.view.view?.sharedZoomLimit = limit }
-        }
+        sharedLimit = limit
+        // Every time, not only when the limit changes: an image added later must get it too (setting the same value does nothing)
+        for pane in live { pane.view.view?.sharedZoomLimit = limit }
         guard let index = Self.primaryIndex(of: live.map { ($0.order, $0.ownLimit != nil) }),
               let first = live[index].view.view, first !== primary else { return }
         primary = first
