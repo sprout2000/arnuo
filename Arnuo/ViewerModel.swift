@@ -239,8 +239,11 @@ final class ViewerModel: ObservableObject {
     /// Asks whether to discard the edits when another image is opened while editing (nil shows the dialog).
     /// Tests set it to answer without a dialog
     var discardEditsConfirmation: (() -> Bool)?
-    /// Whether the app quits once the edited copy being written is saved (quitting was asked meanwhile)
+    /// Whether the app quits once every file being written is saved (quitting was asked meanwhile)
     var quitsAfterSaving = false
+    /// How many files chosen in a save panel (Save As, Resize Image, the edited copy) are still being written.
+    /// Quitting waits for them, so a large image isn't cut off halfway and its hidden temporary file left in the folder
+    var savesInProgress = 0
     /// Answers a postponed request to quit (nil answers the app). Tests set it to see the answer
     var answerTermination: ((Bool) -> Void)?
 

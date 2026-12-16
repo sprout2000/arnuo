@@ -134,13 +134,27 @@ extension ViewerModel {
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         guard panel.runModal() == .OK, let destination = panel.url else { return }
-        let format = accessory.format
         started?()
-        Task { [weak self] in
+        write(to: destination, format: accessory.format, from: url, savedTurns: savedTurns,
+              export: export, completion: completion)
+    }
+
+    /// Writes the file chosen in the save panel in the background. Counted in savesInProgress while it's written,
+    /// so quitting meanwhile waits for it (internal so tests can use it without a panel)
+    /// - Parameters:
+    ///   - failureAlert: Shows that saving failed (nil: the alert). Tests set it to see it without a dialog
+    func write(to destination: URL, format: ExportFormat, from url: URL, savedTurns: Int?,
+               export: @escaping @Sendable (URL, ExportFormat) -> Bool,
+               completion: ((Bool) -> Void)?, failureAlert: ((URL) -> Void)? = nil) {
+        savesInProgress += 1
+        Task {
             let saved = await Task.detached(priority: .userInitiated) { export(destination, format) }.value
-            if saved { self?.didSave(to: destination, from: url, savedTurns: savedTurns) }
+            savesInProgress -= 1
+            if saved { didSave(to: destination, from: url, savedTurns: savedTurns) }
             completion?(saved)
-            if !saved { self?.showSaveFailedAlert(for: destination) }
+            // Quitting was asked while writing (the edited copy's completion may have answered already)
+            answerPostponedQuit(saved: saved)
+            if !saved { (failureAlert ?? showSaveFailedAlert)(destination) }
         }
     }
 
