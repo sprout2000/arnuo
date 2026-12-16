@@ -61,9 +61,9 @@ extension CanvasView {
         frameColorSpace = window?.colorSpace?.cgColorSpace
         let decoder = AnimationFrameDecoder(url: url, frameCount: frameAnimationInfo.count,
                                             orientation: frameOrientation, colorSpace: frameColorSpace,
-                                            aheadCount: ahead)
+                                            aheadCount: ahead, reusing: keptFrameRead)
         frameDecoder = decoder
-        frameSourcePath = url.path
+        let loaded = displayedGeneration
         // The frame on screen when it stopped keeps the time it had left; frames arriving meanwhile wait for it
         if let timeLeft = heldFrameTimeLeft, timeLeft > 0 { scheduleNextFrame(after: timeLeft) }
         heldFrameTimeLeft = nil
@@ -73,6 +73,10 @@ extension CanvasView {
             self.pendingFrames.append(frame)
             // Nothing is on screen waiting for its time to end: this frame is due now
             if self.frameTimer == nil { self.showNextFrame() }
+        } kept: { [weak self] read in
+            // Kept for playing this image again, also after this playback stopped; not once another image is shown
+            guard let self, loaded == self.displayedGeneration else { return }
+            self.keptFrameRead = read
         }
     }
 

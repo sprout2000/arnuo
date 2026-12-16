@@ -154,8 +154,10 @@ struct AnimatedImageTests {
         let url = try folder.writeAPNG("anim.png")
         // A temporary folder is on the Mac's own disk: played from the file, as before
         #expect(!AnimationFrameDecoder.isOnEjectableVolume(url))
-        let mapped = try #require(AnimationFrameDecoder.makeSource(url))
-        let inMemory = try #require(AnimationFrameDecoder.makeSource(url, readsIntoMemory: true))
+        let (mapped, none) = try #require(AnimationFrameDecoder.makeSource(url))
+        #expect(none == nil)
+        let (inMemory, read) = try #require(AnimationFrameDecoder.makeSource(url, readsIntoMemory: true))
+        #expect(read != nil)
         #expect(CGImageSourceGetCount(inMemory) == CGImageSourceGetCount(mapped))
         for index in 0..<CGImageSourceGetCount(mapped) {
             let fromFile = try #require(AnimationFrameDecoder.decodeFrame(mapped, at: index, orientation: 1))
@@ -174,9 +176,9 @@ struct AnimatedImageTests {
         let link = folder.file("link.png")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
         let size = try #require(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
-        let data = try #require(AnimationFrameDecoder.readIntoMemory(link.resolvingSymlinksInPath()))
-        #expect(data.count == size)
-        let source = try #require(AnimationFrameDecoder.makeSource(link, readsIntoMemory: true))
+        let read = try #require(AnimationFrameDecoder.readIntoMemory(link.resolvingSymlinksInPath()))
+        #expect(read.data.count == size)
+        let (source, _) = try #require(AnimationFrameDecoder.makeSource(link, readsIntoMemory: true))
         #expect(CGImageSourceGetCount(source) > 1)
     }
 
@@ -192,36 +194,25 @@ struct AnimatedImageTests {
         #expect(AnimationFrameDecoder.readIntoMemory(url) == nil)
     }
 
-    @Test("The last file read into memory is used again while it's the same file, and read again once it changes")
-    func lastReadIsReusedUntilFileChanges() throws {
+    @Test("Contents read before are used again while it's the same file, and read again once it changes")
+    func keptReadIsReusedUntilFileChanges() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeAPNG("anim.png")
         let first = try #require(AnimationFrameDecoder.readIntoMemory(url))
-        // Changed on disk without the reuse noticing would give the old contents
-        let again = try #require(AnimationFrameDecoder.readIntoMemory(url))
-        #expect(again == first)
+        // Unchanged: the same contents are used (a stand-in shows they weren't read again)
+        let standIn = AnimationFrameDecoder.KeptRead(file: first.file, data: Data([1, 2, 3]))
+        let again = try #require(AnimationFrameDecoder.readIntoMemory(url, reusing: standIn))
+        #expect(again.data == standIn.data)
+        // Changed on disk: read again
         _ = try folder.writeAPNG("anim.png", width: 60, height: 30)
-        let changed = try #require(AnimationFrameDecoder.readIntoMemory(url))
-        #expect(changed != first)
-        #expect(changed == (try Data(contentsOf: url)))
-    }
-
-    @Test("What was read into memory is let go when the image is no longer shown, and only for that image")
-    func lastReadIsReleasedForItsImage() throws {
-        let folder = try TemporaryFolder()
-        let url = try folder.writeAPNG("anim.png")
-        _ = try #require(AnimationFrameDecoder.readIntoMemory(url, openedAs: url))
-        #expect(AnimationFrameDecoder.lastRead.holds(openedAs: url.path))
-        // Another image's release leaves it
-        AnimationFrameDecoder.lastRead.release(openedAs: folder.file("other.png").path)
-        #expect(AnimationFrameDecoder.lastRead.holds(openedAs: url.path))
-        AnimationFrameDecoder.lastRead.release(openedAs: url.path)
-        #expect(!AnimationFrameDecoder.lastRead.holds(openedAs: url.path))
+        let changed = try #require(AnimationFrameDecoder.readIntoMemory(url, reusing: first))
+        #expect(changed.file != first.file)
+        #expect(changed.data == (try Data(contentsOf: url)))
     }
 
     @MainActor
-    @Test("Showing another image after an animation lets go of the animation read into memory")
-    func showingAnotherImageReleasesLastRead() async throws {
+    @Test("A view keeps what its animation read into memory, and lets go of it when it shows another image")
+    func viewKeepsReadUntilAnotherImage() async throws {
         let folder = try TemporaryFolder()
         let anim = try folder.writeAPNG("anim.png")
         let still = try folder.writeImage("still.png")
@@ -232,16 +223,46 @@ struct AnimatedImageTests {
         }
         try #require(view.hasImage)
         // As playing it from a disk that can be ejected would have kept it
-        _ = AnimationFrameDecoder.readIntoMemory(anim, openedAs: anim)
-        view.frameSourcePath = anim.path
-        #expect(AnimationFrameDecoder.lastRead.holds(openedAs: anim.path))
+        view.keptFrameRead = AnimationFrameDecoder.readIntoMemory(anim)
+        #expect(view.keptFrameRead != nil)
 
         view.source = .init(url: still, modified: nil)
-        for _ in 0..<250 where AnimationFrameDecoder.lastRead.holds(openedAs: anim.path) {
+        for _ in 0..<250 where view.url != still || view.isLoadingImage {
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(!AnimationFrameDecoder.lastRead.holds(openedAs: anim.path))
         #expect(view.url == still)
+        #expect(view.keptFrameRead == nil)
+    }
+
+    @MainActor
+    @Test("A decoder hands back contents it read anew, and not ones it was given and used again")
+    func decoderHandsBackNewReadsOnly() async throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("anim.png")
+        let count = try #require(CGImageSourceCreateWithURL(url as CFURL, nil).map(CGImageSourceGetCount))
+        // Read anew (as on a disk that can be ejected): handed back once
+        let first = AnimationFrameDecoder(url: url, frameCount: count, orientation: 1, aheadCount: 1,
+                                          readsIntoMemory: true)
+        var handed: [AnimationFrameDecoder.KeptRead] = []
+        first.start(at: 0, deliver: { _ in }, kept: { handed.append($0) })
+        for _ in 0..<100 where handed.isEmpty {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        first.cancel()
+        let kept = try #require(handed.first)
+        #expect(handed.count == 1)
+
+        // Given that read for the same unchanged file: used again, nothing handed back
+        let second = AnimationFrameDecoder(url: url, frameCount: count, orientation: 1, aheadCount: 1,
+                                           reusing: kept, readsIntoMemory: true)
+        var frames = 0
+        second.start(at: 0, deliver: { _ in frames += 1; second.frameShown() }, kept: { handed.append($0) })
+        for _ in 0..<100 where frames < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        second.cancel()
+        #expect(frames >= 2)
+        #expect(handed.count == 1)
     }
 
     @Test("Frame durations: as the file says, with GIF frames of 0 or 0.01 seconds shown for 0.1 seconds")
@@ -350,3 +371,4 @@ private func rgba(_ image: CGImage) -> [UInt8] {
     }
     return pixels
 }
+
