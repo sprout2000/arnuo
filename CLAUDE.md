@@ -30,7 +30,7 @@ TEST_RUNNER_ARNUO_PERF=1 xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo 
 ```
 
 - There is no linter or formatter configured.
-- Debug builds exclude x86_64 (`EXCLUDED_ARCHS`). `scripts/release.sh` (tag / archive / zip) makes the release builds for each architecture.
+- Debug builds exclude x86_64 (`EXCLUDED_ARCHS`). `scripts/release.sh` (tag / archive / zip) makes the release builds for each architecture; the whole release procedure is in `RELEASING.md`.
 - Both targets use file-system-synchronized groups, so new `.swift` files in `Arnuo/` or `ArnuoTests/` are picked up without editing `project.pbxproj`.
 - `docs/SPEC.md` carries the current version and build. Version bumps change it and `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.pbxproj` (build numbers look like `YYYYMMDD.n`). User-visible changes may also need the README.
 
