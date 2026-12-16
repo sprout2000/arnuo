@@ -47,8 +47,16 @@ final class AnimationFrameDecoder: @unchecked Sendable {
         return min(maxAhead, max(1, aheadBudget / bytes))
     }
 
-    init(url: URL, frameCount: Int, orientation: Int, colorSpace: CGColorSpace? = nil, aheadCount: Int) {
+    /// The file's contents read into memory by an earlier decoder for the same image, used if the file is unchanged
+    private let reusing: KeptRead?
+    /// Whether to read the file into memory (nil: if it's on a disk that can be ejected; tests set it)
+    private let readsIntoMemory: Bool?
+
+    init(url: URL, frameCount: Int, orientation: Int, colorSpace: CGColorSpace? = nil, aheadCount: Int,
+         reusing: KeptRead? = nil, readsIntoMemory: Bool? = nil) {
         self.url = url
+        self.reusing = reusing
+        self.readsIntoMemory = readsIntoMemory
         self.frameCount = frameCount
         self.orientation = orientation
         self.colorSpace = colorSpace
@@ -78,19 +86,19 @@ final class AnimationFrameDecoder: @unchecked Sendable {
     }
 
     /// Starts decoding from frame `index`, going round to frame 0 after the last one, until cancelled.
-    /// `deliver` runs on the main actor for each frame, in order
-    func start(at index: Int, deliver: @escaping @MainActor @Sendable (Frame) -> Void) {
+    /// `deliver` runs on the main actor for each frame, in order. `kept` runs on the main actor with the file's
+    /// contents if they were read into memory anew (see makeSource), for the view to keep for the next decoder
+    func start(at index: Int, deliver: @escaping @MainActor @Sendable (Frame) -> Void,
+               kept: (@MainActor @Sendable (KeptRead) -> Void)? = nil) {
         let frameCount = frameCount
         guard frameCount > 0 else { return }
         queue.async { [self] in
             // Reading a file into memory (see makeSource) can take a while on a network volume: not when already
-            // stopped, and nothing more when stopped meanwhile
-            guard !isCancelled, let source = Self.makeSource(url) else { return }
-            // Stopped while reading: the image may no longer be shown, so don't keep what was read for it
-            // (if it's still shown, playing again reads it once more)
-            if isCancelled {
-                Self.lastRead.release(openedAs: url.path)
-                return
+            // stopped, and nothing more when stopped meanwhile (what was read is dropped with this decoder)
+            guard !isCancelled, let (source, read) = Self.makeSource(url, readsIntoMemory: readsIntoMemory, reusing: reusing), !isCancelled else { return }
+            // (only contents read anew: compared by the file, not the bytes)
+            if let read, read.file != reusing?.file, let kept {
+                DispatchQueue.main.async { MainActor.assumeIsolated { kept(read) } }
             }
             var next = index % frameCount
             var failures = 0
@@ -119,30 +127,33 @@ final class AnimationFrameDecoder: @unchecked Sendable {
     /// Larger ones are played from the file: reading them first would hold back the start of playback, and they're rare
     static let maxReadIntoMemory = 64 * 1024 * 1024
 
-    /// The source the frames are decoded from. No cache in it: each frame is drawn into its own bitmap, and the
-    /// source keeping every decoded frame too would hold the whole animation in memory.
+    /// The source the frames are decoded from, and the file's contents if they were read into memory.
+    /// No cache in the source: each frame is drawn into its own bitmap, and the source keeping every decoded frame
+    /// too would hold the whole animation in memory.
     /// A source made from the URL keeps the file mapped for as long as it plays, so a disk holding it couldn't be
     /// ejected ("in use by Arnuo"). A file on a disk that can be ejected (external, removable or network) is read
     /// into memory instead, unless it's larger than maxReadIntoMemory. Files on the Mac's own disk are still mapped
     /// (nothing to eject). For an image opened through a symbolic link, the file it points to is the one that counts
-    /// - Parameter readsIntoMemory: Whether to read the file into memory (by default, if it's on a disk that can be
-    ///   ejected; tests set it)
-    nonisolated static func makeSource(_ url: URL, readsIntoMemory: Bool? = nil) -> CGImageSource? {
+    /// - Parameters:
+    ///   - readsIntoMemory: Whether to read the file into memory (by default, if it's on a disk that can be
+    ///     ejected; tests set it)
+    ///   - reusing: Contents read before for this image, used again if the file is unchanged
+    nonisolated static func makeSource(_ url: URL, readsIntoMemory: Bool? = nil,
+                                       reusing: KeptRead? = nil) -> (CGImageSource, KeptRead?)? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
         // The link's own size and disk would be read otherwise (a link is a few bytes, and may be on another disk)
         let file = url.resolvingSymlinksInPath()
-        if readsIntoMemory ?? isOnEjectableVolume(file), let data = readIntoMemory(file, openedAs: url) {
-            return CGImageSourceCreateWithData(data as CFData, options)
+        if readsIntoMemory ?? isOnEjectableVolume(file), let read = readIntoMemory(file, reusing: reusing),
+           let source = CGImageSourceCreateWithData(read.data as CFData, options) {
+            return (source, read)
         }
-        return CGImageSourceCreateWithURL(url as CFURL, options)
+        return CGImageSourceCreateWithURL(url as CFURL, options).map { ($0, nil) }
     }
 
-    /// The file's contents if it's at most maxReadIntoMemory. The last file read is kept, so playback that's
-    /// paused and resumed (a new decoder each time) doesn't read it again: it's used again only while the file is
-    /// the same one (path, size, modification date and file identifier), until the image is no longer shown
-    /// (see LastRead.release)
-    /// - Parameter openedAs: The URL the image was opened with (for a link, the link), by which it's released
-    nonisolated static func readIntoMemory(_ file: URL, openedAs: URL? = nil) -> Data? {
+    /// The file's contents if it's at most maxReadIntoMemory. Contents read before are used again while the file
+    /// is the same one (path, size, modification date and file identifier), so playback that's paused and resumed
+    /// (a new decoder each time) doesn't read it again
+    nonisolated static func readIntoMemory(_ file: URL, reusing: KeptRead? = nil) -> KeptRead? {
         // Read afresh: a URL keeps the resource values it read before
         let fresh = URL(fileURLWithPath: file.path)
         guard let values = try? fresh.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey,
@@ -150,10 +161,9 @@ final class AnimationFrameDecoder: @unchecked Sendable {
               let size = values.fileSize, size <= maxReadIntoMemory else { return nil }
         let key = ReadFile(path: file.path, size: size, date: values.contentModificationDate,
                            identifier: values.fileIdentifier)
-        if let data = lastRead.data(for: key) { return data }
+        if let reusing, reusing.file == key { return reusing }
         guard let data = try? Data(contentsOf: fresh) else { return nil }
-        lastRead.keep(data, for: key, openedAs: (openedAs ?? file).path)
-        return data
+        return KeptRead(file: key, data: data)
     }
 
     /// Which file a read was of
@@ -164,44 +174,12 @@ final class AnimationFrameDecoder: @unchecked Sendable {
         let identifier: UInt64?
     }
 
-    /// The last file read into memory, shared by the decoders (one entry, so it holds at most maxReadIntoMemory).
-    /// It's released when the image it's for is no longer shown, so it doesn't stay in memory after that
-    /// @unchecked Sendable: its state is guarded by the lock
-    final class LastRead: @unchecked Sendable {
-        private let lock = NSLock()
-        private var file: ReadFile?
-        private var openedPath: String?
-        private var data: Data?
-
-        func data(for key: ReadFile) -> Data? {
-            lock.withLock { file == key ? data : nil }
-        }
-
-        func keep(_ newData: Data, for key: ReadFile, openedAs path: String) {
-            lock.withLock {
-                file = key
-                openedPath = path
-                data = newData
-            }
-        }
-
-        /// Lets go of the kept contents if they're for the image opened with this path (another image's are kept)
-        func release(openedAs path: String) {
-            lock.withLock {
-                guard openedPath == path else { return }
-                file = nil
-                openedPath = nil
-                data = nil
-            }
-        }
-
-        /// Whether contents are kept for the image opened with this path (for tests)
-        func holds(openedAs path: String) -> Bool {
-            lock.withLock { openedPath == path && data != nil }
-        }
+    /// A file's contents read into memory. The view showing the image keeps it while the image is shown (pausing
+    /// and resuming make a new decoder, which uses it again), and lets go of it with the image: nothing else holds it
+    struct KeptRead: Sendable {
+        let file: ReadFile
+        let data: Data
     }
-
-    static let lastRead = LastRead()
 
     /// Whether the file is on a disk that can be ejected or unmounted: external, removable or on a network.
     /// If it can't be told, not (the file is then mapped, as before)
