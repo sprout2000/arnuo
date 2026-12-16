@@ -88,13 +88,72 @@ struct FolderWatchingTests {
             try await waitUntil { model.isWatchingFolder(folder.url) && names == ["a.png"] }
             #expect(model.isWatchingFolder(folder.url), "round \(round)")
             // Let the reread that follows starting the watcher run, as it would before the next eject
-            try await waitUntil { model.rewatchGeneration == nil }
-            #expect(model.rewatchGeneration == nil, "round \(round)")
+            try await waitUntil { !model.rereadFollowsRewatch }
+            try await Task.sleep(for: .milliseconds(100))
         }
         // Changes in the folder made the second time are noticed without another reread
         try folder.writeImage("b.png")
         try await waitUntil { names.count == 2 }
         #expect(names == ["a.png", "b.png"])
+    }
+
+    @Test("A folder found again is watched again even if the reread after starting its watcher couldn't list it")
+    func rewatchesAfterFailedFollowUpReread() async throws {
+        model.open(url: folder.file("a.png"))
+        let failing = Flag()
+        model.listsFolderForReread = { url, links in
+            failing.isSet ? nil : ViewerModel.listFolder(url, includingLinks: links)
+        }
+        // The folder is lost and found: a reread starts watching it again
+        try FileManager.default.removeItem(at: folder.url)
+        try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+        try folder.writeImage("a.png")
+        model.refreshFolder()
+        try await waitUntil { model.rereadFollowsRewatch }
+        // The reread that follows can't list it (e.g. the card was taken out again meanwhile)
+        failing.set(true)
+        try await waitUntil { !model.rereadFollowsRewatch }
+        try await Task.sleep(for: .milliseconds(200))
+        failing.set(false)
+
+        // The folder is lost and found again: the next reread watches it again
+        try FileManager.default.removeItem(at: folder.url)
+        try FileManager.default.createDirectory(at: folder.url, withIntermediateDirectories: true)
+        try folder.writeImage("a.png")
+        #expect(!model.isWatchingFolder(folder.url))
+        model.refreshFolder()
+        try await waitUntil { model.isWatchingFolder(folder.url) }
+        #expect(model.isWatchingFolder(folder.url))
+    }
+
+    @Test("A folder renamed while a reread lists it is followed, rather than losing its watcher and emptying the list")
+    func renameDuringRereadIsFollowed() async throws {
+        let root = try TemporaryFolder()
+        let photos = root.file("photos"), moved = root.file("moved")
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+        for name in ["a.png", "b.png", "c.png"] {
+            try FileManager.default.copyItem(at: folder.file(name), to: photos.appendingPathComponent(name))
+        }
+        root.closesBeforeRemoval(model)
+        model.open(url: photos.appendingPathComponent("b.png"))
+        var emptied = false
+        let observer = model.$files.sink { if $0.isEmpty { emptied = true } }
+        defer { observer.cancel() }
+        // The folder is renamed right after the reread listed it
+        let first = FirstCall()
+        model.listsFolderForReread = { url, links in
+            let listing = ViewerModel.listFolder(url, includingLinks: links)
+            if first.take() { try? FileManager.default.moveItem(at: photos, to: moved) }
+            return listing
+        }
+        model.refreshFolder()
+
+        try await waitUntil { model.currentURL?.path.contains("/moved/") == true }
+        #expect(model.currentURL?.path.contains("/moved/") == true)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!emptied)
+        #expect(names == ["a.png", "b.png", "c.png"])
+        #expect(currentName == "b.png")
     }
 
     @Test("A reread that finds the watcher stopped starts it again and rereads once more, and no more than that")
@@ -369,6 +428,15 @@ struct FolderWatchingTests {
         #expect(names == ["a.png", "b.png", "c.png"])
         #expect(currentName == "b.png")
     }
+}
+
+/// A flag set and read from any thread
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    func set(_ newValue: Bool) { lock.withLock { value = newValue } }
+    var isSet: Bool { lock.withLock { value } }
 }
 
 /// Counts calls (from any thread)
