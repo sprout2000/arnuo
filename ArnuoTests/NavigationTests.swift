@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import UniformTypeIdentifiers
@@ -190,5 +191,32 @@ struct NavigationTests {
         model.open(url: folder.file("b.png"))
         model.index = 99
         #expect(model.prefetchCandidates().isEmpty)
+    }
+
+    @Test("The slideshow waits for an image that's still loading, and moves on once it has appeared")
+    func slideshowWaitsForLoadingImage() async throws {
+        model.open(url: folder.file("a.png"))
+        model.startSlideshow()
+        defer { model.stopSlideshow() }
+        // A canvas still loading the image the slideshow moved to (a slow volume, or a large file)
+        let canvas = CanvasView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        model.canvas = canvas
+        canvas.onImageShown = { [weak model] in model?.slideshowImageDidAppear() }
+        canvas.source = .init(url: try #require(model.currentURL), modified: nil)
+        #expect(canvas.isLoadingImage)
+
+        // Its time comes: it waits instead of moving on and throwing the loading image away
+        model.slideshowTick()
+        #expect(currentName == "a.png")
+        #expect(model.slideshowWaitsForImage)
+
+        // The image appears: the wait ends, and the next time moves on
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(canvas.hasImage)
+        #expect(!model.slideshowWaitsForImage)
+        model.slideshowTick()
+        #expect(currentName == "b.png")
     }
 }

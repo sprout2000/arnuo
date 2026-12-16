@@ -244,7 +244,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first. The button can't be used with fewer than two images, while comparing or while editing.
 - **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen. Exiting full screen also stops the slideshow.
 - **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
-- **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade.
+- **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade. If the next image is still loading when its time comes (for example on a slow volume, or a large file), the slideshow waits for it, and shows it for the full interval once it appears.
 - **Stopping:** Press the button again or press Esc. It also stops when only one image is left, and when an image is opened (for example from the Finder), also the one shown.
 - **Not available during a slideshow:** Zooming, moving to the previous or next image, the thumbnails, Move to Trash, editing and the commands in the More menu.
 
@@ -465,7 +465,7 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | :-- | :-- |
 | J, ⌃N, ⌘→ | Next image |
 | K, ⌃P, ⌘← | Previous image |
-| ←, → | Previous or next image when fitted to the window; pan when zoomed in |
+| ←, → | Previous or next image when fitted to the window (also while Fit to Window is animating back to it); pan when zoomed in |
 | ↑, ↓ | Pan when zoomed in (hold Shift to pan faster) |
 | +, I | Zoom in |
 | −, O | Zoom out |

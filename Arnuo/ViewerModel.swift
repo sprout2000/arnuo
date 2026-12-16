@@ -1169,6 +1169,7 @@ final class ViewerModel: ObservableObject {
         isSlideshowStarting = false   // Also cancels a slideshow about to start (after returning from zoom)
         slideshowTimer?.invalidate()
         slideshowTimer = nil
+        slideshowWaitsForImage = false
         isSlideshowRunning = false
         if exitsFullScreen, wasRunning, let window = viewerWindow, window.styleMask.contains(.fullScreen) {
             window.toggleFullScreen(nil)
@@ -1176,18 +1177,40 @@ final class ViewerModel: ObservableObject {
     }
 
     private func restartSlideshowTimer() {
+        slideshowWaitsForImage = false
         guard isSlideshowRunning else { return }
         slideshowTimer?.invalidate()
         let timer = makeMainTimer(interval: slideshowInterval, repeats: true) { [weak self] _ in
-            guard let self, let current = self.index, !self.files.isEmpty else { return }
-            // Only the slideshow returns to the first image after the last and repeats
-            self.lastStepDirection = 1
-            // The slideshow always switches with a crossfade, whatever the setting (slower, for viewing photos)
-            self.canvas?.prepareSlide(direction: 1, style: .crossfade, duration: Self.slideshowFadeDuration)
-            self.index = (current + 1) % self.files.count
+            self?.slideshowTick()
         }
         RunLoop.main.add(timer, forMode: .common)   // Keep it running while menus are open and so on
         slideshowTimer = timer
+    }
+
+    /// The slideshow's time for the next image. If the image moved to last time hasn't appeared yet (a slow volume, or
+    /// a large file), it waits for it: moving on would start a new load that throws that one away, so the screen would
+    /// stay on one image while the slideshow went through the folder behind it. (internal so tests can call it)
+    func slideshowTick() {
+        guard isSlideshowRunning, let current = index, !files.isEmpty else { return }
+        if canvas?.isLoadingImage == true {
+            slideshowWaitsForImage = true
+            return
+        }
+        // Only the slideshow returns to the first image after the last and repeats
+        lastStepDirection = 1
+        // The slideshow always switches with a crossfade, whatever the setting (slower, for viewing photos)
+        canvas?.prepareSlide(direction: 1, style: .crossfade, duration: Self.slideshowFadeDuration)
+        index = (current + 1) % files.count
+    }
+
+    /// true while the slideshow waits for the image it moved to to appear
+    private(set) var slideshowWaitsForImage = false
+
+    /// The canvas showed a newly loaded image. If the slideshow was waiting for it, the image gets its full interval
+    /// from now on
+    func slideshowImageDidAppear() {
+        guard slideshowWaitsForImage else { return }
+        restartSlideshowTimer()
     }
 
     /// When the interval changes in Settings, apply it to the running slideshow right away

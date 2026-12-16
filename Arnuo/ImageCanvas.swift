@@ -29,6 +29,7 @@ struct ImageCanvas: NSViewRepresentable {
         view.prefetchCandidates = { [weak model] in model?.prefetchCandidates() ?? [] }
         view.onUserZoom = { [weak model] in model?.zoom.noteUserZoom() }
         view.onSwipeCommit = { [weak model] direction in model?.swipe(direction) ?? false }
+        view.onImageShown = { [weak model] in model?.slideshowImageDidAppear() }
         view.show(.init(url: url, modified: modified, identity: identity), quarterTurns: rotation)
         view.topInset = topInset
         view.bottomInset = bottomInset

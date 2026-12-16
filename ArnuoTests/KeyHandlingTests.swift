@@ -190,4 +190,20 @@ struct KeyHandlingTests {
         #expect(currentName == "c.png")
         #expect(model.isEditing)
     }
+
+    @Test("Right after Fit to Window, while its animation runs, → moves to the next image instead of stopping the animation")
+    func arrowDuringFitAnimationNavigates() async throws {
+        let canvas = CanvasView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        model.canvas = canvas
+        canvas.source = .init(url: url("c.png"), modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        canvas.zoom(by: 3, animated: false)
+        canvas.resetZoom()   // Fit to Window: animates for 0.25 seconds
+        #expect(!canvas.isFittedToWindow)
+        #expect(canvas.isFittedOrReturningToFit)
+        #expect(press(right))
+        #expect(currentName == "d.png")
+    }
 }
