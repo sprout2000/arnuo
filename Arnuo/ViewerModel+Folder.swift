@@ -118,12 +118,18 @@ extension ViewerModel {
     /// Moving it to the Trash is treated like a deletion (nil)
     func movedFolderLocation() -> URL? {
         guard let fd = watchedFolderFD, let old = watchedFolder else { return nil }
+        return Self.movedLocation(of: old, fd: fd)
+    }
+
+    /// Where the folder open as fd is now, if not at old (it was renamed or moved). Reads the file system only, so
+    /// it can run off the main actor (on a network volume, it can wait on the server)
+    nonisolated static func movedLocation(of old: URL, fd: Int32) -> URL? {
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
         guard fcntl(fd, F_GETPATH, &buffer) != -1 else { return nil }
         // Read up to the terminating 0 as a UTF-8 string
         let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
         let path = String(decoding: bytes, as: UTF8.self)
-        guard !path.isEmpty, !Self.isInTrash(URL(fileURLWithPath: path)) else { return nil }
+        guard !path.isEmpty, !isInTrash(URL(fileURLWithPath: path)) else { return nil }
         let moved = URL(fileURLWithPath: path, isDirectory: true)
         guard moved.resolvingSymlinksInPath().path != old.resolvingSymlinksInPath().path,
               FileManager.default.fileExists(atPath: moved.path) else { return nil }
@@ -385,27 +391,47 @@ extension ViewerModel {
     /// On a network volume the file is looked up in the background (see `checksFilesInBackground`)
     func checkCurrentFile() {
         guard !isEditing, let url = currentURL else { return }
+        let lookup = CurrentFileLookup(url: url, watchedFolder: watchedFolder, watchedFolderFD: watchedFolderFD)
         guard checksFilesInBackground else {
-            checkCurrentFile(url, state: looksUpCurrentFile(url, watchedFolder))
+            checkCurrentFile(url, state: looksUpCurrentFile(lookup))
             return
         }
-        // One lookup at a time: when it's done, the image shown then is checked (a lookup for an image left meanwhile
-        // isn't used)
-        guard !isLookingUpCurrentFile else { return }
+        // One lookup at a time. A check asked for meanwhile is noted, and the image shown then is looked up again
+        // when the lookup is done (its result may predate what made the check be asked for)
+        guard !isLookingUpCurrentFile else {
+            currentFileRecheckRequested = true
+            return
+        }
         isLookingUpCurrentFile = true
+        currentFileRecheckRequested = false
         let lookUp = looksUpCurrentFile
-        let folder = watchedFolder
+        let watch = folderWatchGeneration
         Task { [weak self] in
-            let state = await Task.detached(priority: .medium) { lookUp(url, folder) }.value
+            let state = await Task.detached(priority: .medium) { lookUp(lookup) }.value
             guard let self else { return }
             self.isLookingUpCurrentFile = false
-            if self.currentURL == url {
-                // Editing started meanwhile: it's checked when editing ends
-                if !self.isEditing { self.checkCurrentFile(url, state: state) }
-            } else {
+            let recheck = self.currentFileRecheckRequested
+            self.currentFileRecheckRequested = false
+            // Not if another image is shown, a check was asked for meanwhile, or the folder was reopened or is
+            // watched anew (the result was about the folder there before): look up again
+            guard self.currentURL == url, !recheck, self.watchedFolder == lookup.watchedFolder,
+                  self.folderWatchGeneration == watch else {
                 self.checkCurrentFile()
+                return
             }
+            // Editing started meanwhile: it's checked when editing ends
+            if !self.isEditing { self.checkCurrentFile(url, state: state) }
         }
+    }
+
+    /// What to look up for the shown image: the values are read on the main actor, the look-up is done off it
+    struct CurrentFileLookup: Sendable {
+        /// The shown image
+        var url: URL
+        /// The watched folder
+        var watchedFolder: URL?
+        /// The watched folder's file descriptor (to find where the folder went if it was renamed or moved)
+        var watchedFolderFD: Int32?
     }
 
     /// What's found at the shown image's location, read off the main actor on network volumes
@@ -416,15 +442,29 @@ extension ViewerModel {
         var isDownloaded: Bool
         /// Whether the watched folder is still there (only read when the file is missing)
         var folderExists: Bool
+        /// Where the watched folder is now if it was renamed or moved (only read when the file is missing)
+        var movedFolder: URL? = nil
+        /// Whether the image is in the watched folder, with symbolic links resolved (only read when the file is
+        /// missing; the same folder can be written differently, as with /var and /private/var)
+        var isInWatchedFolder: Bool = false
     }
 
-    /// Reads what's at the image's location
-    nonisolated static func currentFileState(of url: URL, watchedFolder: URL?) -> CurrentFileState {
-        let exists = FileManager.default.fileExists(atPath: url.path)
-        return CurrentFileState(
-            exists: exists,
-            isDownloaded: exists ? isDownloaded(url) : true,
-            folderExists: exists || watchedFolder.map { FileManager.default.fileExists(atPath: $0.path) } ?? true)
+    /// Reads what's at the image's location. Everything that waits on the file system is read here, so on a
+    /// network volume none of it is read on the main actor
+    nonisolated static func currentFileState(of lookup: CurrentFileLookup) -> CurrentFileState {
+        let url = lookup.url
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            let folder = lookup.watchedFolder
+            return CurrentFileState(
+                exists: false,
+                isDownloaded: true,
+                folderExists: folder.map { FileManager.default.fileExists(atPath: $0.path) } ?? true,
+                movedFolder: folder.flatMap { folder in lookup.watchedFolderFD.flatMap { movedLocation(of: folder, fd: $0) } },
+                isInWatchedFolder: folder.map {
+                    url.deletingLastPathComponent().resolvingSymlinksInPath().path == $0.resolvingSymlinksInPath().path
+                } ?? false)
+        }
+        return CurrentFileState(exists: true, isDownloaded: isDownloaded(url), folderExists: true)
     }
 
     /// Checks the shown image with what was found at its location
@@ -432,7 +472,7 @@ extension ViewerModel {
         guard state.exists else {
             // If the folder was only renamed or moved, switch to the new location
             // (this may notice it before the folder watcher rereads the folder)
-            if let moved = movedFolderLocation() {
+            if let moved = state.movedFolder {
                 relocateFolder(to: moved)
                 return
             }
@@ -443,12 +483,8 @@ extension ViewerModel {
                 return
             }
             // A file that disappeared from the watched folder is skipped without a warning, showing the next image in the same direction
-            // (when moving to it before the folder watcher rebuilds the list; the slideshow doesn't stop either).
-            // Paths are compared with symbolic links resolved (the same folder can be written differently,
-            // as with /var and /private/var)
-            if folderWatcher != nil, let watchedFolder,
-               url.deletingLastPathComponent().resolvingSymlinksInPath().path
-                == watchedFolder.resolvingSymlinksInPath().path {
+            // (when moving to it before the folder watcher rebuilds the list; the slideshow doesn't stop either)
+            if folderWatcher != nil, let watchedFolder, state.isInWatchedFolder {
                 skipMissingUnlessRenamed(url, in: watchedFolder)
             } else {
                 showMissingAlert(for: url)
@@ -503,13 +539,9 @@ extension ViewerModel {
 
     /// When the shown image is missing, rereads the folder to check whether it was only renamed.
     /// If so, keeps showing it under the new name; otherwise skips to the next image
+    /// The folder was found to be there when the image was looked up (if the whole folder is gone, all missing images
+    /// are removed at once instead). Nothing here reads the file system on the main actor (it may be a network volume)
     func skipMissingUnlessRenamed(_ url: URL, in folder: URL) {
-        // If the whole folder is gone (e.g. its disk was ejected), remove all missing images at once.
-        // Skipping one at a time would land on images that are also gone, and try to load every image in turn
-        guard FileManager.default.fileExists(atPath: folder.path) else {
-            applyFolderListing(nil)
-            return
-        }
         // Without the file identifier there's no way to check, so skip right away
         guard let identifier = fileIdentifiers[url] else {
             skipMissing(url)
@@ -517,12 +549,11 @@ extension ViewerModel {
         }
         Task { [weak self] in
             let links = self?.listedLinkNames ?? []
-            let listing = await Task.detached(priority: .userInitiated) {
-                ViewerModel.listFolder(folder, includingLinks: links)
+            let (listing, stillMissing) = await Task.detached(priority: .userInitiated) {
+                (ViewerModel.listFolder(folder, includingLinks: links), !FileManager.default.fileExists(atPath: url.path))
             }.value
-            // Do nothing if it moved to another image or the folder changed while checking
-            guard let self, self.currentURL == url, self.watchedFolder == folder,
-                  !FileManager.default.fileExists(atPath: url.path) else { return }
+            // Do nothing if it moved to another image, the folder changed or the file came back while checking
+            guard let self, self.currentURL == url, self.watchedFolder == folder, stillMissing else { return }
             if let listing, listing.identifiers.values.contains(identifier) {
                 self.applyFolderListing(listing)   // Keep it as the renamed image
             } else if listing == nil {

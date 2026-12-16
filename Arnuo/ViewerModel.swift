@@ -157,7 +157,12 @@ final class ViewerModel: ObservableObject {
     /// The canvas currently shown (for zooming)
     weak var canvas: CanvasView?
     /// Watches the open image's folder for changes (to remove files that disappear from the list)
-    var folderWatcher: DispatchSourceFileSystemObject?
+    var folderWatcher: DispatchSourceFileSystemObject? {
+        didSet { folderWatchGeneration &+= 1 }
+    }
+    /// Changes each time the folder watcher is replaced or stopped, so a background lookup made for the earlier
+    /// watcher isn't used (the folder may have been made again or reopened under the same path)
+    var folderWatchGeneration = 0
     var watchedFolder: URL?
     /// The watched folder's file descriptor. It keeps pointing to the same folder after a rename or move,
     /// so the new location can be found from it
@@ -375,9 +380,12 @@ final class ViewerModel: ObservableObject {
     /// Whether the shown image's file is being looked up in the background (at most one at a time, so a server that
     /// stopped answering doesn't tie up a thread for each move)
     var isLookingUpCurrentFile = false
+    /// Whether the shown image was asked to be checked again while a lookup was under way (e.g. a reread found it
+    /// changed). The lookup's result may predate that, so it's looked up again when the lookup is done
+    var currentFileRecheckRequested = false
 
     /// Looks up the shown image's file. Tests replace it (to see that the window doesn't wait for it)
-    var looksUpCurrentFile: @Sendable (URL, URL?) -> CurrentFileState = { ViewerModel.currentFileState(of: $0, watchedFolder: $1) }
+    var looksUpCurrentFile: @Sendable (CurrentFileLookup) -> CurrentFileState = { ViewerModel.currentFileState(of: $0) }
 
     /// Whether names in the folder are case-sensitive, so `C.png` and `c.png` are two files. Tests replace it
     var namesAreCaseSensitive: (URL) -> Bool = { ViewerModel.namesAreCaseSensitive(in: $0) }
@@ -956,6 +964,26 @@ final class ViewerModel: ObservableObject {
 
     /// Files for sharing, made in the rotated orientation
     @Published private var shareFiles: [ShareKey: URL] = [:]
+    /// The original file's version when each copy in shareFiles was made (nil if it couldn't be read)
+    private var shareFileSources: [ShareKey: SourceVersion?] = [:]
+
+    /// What tells one content of a file from another when its modification date and inode didn't change (it was
+    /// rewritten in place and its date set back): the status change time, which can't be set back, and the size
+    private struct SourceVersion: Equatable, Sendable {
+        let changed: timespec
+        let size: Int64
+
+        static func == (a: Self, b: Self) -> Bool {
+            a.changed.tv_sec == b.changed.tv_sec && a.changed.tv_nsec == b.changed.tv_nsec && a.size == b.size
+        }
+
+        /// The file's version (following a symbolic link), or nil if it can't be read
+        static func of(_ url: URL) -> SourceVersion? {
+            var info = stat()
+            guard stat(url.path, &info) == 0 else { return nil }
+            return SourceVersion(changed: info.st_ctimespec, size: Int64(info.st_size))
+        }
+    }
     /// Files for sharing being made (so the same one isn't made twice)
     private var preparingShareFiles: Set<ShareKey> = []
     /// The work that makes a file for sharing after a short wait (cancelled by the next rotation in a row)
@@ -971,7 +999,7 @@ final class ViewerModel: ObservableObject {
     var maxStaleShareFiles = 5
     /// Copies for sharing that are no longer current, oldest first, each with the work that removes it when its time
     /// is up. Coming back to the same image in the same orientation uses its copy again instead of making another
-    private var staleShareFiles: [(key: ShareKey, file: URL, removal: DispatchWorkItem)] = []
+    private var staleShareFiles: [(key: ShareKey, file: URL, source: SourceVersion?, removal: DispatchWorkItem)] = []
 
     /// Removes files for sharing left from the previous launch (called at launch)
     nonisolated static func removeLeftoverShareFiles() {
@@ -1027,11 +1055,32 @@ final class ViewerModel: ObservableObject {
         shareWork = nil
         guard let key = currentShareKey, key.quarterTurns != 0,
               shareFiles[key] == nil, !preparingShareFiles.contains(key) else { return }
-        // Back to an image whose copy is still kept: use it again
-        if let i = staleShareFiles.firstIndex(where: { $0.key == key }) {
-            let kept = staleShareFiles.remove(at: i)
-            kept.removal.cancel()
-            shareFiles[key] = kept.file
+        // Back to an image whose copy is still kept: use it again, if it's still on disk and the original wasn't
+        // rewritten meanwhile (in place, keeping its date and inode). Checked in the background, as the original
+        // may be on a network volume
+        if let kept = staleShareFiles.first(where: { $0.key == key }) {
+            preparingShareFiles.insert(key)
+            let (file, source) = (kept.file, kept.source)
+            Task { [weak self] in
+                let usable = await Task.detached(priority: .medium) {
+                    FileManager.default.fileExists(atPath: file.path) && SourceVersion.of(key.url) == source
+                }.value
+                guard let self else { return }
+                self.preparingShareFiles.remove(key)
+                guard let i = self.staleShareFiles.firstIndex(where: { $0.key == key && $0.file == file }),
+                      usable else {
+                    // Out of date, or removed meanwhile: make a new one if it's still the current image's
+                    if !usable { self.removeStaleShareFile(key) }
+                    if self.currentShareKey == key { self.prepareShareFile() }
+                    return
+                }
+                // Moved to another image meanwhile: leave it kept
+                guard self.currentShareKey == key, self.shareFiles[key] == nil else { return }
+                let reused = self.staleShareFiles.remove(at: i)
+                reused.removal.cancel()
+                self.shareFiles[key] = reused.file
+                self.shareFileSources[key] = reused.source
+            }
             return
         }
         // Runs on the main queue (passed to asyncAfter), so state that this runs on the main actor
@@ -1053,13 +1102,15 @@ final class ViewerModel: ObservableObject {
         let stale = shareFiles.filter { $0.key != current }
         guard !stale.isEmpty else { return }
         shareFiles = shareFiles.filter { $0.key == current }
+        let sources = shareFileSources
+        shareFileSources = shareFileSources.filter { $0.key == current }
         // Not entries that use the original file because a copy couldn't be made
         for (key, file) in stale where file != key.url {
             // Runs on the main queue (passed to asyncAfter), so state that this runs on the main actor
             let removal = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated { self?.removeStaleShareFile(key) }
             }
-            staleShareFiles.append((key, file, removal))
+            staleShareFiles.append((key, file, sources[key] ?? nil, removal))
             DispatchQueue.main.asyncAfter(deadline: .now() + staleShareFileLifetime, execute: removal)
         }
         while staleShareFiles.count > maxStaleShareFiles, let oldest = staleShareFiles.first {
@@ -1082,8 +1133,11 @@ final class ViewerModel: ObservableObject {
         // Match the priority of ImageIO's internal work (to avoid priority inversion, as for image loading)
         Task { [weak self] in
             // If it couldn't be made, share the original file
-            let made = await Task.detached(priority: .medium) {
-                ViewerModel.makeRotatedCopy(of: key.url, quarterTurns: key.quarterTurns, in: folder) ?? key.url
+            // The original's version is read before copying, so a rewrite during the copy makes it look out of date
+            let (made, source) = await Task.detached(priority: .medium) {
+                let source = SourceVersion.of(key.url)
+                return (ViewerModel.makeRotatedCopy(of: key.url, quarterTurns: key.quarterTurns, in: folder) ?? key.url,
+                        source)
             }.value
             guard let self else { return }
             self.preparingShareFiles.remove(key)
@@ -1093,6 +1147,7 @@ final class ViewerModel: ObservableObject {
                 return
             }
             self.shareFiles[key] = made
+            self.shareFileSources[key] = source
         }
     }
 

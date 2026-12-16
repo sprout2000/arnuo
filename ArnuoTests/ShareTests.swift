@@ -199,10 +199,64 @@ struct ShareTests {
         try await Task.sleep(for: .milliseconds(100))
         model.previous()
         #expect(model.currentURL?.lastPathComponent == "a.jpg")
-        // Right away: no new copy has to be made
-        try await Task.sleep(for: .milliseconds(50))
+        // Without the wait before making a copy: the kept one is only checked in the background
+        try await waitForCopy(within: .milliseconds(300))
         #expect(model.shareURL == copy)
         #expect(FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    @Test("A kept copy removed from disk meanwhile isn't used again: a new one is made")
+    func removedKeptCopyIsMadeAgain() async throws {
+        let folder = try openThreeImages()
+        defer { withExtendedLifetime(folder) {} }
+        let copy = try await rotateAndWaitForCopy()
+
+        model.next()
+        try await Task.sleep(for: .milliseconds(100))
+        try FileManager.default.removeItem(at: copy.deletingLastPathComponent())
+        model.previous()
+        try await waitForCopy(within: .seconds(5))
+        let shared = try #require(model.shareURL)
+        #expect(shared != copy)
+        #expect(shared != model.currentURL)
+        #expect(FileManager.default.fileExists(atPath: shared.path))
+    }
+
+    @Test("A kept copy isn't used again if the original was rewritten in place with its date set back")
+    func keptCopyOfRewrittenOriginalIsMadeAgain() async throws {
+        let folder = try openThreeImages()
+        defer { withExtendedLifetime(folder) {} }
+        let copy = try await rotateAndWaitForCopy()
+        let a = folder.file("a.jpg")
+
+        model.next()
+        try await Task.sleep(for: .milliseconds(100))
+        // Another app rewrites a.jpg in place (same inode) with a portrait image, then sets its date back
+        let date = try #require(try FileManager.default.attributesOfItem(atPath: a.path)[.modificationDate] as? Date)
+        let inode = ViewerModel.fileIdentifier(of: a)
+        let portrait = try TemporaryFolder()
+        let data = try Data(contentsOf: try portrait.writeImage("p.jpg", width: 20, height: 40, type: .jpeg))
+        let handle = try FileHandle(forWritingTo: a)
+        try handle.truncate(atOffset: 0)
+        try handle.write(contentsOf: data)
+        try handle.close()
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: a.path)
+        #expect(ViewerModel.fileIdentifier(of: a) == inode)
+
+        model.previous()
+        try await waitForCopy(within: .seconds(5))
+        let shared = try #require(model.shareURL)
+        #expect(shared != copy)
+        #expect(try displayedSize(of: shared) == CGSize(width: 40, height: 20))
+    }
+
+    /// Waits until shareURL is neither nil nor the original file (up to the given time)
+    private func waitForCopy(within limit: Duration) async throws {
+        let clock = ContinuousClock()
+        let end = clock.now + limit
+        while clock.now < end, model.shareURL == nil || model.shareURL == model.currentURL {
+            try await Task.sleep(for: .milliseconds(20))
+        }
     }
 
     @Test("Past the limit of kept copies, the oldest is removed early")
