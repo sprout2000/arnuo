@@ -79,6 +79,22 @@ struct OriginalFileTests {
         #expect(try Data(contentsOf: source.url) == Data(contentsOf: url))
     }
 
+    @Test("Copies of the original go in a folder of their own, which is cleared at launch (quitting while editing leaves them)")
+    func copiesGoInTheirOwnFolder() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage("a.png", width: 40, height: 20)
+        let original = OriginalFile(url: url, settleTime: 0)
+        let volume = try #require((try url.resourceValues(forKeys: [.volumeURLKey])).volume)
+
+        original.makePreparedCopy()
+        #expect(original.release(ifOn: volume) == .released)
+        let source = try #require(original.readableURL())   // The copy made for the eject
+        let root = OriginalFile.copiesRoot.standardizedFileURL.resolvingSymlinksInPath().path
+        #expect(source.url.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(root + "/"))
+        #expect(OriginalFile.copiesRoot.deletingLastPathComponent().standardizedFileURL
+                == FileManager.default.temporaryDirectory.standardizedFileURL)
+    }
+
     @Test("An eject waits for a copy being made in the background to end and close its descriptor, then uses it")
     func ejectWaitsForCopyInProgress() throws {
         let folder = try TemporaryFolder()

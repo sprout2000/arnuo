@@ -335,7 +335,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Launch with the chosen mode (the first time, follow the system setting)
         AppearanceMode.current.apply()
         // Rotated copies made for sharing aren't needed after quitting; remove those left from the previous launch
-        DispatchQueue.global(qos: .utility).async { ViewerModel.removeLeftoverShareFiles() }
+        // The same for copies of originals kept while editing (left when quitting while editing)
+        DispatchQueue.global(qos: .utility).async {
+            ViewerModel.removeLeftoverShareFiles()
+            OriginalFile.removeLeftoverCopies()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

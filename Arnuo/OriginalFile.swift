@@ -69,10 +69,10 @@ final class OriginalFile: @unchecked Sendable {
     }
 
     /// - Parameters:
-    ///   - copyRoot: The folder for copies of the contents (tests use one that can't be written)
+    ///   - copyRoot: The folder for copies of the contents (tests use their own, or one that can't be written)
     ///   - volumeOf: Finds the volume holding a location (tests use made-up volumes, as their files share one)
     ///   - settleTime: See makePreparedCopy (tests use 0 for files they just wrote)
-    init(url: URL, copyRoot: URL = FileManager.default.temporaryDirectory,
+    init(url: URL, copyRoot: URL = OriginalFile.copiesRoot,
          volumeOf: (URL) -> URL? = { (try? $0.resourceValues(forKeys: [.volumeURLKey]))?.volume },
          settleTime: TimeInterval = 10) {
         self.url = url
@@ -84,6 +84,19 @@ final class OriginalFile: @unchecked Sendable {
         // The link's own volume is its folder's (a link's resource values would describe the file it points to)
         linkVolume = isLink ? volumeOf(url.deletingLastPathComponent()) : nil
         descriptor = Darwin.open(url.path, O_RDONLY | O_CLOEXEC)
+    }
+
+    /// The folder for copies of originals. They're removed when editing ends, but quitting while editing exits without
+    /// that (the session isn't released first), so leftovers from the previous launch are removed on first use (at launch)
+    nonisolated static let copiesRoot: URL = {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ArnuoOriginals", isDirectory: true)
+        try? FileManager.default.removeItem(at: url)
+        return url
+    }()
+
+    /// Removes copies of originals left from the previous launch (called at launch)
+    nonisolated static func removeLeftoverCopies() {
+        _ = copiesRoot
     }
 
     deinit {
