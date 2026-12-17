@@ -1289,9 +1289,10 @@ final class ViewerModel: ObservableObject {
                 // Not if it was stopped meanwhile (Esc, or another image was opened)
                 guard let self, self.isSlideshowStarting else { return }
                 self.isSlideshowStarting = false
-                // Nor behind a sheet that is open (or about to open) without having called the start off:
-                // the start is dropped, so the button works again afterwards
-                guard !self.isSheetShown else { return }
+                // Nor behind a sheet that is open (or about to open) without having called the start off, or behind
+                // an app-modal panel (Save As, Open…, Open With › Other…), which runs this block in its modal loop
+                // and posts no sheet notification: the start is dropped, so the button works again afterwards
+                guard !self.isSheetShown, NSApp.modalWindow == nil else { return }
                 self.beginSlideshowInFullScreen()
             }
         } else {
