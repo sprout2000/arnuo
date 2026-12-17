@@ -98,6 +98,40 @@ struct ExportTests {
         #expect(result.width == 151 && result.height == 101)
     }
 
+    @Test("Making up the rounding pixel keeps an opaque image without alpha, and a grayscale one gray")
+    func exactSizeKeepsPixelFormat() throws {
+        let folder = try TemporaryFolder()
+        // Opaque color
+        let opaque = try folder.writeImage("opaque.jpg", width: 1001, height: 667, type: .jpeg)
+        let opaqueOut = folder.file("opaque.png")
+        #expect(ViewerModel.exportImage(from: opaque, quarterTurns: 0, maxPixel: 151, size: (151, 101),
+                                        to: opaqueOut, format: .png))
+        let opaqueProps = try properties(of: opaqueOut)
+        #expect(opaqueProps[kCGImagePropertyPixelHeight] as? Int == 101)
+        #expect(opaqueProps[kCGImagePropertyHasAlpha] as? Bool != true)
+        // Grayscale
+        let grayURL = folder.file("gray.png")
+        let gray = try #require(CGContext(data: nil, width: 1001, height: 667, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue)?.makeImage())
+        let destination = try #require(CGImageDestinationCreateWithURL(grayURL as CFURL,
+                                                                        UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, gray, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        let grayOut = folder.file("gray-small.png")
+        #expect(ViewerModel.exportImage(from: grayURL, quarterTurns: 0, maxPixel: 151, size: (151, 101),
+                                        to: grayOut, format: .png))
+        let grayProps = try properties(of: grayOut)
+        #expect(grayProps[kCGImagePropertyPixelHeight] as? Int == 101)
+        #expect(grayProps[kCGImagePropertyColorModel] as? String == (kCGImagePropertyColorModelGray as String))
+        #expect(grayProps[kCGImagePropertyHasAlpha] as? Bool != true)
+    }
+
+    private func properties(of url: URL) throws -> [CFString: Any] {
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        return try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+    }
+
     @Test("An exact size that differs by more than rounding isn't forced (the image isn't squashed or enlarged)")
     func exactSizeOnlyMakesUpRounding() throws {
         let folder = try TemporaryFolder()
