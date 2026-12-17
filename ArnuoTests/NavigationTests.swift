@@ -285,6 +285,26 @@ struct NavigationTests {
         #expect(model.isSlideshowRunning)
     }
 
+    @Test("Zoomed in, the slideshow starts once the zoom has returned")
+    func zoomedSlideshowStartsAfterWait() async throws {
+        model.open(url: folder.file("a.png"))
+        let canvas = CanvasView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        model.canvas = canvas
+        canvas.source = .init(url: try #require(model.currentURL), modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        canvas.zoom(by: 2, animated: false)
+        defer { model.stopSlideshow() }
+
+        model.toggleSlideshow()
+        #expect(model.isSlideshowStarting)
+        #expect(!model.isSlideshowRunning)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!model.isSlideshowStarting)
+        #expect(model.isSlideshowRunning)
+    }
+
     @Test("Asking for Resize Image or Recognize Text calls off a slideshow about to start")
     func panelsCallOffStartingSlideshow() {
         model.open(url: folder.file("a.png"))
