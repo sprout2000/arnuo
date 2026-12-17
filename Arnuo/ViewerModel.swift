@@ -1287,8 +1287,11 @@ final class ViewerModel: ObservableObject {
             canvas.resetZoom(byUser: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 // Not if it was stopped meanwhile (Esc, or another image was opened)
-                guard let self, self.isSlideshowStarting, !self.isSheetShown else { return }
+                guard let self, self.isSlideshowStarting else { return }
                 self.isSlideshowStarting = false
+                // Nor behind a sheet that is open (or about to open) without having called the start off:
+                // the start is dropped, so the button works again afterwards
+                guard !self.isSheetShown else { return }
                 self.beginSlideshowInFullScreen()
             }
         } else {

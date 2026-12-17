@@ -258,6 +258,33 @@ struct NavigationTests {
         #expect(!model.isPreparingPrint)
     }
 
+    @Test("A slideshow about to start isn't begun behind an open sheet, and the button works again afterwards")
+    func startingSlideshowDroppedBehindSheet() async throws {
+        model.open(url: folder.file("a.png"))
+        let canvas = CanvasView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        model.canvas = canvas
+        canvas.source = .init(url: try #require(model.currentURL), modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(canvas.hasImage)
+        canvas.zoom(by: 2, animated: false)
+        defer { model.stopSlideshow() }
+
+        // Zoomed in: the start waits for the zoom to return, and a sheet is opened meanwhile
+        model.toggleSlideshow()
+        #expect(model.isSlideshowStarting)
+        model.showResize = true
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!model.isSlideshowRunning)
+        #expect(!model.isSlideshowStarting)
+
+        // Once the sheet is closed, the button starts the slideshow
+        model.showResize = false
+        model.toggleSlideshow()
+        #expect(model.isSlideshowRunning)
+    }
+
     @Test("Print does nothing while a slideshow is about to start (returning from zoom first)")
     func noPrintWhileSlideshowStarts() {
         model.open(url: folder.file("a.png"))
