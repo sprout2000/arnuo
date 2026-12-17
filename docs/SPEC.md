@@ -306,7 +306,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 - **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open. If it's renamed meanwhile, it's found by its file identifier. If it's gone, or another file was saved under its name (also when the old file was kept as a backup under another name), Arnuo says the image couldn't be saved, rather than resizing another file to the size chosen for this one.
 - **Typed values:** A value typed without pressing Return is used when Save… is clicked.
 - **File name:** `name-WIDTHxHEIGHT.ext` is suggested.
-- **Saved size:** Exactly the width and height shown in the panel and the file name.
+- **Saved size:** Exactly the width and height shown in the panel and the file name (a pixel of rounding is made up; an image that decodes to a quite different size is saved as decoded, not squashed or enlarged).
 
 ### 12.3 Copy Image (⌘C)
 

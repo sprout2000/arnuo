@@ -247,12 +247,15 @@ extension ViewerModel {
     /// Exif, GPS and other information is kept. Overwriting the original is safe too, since the file is replaced only after it's fully written
     /// - Parameter size: The exact size to save at (Resize Image: the size its panel showed, after the rotation).
     ///   ImageIO's scaled-down loading rounds the short side down, and the panel rounds it to the nearest pixel,
-    ///   so without it the saved image could be a pixel shorter than the size shown and put in the file name
+    ///   so without it the saved image could be a pixel shorter than the size shown and put in the file name.
+    ///   Only such a rounding difference (a pixel at most on each side) is made up: an image that differs more
+    ///   (turned another way, or decoded smaller than its file says) is saved as decoded, not squashed or enlarged
     nonisolated static func exportImage(from url: URL, quarterTurns: Int, maxPixel: Int?,
                                         size: (width: Int, height: Int)? = nil,
                                         to destinationURL: URL, format: ExportFormat) -> Bool {
         guard var image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel) else { return false }
-        if let size, size.width > 0, size.height > 0, image.width != size.width || image.height != size.height {
+        if let size, size.width > 0, size.height > 0, image.width != size.width || image.height != size.height,
+           abs(image.width - size.width) <= 1, abs(image.height - size.height) <= 1 {
             guard let exact = resized(image, width: size.width, height: size.height) else { return false }
             image = exact
         }
