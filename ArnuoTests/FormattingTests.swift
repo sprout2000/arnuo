@@ -72,4 +72,17 @@ struct FormattingTests {
         #expect(ExifRow.number(2.8, digits: 1).count == 3)          // e.g. "2.8"
         #expect(ExifRow.number(2.85, digits: 1).count == 3)         // Up to one decimal place
     }
+
+    @Test("Date Taken shows the time as written, also in the hour skipped when daylight saving time starts")
+    func dateTakenKeepsWrittenTime() throws {
+        // 02:30 on 10 March 2024 doesn't exist in New York; it's read and shown in UTC, whatever the system's zone
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let date = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 10, hour: 2, minute: 30)))
+        var style = Date.FormatStyle(date: .long, time: .standard)
+        style.timeZone = .gmt
+        #expect(ExifRow.dateTaken("2024:03:10 02:30:00") == date.formatted(style))
+        // Not a date: shown as written
+        #expect(ExifRow.dateTaken("unknown") == "unknown")
+    }
 }

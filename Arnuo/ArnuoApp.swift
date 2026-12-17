@@ -172,14 +172,16 @@ private struct TrashMenuItem: View {
     }
 }
 
-/// Print (⌘P) in the menu. Disabled when there's no image, while comparing or editing, and while a sheet is shown
+/// Print (⌘P) in the menu. Disabled when there's no image, during a slideshow, while comparing or editing, and while
+/// a sheet is shown
 private struct PrintMenuItem: View {
     @ObservedObject var model: ViewerModel
 
     var body: some View {
         Button("Print…") { model.printCurrent() }
             .keyboardShortcut("p", modifiers: .command)
-            .disabled(model.currentURL == nil || model.isComparing || model.isEditing || model.isSheetShown)
+            .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing
+                      || model.isSheetShown)
     }
 }
 

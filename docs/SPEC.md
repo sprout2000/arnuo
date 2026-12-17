@@ -248,9 +248,9 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first. The button can't be used with fewer than two images, while comparing or while editing.
 - **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen. Exiting full screen also stops the slideshow.
 - **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
-- **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade. If the next image is still loading when its time comes (for example on a slow volume, or a large file), the slideshow waits for it, and shows it for the full interval once it appears.
+- **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade. If the next image is still loading when its time comes (for example on a slow volume, or a large file), the slideshow waits for it. Each image is shown for the full interval from when it appears, however long it took to load.
 - **Stopping:** Press the button again or press Esc. It also stops when only one image is left, and when an image is opened (for example from the Finder), also the one shown.
-- **Not available during a slideshow:** Zooming, moving to the previous or next image, the thumbnails, Move to Trash, editing and the commands in the More menu.
+- **Not available during a slideshow:** Zooming, moving to the previous or next image, the thumbnails, Move to Trash, printing, editing and the commands in the More menu.
 
 ## 10. Full Screen
 
@@ -273,7 +273,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 
 - **Items:** A popover shows these items, if they're recorded:
   - Camera maker, camera model and lens
-  - Date taken (formatted for the system language; the original date, or the digitized date if there's none)
+  - Date taken (formatted for the system language, with the time as recorded, whatever the time zone; the original date, or the digitized date if there's none)
   - Exposure time
     - Shown as a fraction such as "1/250 s" when it's close to 1/n.
     - Otherwise shown as a decimal such as "0.8 s".
@@ -331,6 +331,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 
 - **Recognition:** Text is recognized on the Mac with macOS's Vision framework (the same technology as Live Text), in the rotated orientation.
 - **Image size:** The long side is limited to 4096 pixels.
+- **Transparency:** An image with transparent areas is read over white, so dark text on a transparent background is found. If nothing is found, it's read again over black (for light text).
 - **Languages:** The system languages, plus Japanese, English, Chinese (Simplified and Traditional) and Korean, are combined with automatic language detection.
 - **Result:** The recognized text is shown in a sheet, where it can be selected, corrected and copied.
   - Deleting all of the text keeps the editor; "No text was found in this image." is shown only when nothing was recognized.
@@ -345,7 +346,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 
 ### 12.8 Print (⌘P)
 
-Prints the image in the rotated orientation, with its long side limited to 8192 pixels. Not available while comparing or editing.
+Prints the image in the rotated orientation, with its long side limited to 8192 pixels. Not available while comparing or editing, or during a slideshow.
 
 ### 12.9 Move to Trash (⌘Delete)
 

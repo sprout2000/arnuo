@@ -102,6 +102,13 @@ struct BackgroundListingTests {
     func checkDuringLookupIsRunAgain() async throws {
         model.open(url: folder.file("b.png"))
         try await waitUntilListed()
+        // Let the lookups of opening finish first: one still under way when the lookup is replaced would take the
+        // check asked for below, and the slow lookup would then start after it (and rightly count as up to date)
+        try await Task.sleep(for: .milliseconds(50))
+        for _ in 0..<200 where model.isLookingUpCurrentFile {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(!model.isLookingUpCurrentFile)
         final class Warnings { var count = 0 }
         let warnings = Warnings()
         model.notesWarning = { _ in warnings.count += 1 }

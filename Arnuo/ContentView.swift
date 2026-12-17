@@ -226,7 +226,7 @@ struct ContentView: View {
                     Label("Print", systemImage: "printer")
                 }
                 .help("Print (⌘P)")
-                .disabled(model.currentURL == nil || model.isComparing || model.isEditing)
+                .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing)
 
                 Button { model.startEditing() } label: {
                     Label("Edit", systemImage: "slider.horizontal.3")

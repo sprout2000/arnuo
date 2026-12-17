@@ -314,15 +314,7 @@ extension ViewerModel {
     /// An image with transparency, composited over white. The image as it is if it has no transparency,
     /// and nil if compositing failed
     nonisolated static func flattenedOnWhite(_ image: CGImage) -> CGImage? {
-        let alphaInfos: [CGImageAlphaInfo] = [.first, .last, .premultipliedFirst, .premultipliedLast]
-        guard alphaInfos.contains(image.alphaInfo) else { return image }
-        guard let context = image.makeBitmapContext(width: image.width, height: image.height,
-                                                    alpha: .noneSkipLast) else { return nil }
-        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
-        context.fill(rect)
-        context.draw(image, in: rect)
-        return context.makeImage()
+        image.hasAlpha ? image.flattened(onGray: 1) : image
     }
 
     /// Scales down so the long side is maxPixel

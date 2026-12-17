@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Testing
 @testable import Arnuo
@@ -27,5 +28,36 @@ struct TextRecognitionTests {
         #expect(TextRecognizer.recognitionLanguage(for: "en-GB", supported: supported) == "en-US")
         #expect(TextRecognizer.recognitionLanguage(for: "ja-JP", supported: supported) == "ja-JP")
         #expect(TextRecognizer.recognitionLanguage(for: "fi-FI", supported: supported) == nil)
+    }
+    /// Writes a PNG with the text drawn in the color over a transparent background
+    private func writeTransparentText(_ text: String, color: NSColor, in folder: TemporaryFolder) throws -> URL {
+        let context = try #require(CGContext(data: nil, width: 600, height: 160, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        (text as NSString).draw(at: NSPoint(x: 20, y: 50),
+                                withAttributes: [.font: NSFont.systemFont(ofSize: 48), .foregroundColor: color])
+        NSGraphicsContext.restoreGraphicsState()
+        let image = try #require(context.makeImage())
+        let url = folder.file("text.png")
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        return url
+    }
+
+    @Test("Dark text on a transparent background is read (transparent areas aren't taken as black)")
+    func darkTextOnTransparency() throws {
+        let folder = try TemporaryFolder()
+        let url = try writeTransparentText("Hello World", color: .black, in: folder)
+        #expect(ViewerModel.recognizeText(in: url, quarterTurns: 0).joined(separator: " ").contains("Hello"))
+    }
+
+    @Test("Light text on a transparent background is read too")
+    func lightTextOnTransparency() throws {
+        let folder = try TemporaryFolder()
+        let url = try writeTransparentText("Hello World", color: .white, in: folder)
+        #expect(ViewerModel.recognizeText(in: url, quarterTurns: 0).joined(separator: " ").contains("Hello"))
     }
 }

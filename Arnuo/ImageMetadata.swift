@@ -102,14 +102,19 @@ struct ExifRow: @unchecked Sendable {
         return rows
     }
 
-    /// Formats a date like "2024:05:01 12:34:56" for the system language
-    private static func dateTaken(_ raw: String?) -> String? {
+    /// Formats a date like "2024:05:01 12:34:56" for the system language, showing the time as written.
+    /// Exif dates have no time zone, so they're read and shown in UTC: in the system's zone, a time in the hour
+    /// skipped when daylight saving time starts doesn't exist and couldn't be read. (internal so tests can call it)
+    static func dateTaken(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let parser = DateFormatter()
         parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = .gmt
         parser.dateFormat = "yyyy:MM:dd HH:mm:ss"
         guard let date = parser.date(from: raw) else { return raw }
-        return date.formatted(date: .long, time: .standard)
+        var style = Date.FormatStyle(date: .long, time: .standard)
+        style.timeZone = .gmt
+        return date.formatted(style)
     }
 
     /// Below 1 second, shown as a fraction such as "1/250 s" when it's close to 1/n.

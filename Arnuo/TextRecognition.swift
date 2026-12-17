@@ -14,7 +14,7 @@ extension ViewerModel {
     /// Recognizes the text in an image (with macOS's Vision, on the Mac). The text, one line per element
     nonisolated static func recognizeText(in url: URL, quarterTurns: Int) -> [String] {
         guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: 4096) else { return [] }
-        return TextRecognizer.recognize(in: image)
+        return TextRecognizer.recognizeShowingTransparency(in: image)
     }
 }
 
@@ -27,6 +27,18 @@ struct TextRecognitionTarget: Identifiable {
 
 /// Recognizes the text in an image (Vision's text recognition, the same technology as Live Text)
 enum TextRecognizer {
+    /// The recognized text of an image that may have transparent areas. Vision ignores alpha, so transparent pixels
+    /// read as black and dark text on a transparent background (a logo, a UI asset) would vanish. The image is
+    /// laid on white first; if nothing is found there, on black (for light text on a transparent background)
+    static func recognizeShowingTransparency(in image: CGImage) -> [String] {
+        guard image.hasAlpha else { return recognize(in: image) }
+        if let onWhite = image.flattened(onGray: 1) {
+            let lines = recognize(in: onWhite)
+            if !lines.isEmpty { return lines }
+        }
+        return image.flattened(onGray: 0).map(recognize(in:)) ?? []
+    }
+
     /// The recognized text, one line per element, from top to bottom
     static func recognize(in image: CGImage) -> [String] {
         let request = VNRecognizeTextRequest()

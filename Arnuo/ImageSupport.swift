@@ -108,4 +108,20 @@ extension CGImage {
         return CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                          space: drawingColorSpace, bitmapInfo: alpha.rawValue)
     }
+
+    /// Whether it has an alpha channel (it may have transparent areas)
+    var hasAlpha: Bool {
+        [.first, .last, .premultipliedFirst, .premultipliedLast].contains(alphaInfo)
+    }
+
+    /// This image composited over an opaque gray (1 is white, 0 is black), without an alpha channel.
+    /// Nil if compositing failed
+    func flattened(onGray gray: CGFloat) -> CGImage? {
+        guard let context = makeBitmapContext(width: width, height: height, alpha: .noneSkipLast) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(red: gray, green: gray, blue: gray, alpha: 1)
+        context.fill(rect)
+        context.draw(self, in: rect)
+        return context.makeImage()
+    }
 }
