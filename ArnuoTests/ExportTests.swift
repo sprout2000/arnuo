@@ -127,6 +127,17 @@ struct ExportTests {
         #expect(grayProps[kCGImagePropertyHasAlpha] as? Bool != true)
     }
 
+    @Test("Scaling down for the editor, thumbnails and Copy Image still gives RGBA, also for an opaque grayscale image")
+    func scaledStaysRGBA() throws {
+        let gray = try #require(CGContext(data: nil, width: 400, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue)?.makeImage())
+        let small = try #require(ViewerModel.scaled(gray, maxPixel: 100))
+        #expect(small.width == 100 && small.height == 50)
+        #expect(small.colorSpace?.model == .rgb)
+        #expect(small.alphaInfo == .premultipliedLast)
+    }
+
     private func properties(of url: URL) throws -> [CFString: Any] {
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
         return try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
