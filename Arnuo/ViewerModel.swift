@@ -1376,8 +1376,9 @@ final class ViewerModel: ObservableObject {
     /// Prints the current image, with its on-screen rotation, scaled down to fit the paper
     func printCurrent() {
         // Don't print while comparing (it's unclear which image to print), nor during a slideshow (it would move on
-        // while the image is prepared, and the print panel would never appear)
-        guard !isSlideshowRunning, !isComparing, !isEditing, !isPreparingPrint, !isSheetShown, let url = currentURL else { return }
+        // while the image is prepared, and the print panel would never appear), also while one is about to start
+        guard !isSlideshowRunning, !isSlideshowStarting, !isComparing, !isEditing, !isPreparingPrint, !isSheetShown,
+              let url = currentURL else { return }
         let modified = modificationDates[url]
         isPreparingPrint = true
         Task { [weak self] in
@@ -1390,8 +1391,8 @@ final class ViewerModel: ObservableObject {
             self.isPreparingPrint = false
             // If the image changed meanwhile (moved to another image, started editing, comparing or a slideshow),
             // don't print
-            guard let source = decoded?.image, !self.isSlideshowRunning, !self.isComparing, !self.isEditing,
-                  self.currentURL == url, self.modificationDates[url] == modified else { return }
+            guard let source = decoded?.image, !self.isSlideshowRunning, !self.isSlideshowStarting, !self.isComparing,
+                  !self.isEditing, self.currentURL == url, self.modificationDates[url] == modified else { return }
             self.runPrint(source, url: url)
         }
     }

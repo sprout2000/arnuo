@@ -29,9 +29,10 @@ struct TextRecognitionTarget: Identifiable {
 enum TextRecognizer {
     /// The recognized text of an image that may have transparent areas. Vision ignores alpha, so transparent pixels
     /// read as black and dark text on a transparent background (a logo, a UI asset) would vanish. The image is
-    /// laid on white first; if nothing is found there, on black (for light text on a transparent background)
+    /// laid on white first; if nothing is found there, on black (for light text on a transparent background).
+    /// An opaque image is read once, as it is (photos often have an alpha channel after being scaled or rotated)
     static func recognizeShowingTransparency(in image: CGImage) -> [String] {
-        guard image.hasAlpha else { return recognize(in: image) }
+        guard image.hasTransparentPixels else { return recognize(in: image) }
         if let onWhite = image.flattened(onGray: 1) {
             let lines = recognize(in: onWhite)
             if !lines.isEmpty { return lines }
