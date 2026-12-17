@@ -46,6 +46,48 @@ struct AdditionalFormatTests {
         #expect(!contentTypes.contains("public.camera-raw-image"))
     }
 
+    @Test("Every extension of a declared type is opened, or greyed out in the Open dialog")
+    func declaredTypesExtensionsAreSupported() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Support/Info.plist")
+        let plist = try #require(try PropertyListSerialization.propertyList(
+            from: Data(contentsOf: url), format: nil) as? [String: Any])
+        let types = try #require(plist["CFBundleDocumentTypes"] as? [[String: Any]])
+        let declared = types.flatMap { $0["LSItemContentTypes"] as? [String] ?? [] }.compactMap { UTType($0) }
+        // The Open dialog's types made from extensions bring nothing new, so check the declared ones and the dialog's
+        for type in declared + ViewerModel.supportedTypes {
+            for ext in type.tags[.filenameExtension] ?? [] {
+                let ext = ext.lowercased()
+                if ViewerModel.excludedExtensions.contains(ext) {
+                    #expect(!OpenPanelFilter.enables(URL(fileURLWithPath: "/tmp/a.\(ext)")), "\(ext)")
+                } else {
+                    #expect(ViewerModel.supportedExtensions.contains(ext), "\(type.identifier): \(ext)")
+                }
+            }
+        }
+    }
+
+    @Test("The Open dialog lets supported files and folders be chosen, but not compressed SVG or Olympus ORI")
+    func openPanelFilter() {
+        #expect(OpenPanelFilter.enables(URL(fileURLWithPath: "/tmp/a.svg")))
+        #expect(OpenPanelFilter.enables(URL(fileURLWithPath: "/tmp/DSCF0001.HIF")))
+        #expect(!OpenPanelFilter.enables(URL(fileURLWithPath: "/tmp/a.SVGZ")))
+        #expect(!OpenPanelFilter.enables(URL(fileURLWithPath: "/tmp/P1010001.ORI")))
+        #expect(OpenPanelFilter.enables(URL(fileURLWithPath: "/tmp/photos.svgz", isDirectory: true)))
+    }
+
+    @Test("HEIF, BMP and JPEG 2000 files with the .hif, .dib and .j2c extensions can be read",
+          arguments: [("DSCF0001.HIF", "public.heic"), ("a.dib", "com.microsoft.bmp"), ("a.j2c", "public.jpeg-2000")])
+    func readsOtherDeclaredExtensions(name: String, identifier: String) throws {
+        guard canWrite(identifier) else { return }
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage(name, width: 40, height: 20, type: try #require(UTType(identifier)))
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(decoded.size == CGSize(width: 40, height: 20))
+        let names = try #require(ViewerModel.imageFiles(in: folder.url)).map(\.lastPathComponent)
+        #expect(names == [name])
+    }
+
     @Test("Major camera RAW formats are handled together as RAW types", arguments: ["dng", "cr2", "nef", "arw"])
     func rawExtensionsConformToRawImage(ext: String) throws {
         let type = try #require(UTType(filenameExtension: ext))
@@ -53,7 +95,7 @@ struct AdditionalFormatTests {
     }
 
     @Test("The other extensions (jfif, jpe, apng, heics, avifs and JPEG 2000's) are accepted by the Open dialog too",
-          arguments: ["jfif", "jpe", "apng", "heics", "avifs", "jp2", "j2k", "jpf", "jpx"])
+          arguments: ["jfif", "jpe", "apng", "heics", "avifs", "hif", "dib", "jp2", "j2k", "jpf", "jpx", "j2c"])
     func alternateExtensionsAreSelectable(ext: String) throws {
         let type = try #require(UTType(filenameExtension: ext))
         #expect(ViewerModel.supportedTypes.contains { type.conforms(to: $0) })
@@ -84,7 +126,7 @@ struct AdditionalFormatTests {
 
     // MARK: - Format names
 
-    @Test("JPEG 2000 extensions are shown as JPEG 2000", arguments: ["a.jp2", "b.j2k", "c.jpf", "d.jpx"])
+    @Test("JPEG 2000 extensions are shown as JPEG 2000", arguments: ["a.jp2", "b.j2k", "c.jpf", "d.jpx", "e.j2c"])
     func formatNameForJPEG2000Extensions(name: String) throws {
         let folder = try TemporaryFolder()
         // Even for a file whose content can't be read, the name comes from the extension

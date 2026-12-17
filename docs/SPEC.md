@@ -517,18 +517,18 @@ Images are read with the decoders built into macOS (ImageIO and NSImage).
 | Format | Extensions | Notes |
 | :-- | :-- | :-- |
 | AVIF | `avif`, `avifs` | |
-| BMP | `bmp` | |
+| BMP | `bmp`, `dib` | |
 | Camera RAW | `dng`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `arw`, `srf`, `sr2`, `raf`, `orf`, `rw2`, `rwl`, `pef`, `srw`, `3fr`, `fff`, `iiq` | The embedded preview is shown first. Other RAW formats aren't offered in Open With or the Open dialog |
 | GIF | `gif` | Animation |
-| HEIC / HEIF | `heic`, `heics`, `heif` | |
+| HEIC / HEIF | `heic`, `heics`, `heif`, `hif` | |
 | ICNS | `icns` | The largest image is used |
 | ICO | `ico` | The largest image is used |
 | JPEG | `jpg`, `jpeg`, `jfif`, `jpe` | |
-| JPEG 2000 | `jp2`, `j2k`, `jpf`, `jpx` | |
+| JPEG 2000 | `jp2`, `j2k`, `jpf`, `jpx`, `j2c` | |
 | JPEG XL | `jxl` | |
 | Photoshop | `psd` | |
 | PNG | `png`, `apng` | Animation (APNG) |
-| SVG | `svg` | Redrawn for the zoom level |
+| SVG | `svg` | Redrawn for the zoom level. Compressed SVG (`svgz`) isn't supported and is greyed out in the Open dialog |
 | TGA | `tga` | |
 | TIFF | `tif`, `tiff` | |
 | WebP | `webp` | Animation |
