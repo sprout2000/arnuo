@@ -18,8 +18,7 @@ struct ArnuoApp: App {
                 SettingsMenuItem(model: model)
             }
             CommandGroup(replacing: .newItem) {
-                Button("Open…") { model.openPanel() }
-                    .keyboardShortcut("o", modifiers: .command)
+                OpenMenuItem(model: model)
             }
             CommandGroup(after: .newItem) {
                 TrashMenuItem(model: model)
@@ -141,6 +140,21 @@ enum TransitionStyle: String, CaseIterable, Identifiable {
             return style
         }
         return defaults.bool(forKey: ViewerModel.slideTransitionKey) ? .slide : defaultStyle
+    }
+}
+
+/// Open… (⌘O). Disabled while a panel or sheet is open (e.g. Settings or Resize Image), as the other image commands are,
+/// so the image behind it isn't replaced while it's up
+private struct OpenMenuItem: View {
+    @ObservedObject var model: ViewerModel
+
+    var body: some View {
+        Button("Open…") {
+            guard !model.isSheetShown else { return }
+            model.openPanel()
+        }
+        .keyboardShortcut("o", modifiers: .command)
+        .disabled(model.isSheetShown)
     }
 }
 
