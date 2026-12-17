@@ -150,8 +150,9 @@ enum EditRenderer {
     static func cropped(_ image: CIImage, to crop: CGRect) -> CIImage {
         let w = image.extent.width
         let h = image.extent.height
-        let width = min((crop.width * w).rounded(), w)
-        let height = min((crop.height * h).rounded(), h)
+        // At least a pixel, so a crop under half a pixel on a tiny image or preview still crops
+        let width = min(max((crop.width * w).rounded(), 1), w)
+        let height = min(max((crop.height * h).rounded(), 1), h)
         let x = min(max((crop.minX * w).rounded(), 0), w - width)
         let y = min(max(((1 - crop.maxY) * h).rounded(), 0), h - height)
         let rect = CGRect(x: image.extent.minX + x, y: image.extent.minY + y, width: width, height: height)

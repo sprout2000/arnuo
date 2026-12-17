@@ -155,6 +155,13 @@ struct EditCropTests {
         #expect(edge.extent.size == CGSize(width: 200, height: 300))
     }
 
+    @Test("A crop under half a pixel on a tiny image still crops, to one pixel")
+    func tinyCropKeepsOnePixel() {
+        let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        let result = EditRenderer.cropped(image, to: CGRect(x: 0.5, y: 0.5, width: 0.05, height: 0.05))
+        #expect(result.extent.size == CGSize(width: 1, height: 1))
+    }
+
     @Test("Original crops a portrait image in portrait, and follows the image when it's rotated")
     @MainActor
     func originalAspectFollowsImage() async throws {
