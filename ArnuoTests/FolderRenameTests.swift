@@ -400,8 +400,8 @@ struct FolderRenameTests {
         #expect(model.resizeTarget(of: a, listedThen: listed)?.lastPathComponent == "z.png")
     }
 
-    @Test("A save panel opened just after the image was saved over, before the folder is reread, saves that file")
-    func savePanelTakesFileSavedOverBeforeItOpened() throws {
+    @Test("Save As or Resize Image chosen right after saving the image over itself, before the folder is reread, saves it")
+    func savePanelTakesImageSavedOverByArnuo() throws {
         let root = try TemporaryFolder()
         root.closesBeforeRemoval(model)
         try root.writeImage("a.png")
@@ -409,15 +409,11 @@ struct FolderRenameTests {
         model.open(url: root.file("a.png"))
         let a = try #require(model.currentURL)
 
-        // Saved over (e.g. by Save As under the same name) just before the panel opens; the folder hasn't been reread
+        // Save As under the same name on an unrotated image (a new file renamed over the old one); not reread yet
         try root.writeImage("new.tmp", width: 80, height: 80)
         try rename(root.file("new.tmp"), to: root.file("a.png"))
-        #expect(model.resizeTarget(of: a, listedThen: model.listedFiles) == nil)
-        let listed = model.listingAsOpened(a)
-        #expect(model.resizeTarget(of: a, listedThen: listed) == a)
-
-        // Also once the folder is reread while the panel is open
-        model.applyFolderListing(ViewerModel.listFolder(root.url))
+        model.didSave(to: root.file("a.png"), from: a, savedTurns: 0)
+        let listed = model.listedFiles
         #expect(model.resizeTarget(of: a, listedThen: listed) == a)
 
         // A rename while the panel is open is still followed
