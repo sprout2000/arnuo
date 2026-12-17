@@ -1178,11 +1178,8 @@ final class CanvasView: NSView {
         for key in neighbors where decodedCache[key] == nil && prefetching[key] == nil {
             // After the current image's loading (lower priority; no inversion even when waiting on ImageIO's internal work).
             // If it's cancelled (no longer a neighbor) before its turn comes, it isn't decoded
-            // On a GCD queue (see `FileWork`), so neighbors left loading from a stalled file server don't hold up others
             let task = Task.detached(priority: .utility) { () -> DecodedImage? in
-                await FileWork.runUnlessCancelled(qos: .utility) {
-                    CanvasView.decodeImage(at: key.url, maxPixel: key.limit)
-                }
+                Task.isCancelled ? nil : CanvasView.decodeImage(at: key.url, maxPixel: key.limit)
             }
             prefetching[key] = task
             Task { [weak self] in
