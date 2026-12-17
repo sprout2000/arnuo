@@ -1289,16 +1289,22 @@ final class ViewerModel: ObservableObject {
         if let canvas, !canvas.isFittedToWindow {
             isSlideshowStarting = true
             canvas.resetZoom(byUser: false)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-                // Not if it was stopped meanwhile (Esc, or another image was opened)
-                guard let self, self.isSlideshowStarting else { return }
+            slideshowStartTimer?.invalidate()
+            let timer = makeMainTimer(interval: 0.3, repeats: false) { [weak self] _ in
+                guard let self else { return }
+                self.slideshowStartTimer = nil
+                // Not if it was stopped meanwhile (Esc, another image was opened, or a panel or sheet was asked for)
+                guard self.isSlideshowStarting else { return }
                 self.isSlideshowStarting = false
-                // Nor behind a sheet that is open (or about to open) without having called the start off, or behind
-                // an app-modal panel (Save As, Open…, Open With › Other…), which runs this block in its modal loop
-                // and posts no sheet notification: the start is dropped, so the button works again afterwards
+                // Nor behind a sheet or an app-modal panel still shown: the start is dropped, so the button works
+                // again afterwards
                 guard !self.isSheetShown, NSApp.modalWindow == nil else { return }
                 self.beginSlideshowInFullScreen()
             }
+            // Only in the default mode: not while a menu is open (event tracking) or an app-modal panel runs, so an
+            // item chosen from a menu opened during the wait calls the start off before it fires
+            RunLoop.main.add(timer, forMode: .default)
+            slideshowStartTimer = timer
         } else {
             beginSlideshowInFullScreen()
         }
@@ -1307,6 +1313,10 @@ final class ViewerModel: ObservableObject {
     /// true while returning from zoom (just before the slideshow starts), so pressing the button again doesn't start it twice
     /// (internal so the key handler can cancel it with Esc)
     var isSlideshowStarting = false
+
+    /// The wait for the zoom to return before the slideshow starts (replaced if the button is pressed again after
+    /// a start was called off, so an earlier wait can't start it before the zoom has returned)
+    private var slideshowStartTimer: Timer?
 
     /// Calls off a slideshow waiting for the zoom to return, when a panel or a sheet is asked for (Save As, Open…,
     /// Open With › Other…, Resize Image, Move to Trash, Recognize Text). Done when it's asked for, not judged when the
