@@ -88,6 +88,9 @@ extension ViewerModel {
         defer { isNavigationKeyRepeat = false }
         // While editing, leave key handling to the editor (Esc is Cancel)
         if isEditing { return false }
+        // Ignore key repeats of Esc: each Esc ends one thing (the comparison, the Exif popover, the editor, then
+        // full screen), so holding it a little too long doesn't also leave full screen
+        if event.keyCode == 53, event.isARepeat { return true }
         // Ignore key repeats of ⌘Delete (Move to Trash) when held down,
         // so holding it doesn't move one image after another to the Trash; each press moves only one
         // (stopping it here also keeps it from reaching the menu's keyboard shortcut)

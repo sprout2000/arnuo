@@ -88,7 +88,7 @@ extension ViewerModel {
         let maxPixel = max(width, height)
         presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, export: { destination, format in
             ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: maxPixel,
-                                    to: destination, format: format)
+                                    size: (width, height), to: destination, format: format)
         })
     }
 
@@ -245,9 +245,17 @@ extension ViewerModel {
 
     /// Writes an image. Applies the EXIF orientation and the on-screen rotation to the image itself, and scales the long side down to maxPixel if given.
     /// Exif, GPS and other information is kept. Overwriting the original is safe too, since the file is replaced only after it's fully written
+    /// - Parameter size: The exact size to save at (Resize Image: the size its panel showed, after the rotation).
+    ///   ImageIO's scaled-down loading rounds the short side down, and the panel rounds it to the nearest pixel,
+    ///   so without it the saved image could be a pixel shorter than the size shown and put in the file name
     nonisolated static func exportImage(from url: URL, quarterTurns: Int, maxPixel: Int?,
+                                        size: (width: Int, height: Int)? = nil,
                                         to destinationURL: URL, format: ExportFormat) -> Bool {
-        guard let image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel) else { return false }
+        guard var image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel) else { return false }
+        if let size, size.width > 0, size.height > 0, image.width != size.width || image.height != size.height {
+            guard let exact = resized(image, width: size.width, height: size.height) else { return false }
+            image = exact
+        }
         return writeImage(image, metadataFrom: url, to: destinationURL, format: format)
     }
 
@@ -325,6 +333,11 @@ extension ViewerModel {
         let ratio = Double(maxPixel) / Double(longest)
         let width = max(1, Int((Double(image.width) * ratio).rounded()))
         let height = max(1, Int((Double(image.height) * ratio).rounded()))
+        return resized(image, width: width, height: height)
+    }
+
+    /// Draws the image at the given size
+    nonisolated static func resized(_ image: CGImage, width: Int, height: Int) -> CGImage? {
         guard let context = image.makeBitmapContext(width: width, height: height) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -468,7 +481,8 @@ extension ViewerModel {
             && UTType(filenameExtension: url.pathExtension).map { type in usable.contains { type.conforms(to: $0) } } == true
         // Use a new name each time (with the same name, macOS may keep using the previous picture)
         let fileExtension = copiesAsIs ? url.pathExtension.lowercased() : "heic"
-        let name = url.deletingPathExtension().lastPathComponent + "-" + UUID().uuidString.prefix(8) + "." + fileExtension
+        let name = Self.desktopPictureName(base: url.deletingPathExtension().lastPathComponent,
+                                           tag: String(UUID().uuidString.prefix(8)), fileExtension: fileExtension)
         let destination = folder.appendingPathComponent(name)
         if copiesAsIs {
             do {
@@ -580,6 +594,20 @@ extension ViewerModel {
         // Follow a rename made meanwhile; if the image is gone (or its name holds a new file), don't open anything
         guard let target = listedURL(of: url, listedThen: listedThen) else { NSSound.beep(); return }
         open(target, withApplication: appURL)
+    }
+
+    /// The desktop picture copy's name: the image's name, a tag and the extension. The image's name is shortened
+    /// so the whole name stays within 255 bytes (the file name limit), or a long name couldn't be copied
+    /// (internal so tests can use it)
+    nonisolated static func desktopPictureName(base: String, tag: String, fileExtension: String) -> String {
+        let suffix = "-" + tag + "." + fileExtension
+        // Counted decomposed, the longest way a file system may store it
+        func bytes(_ text: String) -> Int { text.decomposedStringWithCanonicalMapping.utf8.count }
+        var base = base
+        while !base.isEmpty, bytes(base) + bytes(suffix) > 255 {
+            base.removeLast()
+        }
+        return base + suffix
     }
 
     /// The app name shown in the menu (without ".app")

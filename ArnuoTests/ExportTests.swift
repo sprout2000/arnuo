@@ -84,6 +84,20 @@ struct ExportTests {
         #expect(result.width == 100 && result.height == 50)
     }
 
+    @Test("Resize Image saves at exactly the size shown, also when ImageIO would round the short side down")
+    func resizesToExactSize() throws {
+        let folder = try TemporaryFolder()
+        let source = try folder.writeImage("odd.png", width: 1001, height: 667)
+        let destination = folder.file("small.png")
+        // 151 × 100.6…: the panel shows 101, ImageIO's scaled-down loading gives 100
+        let height = ViewerModel.resizedHeight(forWidth: 151, original: (1001, 667))
+        #expect(height == 101)
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 0, maxPixel: 151, size: (151, height),
+                                        to: destination, format: .png))
+        let result = try info(of: destination)
+        #expect(result.width == 151 && result.height == 101)
+    }
+
     @Test("SVG is scaled down and then rotated when saved (a format ImageIO can't read)")
     func resizesAndRotatesSVG() throws {
         let folder = try TemporaryFolder()
