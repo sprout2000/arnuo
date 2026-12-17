@@ -158,10 +158,16 @@ extension CanvasView {
     }
 
     /// Runs work on a background thread. If the caller is cancelled before the work starts, it doesn't run (returns nil).
-    /// Work already running finishes (ImageIO can't be stopped midway), but its result is discarded by the caller.
-    /// On a GCD queue (see `FileWork`), so images left loading from a stalled file server don't hold up others
+    /// Work already running finishes (ImageIO can't be stopped midway), but its result is discarded by the caller
     nonisolated static func inBackground<T: Sendable>(priority: TaskPriority,
                                                       _ work: @escaping @Sendable () -> T?) async -> T? {
-        await FileWork.runUnlessCancelled(qos: FileWork.qos(for: priority), work)
+        let task = Task.detached(priority: priority) { () -> T? in
+            Task.isCancelled ? nil : work()
+        }
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 }
