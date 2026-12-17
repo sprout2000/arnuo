@@ -133,7 +133,7 @@ extension ViewerModel {
                          size: nil, suffix: "-edited", preferredFormat: preferred, started: {
             // Writing a large image takes a few seconds. Disable editing so changes made meanwhile aren't lost when it closes
             session.isSaving = true
-        }, export: { destination, format in
+        }, export: { _, destination, format in
             // Read the original from its open contents, even if it was renamed or deleted while editing.
             // Meanwhile its disk isn't ejected, as it's read several times
             original.read { source in

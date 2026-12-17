@@ -549,6 +549,9 @@ final class CanvasView: NSView {
         // if that fails), so request it again from the new name
         if fullResolutionRequested, isReducedImage {
             fullResolutionRequested = false
+            // Stop the one reading the old name even if it isn't requested again here (zoomed back out meanwhile):
+            // after names were swapped, the old name holds another image
+            fullResolutionTask?.cancel()
             loadFullResolutionIfNeeded()
         }
     }
@@ -646,7 +649,9 @@ final class CanvasView: NSView {
             // Up to the size the GPU can handle (16384 pixels on the long side)
             let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: CanvasView.maxTextureLength,
                                                               priority: .medium)
-            guard let self, generation == self.loadGeneration, let decoded else { return }
+            // Still for the name it was read from: a rename keeps the generation, and a decode that had already
+            // started finishes even when cancelled, so after two names were swapped it may hold the other image
+            guard let self, generation == self.loadGeneration, self.url == url, let decoded else { return }
             self.showingRawPreview = false   // Once the full-size image has arrived, don't replace it with a development result that arrives later
             self.image = decoded.image
             self.bitmapContents = decoded.cgImage

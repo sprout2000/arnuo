@@ -31,10 +31,18 @@ final class ViewerModel: ObservableObject {
     ]).union(alternateExtensions).union(rawExtensions)
 
     /// Other extensions of supported formats. The content is JPEG (jfif, jpe), APNG (apng),
-    /// HEIC and AVIF image sequences (heics, avifs), or JPEG 2000 (j2k, jpf, jpx), which the current loading and playback
+    /// HEIC and AVIF image sequences (heics, avifs), HEIF (hif, written by Fujifilm cameras), BMP (dib),
+    /// or JPEG 2000 (j2k, jpf, jpx, j2c), which the current loading and playback
     /// handle as they are. They're also listed by extension in Info.plist and the Open dialog, in case macOS doesn't
-    /// map them to the formats' types
-    nonisolated static let alternateExtensions: Set<String> = ["jfif", "jpe", "apng", "heics", "avifs", "j2k", "jpf", "jpx"]
+    /// map them to the formats' types. macOS's types for HEIF, BMP and JPEG 2000 include hif, dib and j2c, so leaving
+    /// them out would offer those files in Finder and the Open dialog and then refuse them
+    nonisolated static let alternateExtensions: Set<String> = ["jfif", "jpe", "apng", "heics", "avifs", "hif", "dib",
+                                                               "j2k", "jpf", "jpx", "j2c"]
+
+    /// Extensions that a type of the Open dialog brings with it but that aren't opened: compressed SVG (svgz), which
+    /// neither NSImage nor ImageIO reads, and Olympus's ori (the type of orf also covers it), which isn't among the RAW
+    /// formats Arnuo supports. The Open dialog greys them out (`OpenPanelFilter`)
+    nonisolated static let excludedExtensions: Set<String> = ["svgz", "ori"]
 
     /// Camera RAW extensions from major camera makers, readable with macOS's built-in RAW processing
     nonisolated static let rawExtensions: Set<String> = [
@@ -567,10 +575,15 @@ final class ViewerModel: ObservableObject {
         callOffSlideshowStart()
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Self.supportedTypes
+        // The panel keeps its delegate weakly, so hold it until the panel closes
+        let filter = OpenPanelFilter()
+        panel.delegate = filter
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        if panel.runModal() == .OK, let url = panel.url {
+        let response = panel.runModal()
+        withExtendedLifetime(filter) {}
+        if response == .OK, let url = panel.url {
             open(url: url)
         }
     }

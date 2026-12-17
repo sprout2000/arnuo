@@ -150,14 +150,14 @@ _Arnuo_ opens images with the image decoders built into macOS.
 | Format | Extensions | Notes |
 | :-- | :-- | :-- |
 | AVIF | `avif`, `avifs` |  |
-| BMP | `bmp` |  |
+| BMP | `bmp`, `dib` |  |
 | Camera RAW | `dng`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `arw`, `srf`, `sr2`, `raf`, `orf`, `rw2`, `rwl`, `pef`, `srw`, `3fr`, `fff`, `iiq` | Canon, Nikon, Sony, Fujifilm, OM System, Panasonic, Leica, Pentax, Hasselblad, Phase One and more |
 | GIF | `gif` | Animation |
-| HEIC / HEIF | `heic`, `heics`, `heif` |  |
+| HEIC / HEIF | `heic`, `heics`, `heif`, `hif` |  |
 | ICNS | `icns` |  |
 | ICO | `ico` |  |
 | JPEG | `jpg`, `jpeg`, `jfif`, `jpe` |  |
-| JPEG 2000 | `jp2`, `j2k`, `jpf`, `jpx` |  |
+| JPEG 2000 | `jp2`, `j2k`, `jpf`, `jpx`, `j2c` |  |
 | JPEG XL | `jxl` |  |
 | Photoshop | `psd` |  |
 | PNG | `png`, `apng` | Animation (APNG) |
