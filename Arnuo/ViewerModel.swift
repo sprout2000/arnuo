@@ -89,7 +89,9 @@ final class ViewerModel: ObservableObject {
     /// Whether the Settings panel (sheet) is shown
     @Published var showSettings = false
     /// Whether the Resize Image panel (sheet) is shown
-    @Published var showResize = false
+    @Published var showResize = false {
+        didSet { if showResize { callOffSlideshowStart() } }
+    }
     /// The image shown in the Recognize Text panel (nil if not shown)
     @Published var textRecognitionTarget: TextRecognitionTarget?
 
@@ -562,6 +564,7 @@ final class ViewerModel: ObservableObject {
     }
 
     func openPanel() {
+        callOffSlideshowStart()
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Self.supportedTypes
         panel.allowsMultipleSelection = false
@@ -786,6 +789,7 @@ final class ViewerModel: ObservableObject {
         // Disabled during a slideshow (both the toolbar button and ⌘Delete in the menu)
         // Disabled while comparing too (it's unclear which image to move)
         guard !isSlideshowRunning, !isComparing, !isEditing, let url = currentURL else { return }
+        callOffSlideshowStart()
         // One image per press: ignore key repeats of ⌘Delete that reach the menu (e.g. from a sheet or a text field,
         // which the key handler doesn't see), and don't ask again while the confirmation is shown
         if let event = NSApp.currentEvent, event.type == .keyDown, event.isARepeat { return }
@@ -1303,6 +1307,13 @@ final class ViewerModel: ObservableObject {
     /// true while returning from zoom (just before the slideshow starts), so pressing the button again doesn't start it twice
     /// (internal so the key handler can cancel it with Esc)
     var isSlideshowStarting = false
+
+    /// Calls off a slideshow waiting for the zoom to return, when a panel or a sheet is asked for (Save As, Open…,
+    /// Open With › Other…, Resize Image, Move to Trash, Recognize Text). Done when it's asked for, not judged when the
+    /// wait ends, so it doesn't depend on whether the panel's modal session or the sheet has begun by then
+    func callOffSlideshowStart() {
+        isSlideshowStarting = false
+    }
 
     private func beginSlideshowInFullScreen() {
         startSlideshow()

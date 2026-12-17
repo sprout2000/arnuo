@@ -285,6 +285,20 @@ struct NavigationTests {
         #expect(model.isSlideshowRunning)
     }
 
+    @Test("Asking for Resize Image or Recognize Text calls off a slideshow about to start")
+    func panelsCallOffStartingSlideshow() {
+        model.open(url: folder.file("a.png"))
+        model.isSlideshowStarting = true
+        model.showResize = true
+        #expect(!model.isSlideshowStarting)
+        model.showResize = false
+
+        model.isSlideshowStarting = true
+        model.recognizeTextInCurrentImage()
+        #expect(!model.isSlideshowStarting)
+        model.textRecognitionTarget = nil
+    }
+
     @Test("Print does nothing while a slideshow is about to start (returning from zoom first)")
     func noPrintWhileSlideshowStarts() {
         model.open(url: folder.file("a.png"))
