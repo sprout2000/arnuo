@@ -16,7 +16,8 @@ struct ImageInfo {
     let pixelSize: (width: Int, height: Int)?
 
     static func load(_ url: URL) async -> ImageInfo {
-        await Task.detached(priority: .utility) {
+        // On a GCD queue (see `FileWork`), so a stalled file server doesn't hold up other images' info
+        await FileWork.run(qos: .utility) {
             // URL caches the values it read, so read them again to get the size after an overwrite
             // For a symbolic link, the file it points to (the link's own size and kind would be shown otherwise)
             var url = url.resolvingSymlinksInPath()
@@ -28,7 +29,7 @@ struct ImageInfo {
             let source = CGImageSourceCreateWithURL(url as CFURL, nil)
             return ImageInfo(format: formatName(of: url, source: source), kind: kind,
                              fileSize: fileSize, pixelSize: ImageSize.pixelSize(of: url, source: source))
-        }.value
+        }
     }
 
     /// The format name. Taken from the content if known (correct even if the extension doesn't match), otherwise from the extension
@@ -61,8 +62,9 @@ struct ExifRow: @unchecked Sendable {
     let value: String
 
     static func load(_ url: URL) async -> [ExifRow] {
-        // It may wait on ImageIO's internal work (.default), so use the same priority (.medium) to avoid priority inversion
-        await Task.detached(priority: .medium) { read(url) }.value
+        // It may wait on ImageIO's internal work (.default), so use the same quality of service to avoid priority
+        // inversion. On a GCD queue (see `FileWork`), so a stalled file server doesn't hold up other images' Exif
+        await FileWork.run(qos: .default) { read(url) }
     }
 
     private static func read(_ url: URL) -> [ExifRow] {

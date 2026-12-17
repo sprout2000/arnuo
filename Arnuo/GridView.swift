@@ -469,9 +469,10 @@ enum Thumbnailer {
         // Don't start loading thumbnails that scrolled out of view quickly
         // (so loading thumbnails scrolled past doesn't get ahead of the ones now visible)
         guard !Task.isCancelled else { return nil }
-        let work = Task.detached(priority: .utility) { () -> (image: NSImage, cost: Int)? in
-            // If cancelled while waiting its turn, finish without loading
-            guard !Task.isCancelled else { return nil }
+        // On a GCD queue (see `FileWork`): thumbnails left loading from a stalled file server would otherwise take all
+        // the threads, and another folder's thumbnails wouldn't load until the server timed out.
+        // If cancelled while waiting its turn, it finishes without loading
+        let result = await FileWork.runUnlessCancelled(qos: .utility) { () -> (image: NSImage, cost: Int)? in
             if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                let cg = Thumbnailer.makeThumbnail(from: source, index: Thumbnailer.largestImageIndex(of: source, url: url),
                                                   maxPixel: maxPixel) {
@@ -487,12 +488,6 @@ enum Thumbnailer {
             let width = max(1, Int((CGFloat(pixels.width) * scale).rounded()))
             let height = max(1, Int((CGFloat(pixels.height) * scale).rounded()))
             return (image, width * height * 4)
-        }
-        // If the caller (the thumbnail view) is cancelled, cancel the background loading too
-        let result = await withTaskCancellationHandler {
-            await work.value
-        } onCancel: {
-            work.cancel()
         }
         guard let result else { return nil }
         cache.setObject(result.image, forKey: key, cost: result.cost)

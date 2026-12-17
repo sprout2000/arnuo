@@ -130,6 +130,8 @@ When moving to another image in such a folder, whether its file is still there i
 
 When the folder is reread (after a change, or when Arnuo becomes the active app), whether it was renamed or moved is looked up in the background too, together with the listing, as is whether an image that can't be read is still there. So coming back to Arnuo while the file server doesn't answer doesn't freeze the window either.
 
+Images, thumbnails, the bottom toolbar's file information and the Exif information are read on threads that aren't shared with the rest of the app's background work. Reads left waiting on a file server that stopped answering don't hold up images from other folders or disks.
+
 ### 4.5 Checking the Content
 
 - **Listed images:** After opening, Arnuo checks in the background, 20 files at a time, whether each listed file can be read as an image.

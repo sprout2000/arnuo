@@ -1388,8 +1388,9 @@ final class ViewerModel: ObservableObject {
             }.value
             guard let self else { return }
             self.isPreparingPrint = false
-            // If the image changed meanwhile (moved to another image, started editing or comparing), don't print
-            guard let source = decoded?.image, !self.isComparing, !self.isEditing,
+            // If the image changed meanwhile (moved to another image, started editing, comparing or a slideshow),
+            // don't print
+            guard let source = decoded?.image, !self.isSlideshowRunning, !self.isComparing, !self.isEditing,
                   self.currentURL == url, self.modificationDates[url] == modified else { return }
             self.runPrint(source, url: url)
         }
