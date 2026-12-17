@@ -112,7 +112,8 @@ final class ViewerModel: ObservableObject {
     }
     /// Whether a slideshow is running
     @Published private(set) var isSlideshowRunning = false
-    private var slideshowTimer: Timer?
+    /// The slideshow's timer (internal so tests can read when it fires next)
+    private(set) var slideshowTimer: Timer?
     /// Seconds until the slideshow moves to the next image (changeable in Settings)
     nonisolated static let slideshowIntervalKey = "ArnuoSlideshowInterval"
     /// The defaults key of the older setting "Slide when switching images".
@@ -120,7 +121,8 @@ final class ViewerModel: ObservableObject {
     nonisolated static let slideTransitionKey = "ArnuoSlideTransition"
     nonisolated static let defaultSlideshowInterval: TimeInterval = 3
     nonisolated static let slideshowIntervalRange: ClosedRange<TimeInterval> = 1...30
-    private var slideshowInterval: TimeInterval {
+    /// (internal so tests can read it)
+    var slideshowInterval: TimeInterval {
         let value = UserDefaults.standard.object(forKey: Self.slideshowIntervalKey) as? Double
             ?? Self.defaultSlideshowInterval
         return min(max(value, Self.slideshowIntervalRange.lowerBound), Self.slideshowIntervalRange.upperBound)
@@ -1025,7 +1027,7 @@ final class ViewerModel: ObservableObject {
     }()
 
     /// Whether the image to print is being loaded (so pressing ⌘P again doesn't open a second print panel)
-    private var isPreparingPrint = false
+    private(set) var isPreparingPrint = false
 
     /// Whether removing stale files for sharing is waiting to run
     private var isShareCleanupScheduled = false
@@ -1348,14 +1350,17 @@ final class ViewerModel: ObservableObject {
         lastStepDirection = 1
         // The slideshow always switches with a crossfade, whatever the setting (slower, for viewing photos)
         canvas?.prepareSlide(direction: 1, style: .crossfade, duration: Self.slideshowFadeDuration)
+        // The image's time is counted from when it appears, not from this tick: one that takes most of the interval
+        // to load would otherwise be shown only for what's left of it
+        slideshowWaitsForImage = true
         index = (current + 1) % files.count
     }
 
-    /// true while the slideshow waits for the image it moved to to appear
+    /// true from the slideshow moving to an image until it appears (also while a tick waits for it)
     private(set) var slideshowWaitsForImage = false
 
-    /// The canvas showed a newly loaded image. If the slideshow was waiting for it, the image gets its full interval
-    /// from now on
+    /// The canvas showed a newly loaded image. If it's the one the slideshow moved to, the image gets its full
+    /// interval from now on
     func slideshowImageDidAppear() {
         guard slideshowWaitsForImage else { return }
         restartSlideshowTimer()
@@ -1370,8 +1375,9 @@ final class ViewerModel: ObservableObject {
 
     /// Prints the current image, with its on-screen rotation, scaled down to fit the paper
     func printCurrent() {
-        // Don't print while comparing (it's unclear which image to print)
-        guard !isComparing, !isEditing, !isPreparingPrint, !isSheetShown, let url = currentURL else { return }
+        // Don't print while comparing (it's unclear which image to print), nor during a slideshow (it would move on
+        // while the image is prepared, and the print panel would never appear)
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isPreparingPrint, !isSheetShown, let url = currentURL else { return }
         let modified = modificationDates[url]
         isPreparingPrint = true
         Task { [weak self] in

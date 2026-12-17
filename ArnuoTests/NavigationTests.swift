@@ -219,4 +219,42 @@ struct NavigationTests {
         model.slideshowTick()
         #expect(currentName == "b.png")
     }
+    @Test("An image the slideshow moved to gets the full interval from when it appears, not from the tick")
+    func slideshowCountsFromAppearance() async throws {
+        model.open(url: folder.file("a.png"))
+        let canvas = CanvasView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        model.canvas = canvas
+        canvas.onImageShown = { [weak model] in model?.slideshowImageDidAppear() }
+        canvas.source = .init(url: try #require(model.currentURL), modified: nil)
+        for _ in 0..<250 where canvas.isLoadingImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        model.startSlideshow()
+        defer { model.stopSlideshow() }
+
+        // Its time comes and it moves on; the next image takes a while to start loading (a slow volume)
+        let tick = Date()
+        model.slideshowTick()
+        #expect(currentName == "b.png")
+        #expect(model.slideshowWaitsForImage)
+        try await Task.sleep(for: .milliseconds(600))
+        canvas.source = .init(url: try #require(model.currentURL), modified: nil)
+        for _ in 0..<250 where canvas.isLoadingImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+
+        // Once it appears, its whole interval starts then
+        #expect(!model.slideshowWaitsForImage)
+        let fireDate = try #require(model.slideshowTimer?.fireDate)
+        #expect(fireDate.timeIntervalSince(tick) > model.slideshowInterval + 0.5)
+    }
+
+    @Test("Print does nothing during a slideshow (the slideshow would move on while the image is prepared)")
+    func noPrintDuringSlideshow() {
+        model.open(url: folder.file("a.png"))
+        model.startSlideshow()
+        defer { model.stopSlideshow() }
+        model.printCurrent()
+        #expect(!model.isPreparingPrint)
+    }
 }
