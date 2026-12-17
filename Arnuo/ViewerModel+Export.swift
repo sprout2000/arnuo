@@ -256,7 +256,10 @@ extension ViewerModel {
         guard var image = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel) else { return false }
         if let size, size.width > 0, size.height > 0, image.width != size.width || image.height != size.height,
            abs(image.width - size.width) <= 1, abs(image.height - size.height) <= 1 {
-            guard let exact = resized(image, width: size.width, height: size.height) else { return false }
+            // Scale once, from a larger copy, rather than stretching the scaled-down image by a pixel
+            // (a second resampling would make it softer)
+            let larger = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel.map { $0 * 2 }) ?? image
+            guard let exact = resized(larger, width: size.width, height: size.height) else { return false }
             image = exact
         }
         return writeImage(image, metadataFrom: url, to: destinationURL, format: format)
