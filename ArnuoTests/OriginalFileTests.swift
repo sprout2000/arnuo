@@ -91,7 +91,9 @@ struct OriginalFileTests {
         let source = try #require(original.readableURL())   // The copy made for the eject
         let root = OriginalFile.copiesRoot.standardizedFileURL.resolvingSymlinksInPath().path
         #expect(source.url.standardizedFileURL.resolvingSymlinksInPath().path.hasPrefix(root + "/"))
-        #expect(OriginalFile.copiesRoot.deletingLastPathComponent().standardizedFileURL
+        // This process's own folder, under $TMPDIR/ArnuoOriginals
+        #expect(OriginalFile.copiesRoot.lastPathComponent == String(getpid()))
+        #expect(OriginalFile.copiesRoot.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL
                 == FileManager.default.temporaryDirectory.standardizedFileURL)
     }
 
