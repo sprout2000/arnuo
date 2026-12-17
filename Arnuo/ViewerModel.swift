@@ -90,6 +90,9 @@ final class ViewerModel: ObservableObject {
         didSet {
             DispatchQueue.main.async { [weak self] in self?.checkCurrentFile() }
             prepareShareFile()
+            // With no image left (closed, trashed, deleted or ejected), an open Exif popover would stay up empty
+            // over the disabled button (and keep the full-screen toolbar shown)
+            if index == nil { closeExif() }
         }
     }
     /// Whether to show the thumbnail strip (a row at the bottom of the window)

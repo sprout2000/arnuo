@@ -111,7 +111,7 @@ In full screen, the image fills the screen and the toolbars are hidden.
 - Click the Slideshow button in the bottom toolbar to start a slideshow in full screen. If the image is zoomed in, it first returns to fit to window.
 - The slideshow shows the images in the folder in order and starts over from the first image after the last one. You can change the interval in the settings.
 - To stop the slideshow, click the Slideshow button again or press <kbd>Esc</kbd>. Full screen also ends.
-- During a slideshow, zooming, moving to the previous or next image, the thumbnail strip, moving to the Trash, editing and the commands in the More menu are not available.
+- During a slideshow, zooming, moving to the previous or next image, the thumbnail strip, moving to the Trash, printing, editing and the commands in the More menu are not available.
 
 ### :mag: Comparing Images
 

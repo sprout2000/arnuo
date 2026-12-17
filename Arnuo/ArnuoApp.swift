@@ -18,8 +18,7 @@ struct ArnuoApp: App {
                 SettingsMenuItem(model: model)
             }
             CommandGroup(replacing: .newItem) {
-                Button("Open…") { model.openPanel() }
-                    .keyboardShortcut("o", modifiers: .command)
+                OpenMenuItem(model: model)
             }
             CommandGroup(after: .newItem) {
                 TrashMenuItem(model: model)
@@ -141,6 +140,21 @@ enum TransitionStyle: String, CaseIterable, Identifiable {
             return style
         }
         return defaults.bool(forKey: ViewerModel.slideTransitionKey) ? .slide : defaultStyle
+    }
+}
+
+/// Open… (⌘O). Disabled while a panel or sheet is open (e.g. Settings or Resize Image), as the other image commands are,
+/// so the image behind it isn't replaced while it's up
+private struct OpenMenuItem: View {
+    @ObservedObject var model: ViewerModel
+
+    var body: some View {
+        Button("Open…") {
+            guard !model.isSheetShown else { return }
+            model.openPanel()
+        }
+        .keyboardShortcut("o", modifiers: .command)
+        .disabled(model.isSheetShown)
     }
 }
 
@@ -335,7 +349,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Launch with the chosen mode (the first time, follow the system setting)
         AppearanceMode.current.apply()
         // Rotated copies made for sharing aren't needed after quitting; remove those left from the previous launch
-        DispatchQueue.global(qos: .utility).async { ViewerModel.removeLeftoverShareFiles() }
+        // The same for copies of originals kept while editing (left when quitting while editing)
+        DispatchQueue.global(qos: .utility).async {
+            ViewerModel.removeLeftoverShareFiles()
+            OriginalFile.removeLeftoverCopies()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

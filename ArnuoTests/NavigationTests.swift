@@ -90,6 +90,28 @@ struct NavigationTests {
         #expect(model.lastStepDirection == -1)
     }
 
+    @Test("The Exif popover closes when no image is left (e.g. the last one was moved to the Trash or deleted)")
+    func emptyListClosesExif() throws {
+        model.open(url: folder.file("b.png"))
+        model.exifShownChanged(true)
+        var requests = model.exifCloseRequest
+        // Removing all but the last image keeps it open (another image is shown)
+        let b = try #require(model.currentURL)
+        model.removeFromList(model.files.filter { $0 != b })
+        #expect(model.files == [b])
+        #expect(model.exifCloseRequest == requests)
+        // Removing the last one closes it
+        model.removeFromList(b)
+        #expect(model.currentURL == nil)
+        #expect(model.exifCloseRequest == requests + 1)
+        // Also when the window's image is closed
+        model.open(url: folder.file("b.png"))
+        model.exifShownChanged(true)
+        requests = model.exifCloseRequest
+        model.close()
+        #expect(model.exifCloseRequest == requests + 1)
+    }
+
     @Test("Moving to another image closes the Exif popover")
     func movingClosesExif() {
         model.open(url: folder.file("b.png"))
