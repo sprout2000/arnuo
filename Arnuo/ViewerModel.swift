@@ -1301,9 +1301,11 @@ final class ViewerModel: ObservableObject {
                 guard !self.isSheetShown, NSApp.modalWindow == nil else { return }
                 self.beginSlideshowInFullScreen()
             }
-            // Only in the default mode: not while a menu is open (event tracking) or an app-modal panel runs, so an
-            // item chosen from a menu opened during the wait calls the start off before it fires
+            // Not while a menu is open (event tracking), so an item chosen from a menu opened during the wait calls
+            // the start off before it fires. It does fire in an app-modal panel's or alert's loop (such as a failed
+            // save's alert), where the modalWindow check drops the start, rather than once the alert is dismissed
             RunLoop.main.add(timer, forMode: .default)
+            RunLoop.main.add(timer, forMode: .modalPanel)
             slideshowStartTimer = timer
         } else {
             beginSlideshowInFullScreen()
