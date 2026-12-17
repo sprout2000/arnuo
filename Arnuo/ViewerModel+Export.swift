@@ -66,7 +66,7 @@ extension ViewerModel {
         guard canExport, let url = currentURL else { return }
         callOffSlideshowStart()
         let quarterTurns = currentRotation
-        presentSavePanel(for: url, size: nil, savedTurns: quarterTurns, listedThen: listingAsOpened(url),
+        presentSavePanel(for: url, size: nil, savedTurns: quarterTurns, listedThen: listedFiles,
                          export: { source, destination, format in
             ViewerModel.exportImage(from: source, quarterTurns: quarterTurns, maxPixel: nil,
                                     to: destination, format: format)
@@ -89,21 +89,11 @@ extension ViewerModel {
         let quarterTurns = rotation(of: url)
         let maxPixel = max(width, height)
         // Its save panel is modal too, so it's followed again once a destination is chosen
-        presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, listedThen: listingAsOpened(url),
+        presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, listedThen: listedFiles,
                          export: { source, destination, format in
             ViewerModel.exportImage(from: source, quarterTurns: quarterTurns, maxPixel: maxPixel,
                                     size: (width, height), to: destination, format: format)
         })
-    }
-
-    /// The listed images as a save panel opens for url, with url's file identifier read afresh: the listing's may be from
-    /// before the file was saved over (by Save As under the same name, or by another app) if the folder hasn't been
-    /// reread yet, and the panel would then take the file at url for another one and refuse to save it
-    /// (internal so tests can use it)
-    func listingAsOpened(_ url: URL) -> ListedFiles {
-        var listed = listedFiles
-        listed.identifiers[url] = Self.fileIdentifier(of: url)
-        return listed
     }
 
     /// Where the image the Resize Image panel (or a save panel) was opened for is now: its name, or the name it was renamed to.
@@ -198,7 +188,13 @@ extension ViewerModel {
         let path = saved.path
         // On a case-insensitive volume, saving as Photo.JPG replaces the listed photo.jpg, so compare the files themselves
         let savedID = (try? saved.resourceValues(forKeys: [.fileResourceIdentifierKey]))?.fileResourceIdentifier
-        for url in rotations.keys {
+        // Rotated images, and listed ones by the saved name: an unrotated image saved over also needs its new
+        // identifier at once, or Save As or Resize Image chosen before the folder is reread would take the saved file
+        // for one saved over by another app and refuse it. (A listed symbolic link under another name is updated
+        // at the reread)
+        let name = saved.lastPathComponent
+        let listedByName = files.filter { $0.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame }
+        for url in Set(rotations.keys).union(listedByName) {
             let listed = url.resolvingSymlinksInPath()
             let isSaved: Bool
             if listed.path == path {
