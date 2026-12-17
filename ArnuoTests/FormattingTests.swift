@@ -65,6 +65,22 @@ struct FormattingTests {
         #expect(ExifRow.exposure(2) == ExifRow.number(2, digits: 1) + " s")
     }
 
+    @Test("F-numbers and focal lengths a lens can't have (0, or a placeholder such as 2147483647) aren't shown",
+          arguments: [0.0, -1, 2_147_483_647])
+    func impossibleLensValuesAreHidden(value: Double) {
+        #expect(ExifRow.fNumber(value).isEmpty)
+        #expect(ExifRow.focalLength(value).isEmpty)
+    }
+
+    @Test("F-numbers below 1 keep two decimals (f/0.95 isn't rounded to f/1), others one")
+    func fNumberDecimals() {
+        // The decimal separator depends on the system language, so check the number of characters
+        #expect(ExifRow.fNumber(0.95).count == 6)   // e.g. "f/0.95"
+        #expect(ExifRow.fNumber(2.8).count == 5)    // e.g. "f/2.8"
+        #expect(ExifRow.fNumber(16) == "f/16")
+        #expect(ExifRow.focalLength(50) == "50 mm")
+    }
+
     @Test("Numbers omit unnecessary trailing zeros")
     func numberDropsTrailingZeros() {
         // The decimal separator depends on the system language, so check the number of characters

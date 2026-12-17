@@ -40,6 +40,17 @@ struct ImageActionTests {
 
     // MARK: - Set as Desktop Picture
 
+    @Test("The desktop picture copy's name stays within 255 bytes, shortening a long image name")
+    func desktopPictureNameFitsLimit() {
+        #expect(ViewerModel.desktopPictureName(base: "photo", tag: "ABCD1234", fileExtension: "heic")
+                == "photo-ABCD1234.heic")
+        // 100 Japanese characters with a voiced mark (9 bytes each when decomposed)
+        let long = String(repeating: "が", count: 100)
+        let name = ViewerModel.desktopPictureName(base: long, tag: "ABCD1234", fileExtension: "heic")
+        #expect(name.decomposedStringWithCanonicalMapping.utf8.count <= 255)
+        #expect(name.hasPrefix("がが") && name.hasSuffix("-ABCD1234.heic"))
+    }
+
     @Test("Unrotated JPEG and PNG also use a copy, not the original (so moving the photo doesn't remove the desktop picture)")
     func desktopPictureCopiesOriginal() throws {
         let folder = try TemporaryFolder()

@@ -86,9 +86,9 @@ struct ExifRow: @unchecked Sendable {
         add("Date Taken", dateTaken(exif[kCGImagePropertyExifDateTimeOriginal] as? String
                                     ?? exif[kCGImagePropertyExifDateTimeDigitized] as? String))
         add("Exposure Time", (exif[kCGImagePropertyExifExposureTime] as? Double).map(exposure))
-        add("F-Number", (exif[kCGImagePropertyExifFNumber] as? Double).map { "f/" + number($0, digits: 1) })
+        add("F-Number", (exif[kCGImagePropertyExifFNumber] as? Double).map(fNumber))
         add("ISO", (exif[kCGImagePropertyExifISOSpeedRatings] as? [Int])?.first.map { "ISO \($0)" })
-        add("Focal Length", (exif[kCGImagePropertyExifFocalLength] as? Double).map { number($0, digits: 1) + " mm" })
+        add("Focal Length", (exif[kCGImagePropertyExifFocalLength] as? Double).map(focalLength))
         if let flash = exif[kCGImagePropertyExifFlash] as? Int {
             // Bit 0 set means the flash fired
             add("Flash", flash & 1 == 1 ? String(localized: "Fired") : String(localized: "Did not fire"))
@@ -129,6 +129,20 @@ struct ExifRow: @unchecked Sendable {
             }
         }
         return number(seconds, digits: 1) + " s"
+    }
+
+    /// Such as "f/2.8". Lenses faster than f/1 get two decimals (f/0.95 would round to "f/1").
+    /// Empty (so the row is hidden) for values no lens has: 0, which some phones write, or a placeholder such as
+    /// 2147483647, which some cameras write when the lens is unknown
+    static func fNumber(_ value: Double) -> String {
+        guard value > 0, value < 1000 else { return "" }
+        return "f/" + number(value, digits: value < 1 ? 2 : 1)
+    }
+
+    /// Such as "50 mm". Empty (so the row is hidden) for 0 or a placeholder value, as for the F-number
+    static func focalLength(_ millimeters: Double) -> String {
+        guard millimeters > 0, millimeters < 100_000 else { return "" }
+        return number(millimeters, digits: 1) + " mm"
     }
 
     private static func location(_ gps: [CFString: Any]) -> String? {

@@ -278,6 +278,8 @@ Shows the format (determined from the content), the pixel size (with the Exif or
     - Shown as a fraction such as "1/250 s" when it's close to 1/n.
     - Otherwise shown as a decimal such as "0.8 s".
   - F-number, ISO and focal length
+    - An F-number or focal length of 0, or a placeholder such as 2147483647 (written when the lens is unknown), isn't shown.
+    - F-numbers below 1 are shown with two decimals (f/0.95).
   - Flash (whether it fired)
   - Software
   - Location (latitude and longitude) and altitude
@@ -304,6 +306,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 - **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open. If it's renamed meanwhile, it's found by its file identifier. If it's gone, or another file was saved under its name (also when the old file was kept as a backup under another name), Arnuo says the image couldn't be saved, rather than resizing another file to the size chosen for this one.
 - **Typed values:** A value typed without pressing Return is used when Save… is clicked.
 - **File name:** `name-WIDTHxHEIGHT.ext` is suggested.
+- **Saved size:** Exactly the width and height shown in the panel and the file name.
 
 ### 12.3 Copy Image (⌘C)
 
@@ -326,6 +329,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
   - JPEG, PNG, HEIC, HEIF and TIFF images that aren't rotated are copied as they are.
   - Other images (including rotated ones) are converted to HEIC.
   - Only the five newest copies are kept.
+  - A very long image name is shortened in the copy's name, so it stays within the 255-byte file name limit.
 
 ### 12.6 Recognize Text (⇧⌘T)
 
@@ -487,7 +491,7 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | ⌘, | Settings |
 | ⌘W | Close the window (quits the app) |
 | ⌃⌘F | Enter or exit full screen |
-| Esc | End the comparison, stop the slideshow, or exit full screen (in this order) |
+| Esc | End the comparison, stop the slideshow, or exit full screen (in this order). Holding it down doesn't repeat, so each press ends one thing |
 
 - **Keyboard layouts:** Letter shortcuts are also recognized by key position, so they work with layouts such as Russian and Arabic. 0 and 1 in the number row always go by key position, so they work with layouts that type a symbol there (such as French and Czech).
 - **Right-to-left languages:** ← and → are swapped.

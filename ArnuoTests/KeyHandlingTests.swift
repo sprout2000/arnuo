@@ -161,6 +161,17 @@ struct KeyHandlingTests {
         #expect(!model.isComparing)
     }
 
+    @Test("Key repeats from holding Esc don't go on past the first step (ending the comparison)")
+    func escapeRepeatIsIgnored() {
+        model.toggleCompare(url("a.png"))
+        #expect(press(escape, repeat: true))
+        #expect(model.isComparing)
+        #expect(press(escape))
+        #expect(!model.isComparing)
+        // A repeat with nothing left to end does nothing either
+        #expect(press(escape, repeat: true))
+    }
+
     @Test("While comparing, ← → J K don't move to the previous or next image")
     func noNavigationWhileComparing() {
         model.toggleCompare(url("a.png"))
