@@ -60,13 +60,15 @@ extension ViewerModel {
         currentURL != nil && !isComparing && !isSlideshowRunning && !isEditing
     }
 
-    /// Saves the current image, choosing the name and format. If it's rotated on screen, it's saved in that orientation
+    /// Saves the current image, choosing the name and format. If it's rotated on screen, it's saved in that orientation.
+    /// The image is the one Save As was chosen for, followed to its new name if it was renamed while the panel was open
     func saveAs() {
         guard canExport, let url = currentURL else { return }
         callOffSlideshowStart()
         let quarterTurns = currentRotation
-        presentSavePanel(for: url, size: nil, savedTurns: quarterTurns, export: { destination, format in
-            ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: nil,
+        presentSavePanel(for: url, size: nil, savedTurns: quarterTurns, listedThen: listedFiles,
+                         export: { source, destination, format in
+            ViewerModel.exportImage(from: source, quarterTurns: quarterTurns, maxPixel: nil,
                                     to: destination, format: format)
         })
     }
@@ -86,13 +88,15 @@ extension ViewerModel {
         }
         let quarterTurns = rotation(of: url)
         let maxPixel = max(width, height)
-        presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, export: { destination, format in
-            ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: maxPixel,
+        // Its save panel is modal too, so it's followed again once a destination is chosen
+        presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, listedThen: listedFiles,
+                         export: { source, destination, format in
+            ViewerModel.exportImage(from: source, quarterTurns: quarterTurns, maxPixel: maxPixel,
                                     size: (width, height), to: destination, format: format)
         })
     }
 
-    /// Where the image the Resize Image panel was opened for is now: its name, or the name it was renamed to.
+    /// Where the image the Resize Image panel (or a save panel) was opened for is now: its name, or the name it was renamed to.
     /// nil if it's gone, or if its name now holds another file (saved over by another app, also when the old file was
     /// kept as a backup under another name): that isn't the image whose size was chosen (internal so tests can use it)
     /// - Parameter listedThen: The listed images when the panel was opened
@@ -115,15 +119,20 @@ extension ViewerModel {
     /// - Parameters:
     ///   - url: The original image (for the suggested name and format, and the folder to save in)
     ///   - directory: The folder to open first (url's folder if omitted). Opens Pictures if it no longer exists
-    ///   - export: The writing work (runs on a background thread)
+    ///   - export: The writing work (runs on a background thread), given the image to read (url, or where it is now
+    ///     if listedThen is given), the destination and the format
+    ///   - listedThen: The listed images when the panel was opened, to follow url to its new name if it was renamed
+    ///     while the panel was open (the folder is reread in the panel's modal loop). If it's gone, or its name now
+    ///     holds another file, nothing is saved and an alert says so. nil: url is used as it is
     ///   - savedTurns: The on-screen rotation of url written into the file (nil if the file isn't url's image as shown,
     ///     e.g. an edited copy)
     ///   - started: Called when the destination is chosen and writing starts
     ///   - completion: Called when writing finishes (whether it was saved)
     func presentSavePanel(for url: URL, directory: URL? = nil, size: (width: Int, height: Int)?, suffix: String? = nil,
                                   preferredFormat: ExportFormat? = nil, savedTurns: Int? = nil,
+                                  listedThen: ListedFiles? = nil,
                                   started: (() -> Void)? = nil,
-                                  export: @escaping @Sendable (URL, ExportFormat) -> Bool,
+                                  export: @escaping @Sendable (_ source: URL, _ destination: URL, ExportFormat) -> Bool,
                                   completion: ((Bool) -> Void)? = nil) {
         let panel = NSSavePanel()
         let accessory = SaveFormatAccessory(panel: panel, format: preferredFormat ?? ExportFormat.matching(url))
@@ -135,9 +144,17 @@ extension ViewerModel {
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         guard panel.runModal() == .OK, let destination = panel.url else { return }
+        var source = url
+        if let listedThen {
+            guard let target = resizeTarget(of: url, listedThen: listedThen) else {
+                showSaveFailedAlert(for: url)
+                return
+            }
+            source = target
+        }
         started?()
-        write(to: destination, format: accessory.format, from: url, savedTurns: savedTurns,
-              export: export, completion: completion)
+        write(to: destination, format: accessory.format, from: source, savedTurns: savedTurns,
+              export: { [source] destination, format in export(source, destination, format) }, completion: completion)
     }
 
     /// Writes the file chosen in the save panel in the background. Counted in savesInProgress while it's written,

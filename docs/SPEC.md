@@ -299,11 +299,12 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 - **Metadata:** Exif and GPS information is kept.
 - **Transparency:** JPEG can't store transparency, so transparent areas are filled with white.
 - **Overwriting:** The image is written to a temporary file and then replaces the destination, so the original isn't damaged if saving fails.
+- **Image saved:** The image Save As was chosen for. If it's renamed while the save panel is open, it's found by its file identifier. If it's gone, or another file was saved under its name, Arnuo says the image couldn't be saved, rather than saving another file.
 
 ### 12.2 Resize Image
 
 - **Size:** Enter the width or height, or choose 25%, 50% or 75%. The aspect ratio is kept, and the image can't be made larger than the original.
-- **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open. If it's renamed meanwhile, it's found by its file identifier. If it's gone, or another file was saved under its name (also when the old file was kept as a backup under another name), Arnuo says the image couldn't be saved, rather than resizing another file to the size chosen for this one.
+- **Image saved:** The image the panel was opened for is saved, even if the shown image changes while the panel is open. If it's renamed meanwhile, it's found by its file identifier. If it's gone, or another file was saved under its name (also when the old file was kept as a backup under another name), Arnuo says the image couldn't be saved, rather than resizing another file to the size chosen for this one. The same check is made again once a destination is chosen in the save panel.
 - **Typed values:** A value typed without pressing Return is used when Save… is clicked.
 - **File name:** `name-WIDTHxHEIGHT.ext` is suggested.
 - **Saved size:** Exactly the width and height shown in the panel and the file name (a pixel of rounding is made up; an image that decodes to a quite different size is saved as decoded, not squashed or enlarged).
