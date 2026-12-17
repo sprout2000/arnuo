@@ -1,8 +1,8 @@
 # Arnuo Specification
 
-- Version: v0.10.15 (build 20261217.3)
+- Version: v0.10.16 (build 20261217.4)
 - Repository: https://github.com/sprout2000/arnuo
-- This document describes how Arnuo behaves, as taken from the source code of v0.10.15. For a user guide, see the [README](../README.md).
+- This document describes how Arnuo behaves, as taken from the source code of v0.10.16. For a user guide, see the [README](../README.md).
 
 ---
 
