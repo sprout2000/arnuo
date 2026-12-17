@@ -348,8 +348,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Launch with the chosen mode (the first time, follow the system setting)
         AppearanceMode.current.apply()
-        // Rotated copies made for sharing aren't needed after quitting; remove those left from the previous launch
-        // The same for copies of originals kept while editing (left when quitting while editing)
+        // Rotated copies made for sharing aren't needed after quitting; remove those left by Arnuo processes no longer
+        // running (not another one still running). The same for copies of originals kept while editing (left when
+        // quitting while editing)
         DispatchQueue.global(qos: .utility).async {
             ViewerModel.removeLeftoverShareFiles()
             OriginalFile.removeLeftoverCopies()

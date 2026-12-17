@@ -86,15 +86,12 @@ final class OriginalFile: @unchecked Sendable {
         descriptor = Darwin.open(url.path, O_RDONLY | O_CLOEXEC)
     }
 
-    /// The folder for copies of originals. They're removed when editing ends, but quitting while editing exits without
-    /// that (the session isn't released first), so leftovers from the previous launch are removed on first use (at launch)
-    nonisolated static let copiesRoot: URL = {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ArnuoOriginals", isDirectory: true)
-        try? FileManager.default.removeItem(at: url)
-        return url
-    }()
+    /// The folder for copies of originals: this process's own (see ProcessTemporaryFolder). They're removed when
+    /// editing ends, but quitting while editing exits without that (the session isn't released first), so the folders
+    /// of Arnuo processes no longer running are removed on first use (at launch)
+    nonisolated static let copiesRoot: URL = ProcessTemporaryFolder.make(named: "ArnuoOriginals")
 
-    /// Removes copies of originals left from the previous launch (called at launch)
+    /// Removes copies of originals left by Arnuo processes no longer running (called at launch)
     nonisolated static func removeLeftoverCopies() {
         _ = copiesRoot
     }

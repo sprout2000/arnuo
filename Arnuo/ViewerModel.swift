@@ -1039,17 +1039,14 @@ final class ViewerModel: ObservableObject {
     private var staleShareFiles: [(key: ShareKey, file: URL, source: SourceVersion?, reusable: Bool,
                                    removal: DispatchWorkItem)] = []
 
-    /// Removes files for sharing left from the previous launch (called at launch)
+    /// Removes files for sharing left by Arnuo processes no longer running (called at launch)
     nonisolated static func removeLeftoverShareFiles() {
         _ = shareRoot
     }
 
-    /// The folder for files for sharing. Leftovers from the previous launch are removed on first use (at launch)
-    nonisolated private static let shareRoot: URL = {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ArnuoShare", isDirectory: true)
-        try? FileManager.default.removeItem(at: url)
-        return url
-    }()
+    /// The folder for files for sharing: this process's own (see ProcessTemporaryFolder), so another Arnuo launched
+    /// meanwhile doesn't remove them. The folders of Arnuo processes no longer running are removed on first use (at launch)
+    nonisolated private static let shareRoot: URL = ProcessTemporaryFolder.make(named: "ArnuoShare")
 
     /// Whether the image to print is being loaded (so pressing ⌘P again doesn't open a second print panel)
     private(set) var isPreparingPrint = false
