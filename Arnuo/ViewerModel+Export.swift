@@ -66,7 +66,7 @@ extension ViewerModel {
         guard canExport, let url = currentURL else { return }
         callOffSlideshowStart()
         let quarterTurns = currentRotation
-        presentSavePanel(for: url, size: nil, savedTurns: quarterTurns, listedThen: listedFiles,
+        presentSavePanel(for: url, size: nil, savedTurns: quarterTurns, listedThen: listingAsOpened(url),
                          export: { source, destination, format in
             ViewerModel.exportImage(from: source, quarterTurns: quarterTurns, maxPixel: nil,
                                     to: destination, format: format)
@@ -89,11 +89,21 @@ extension ViewerModel {
         let quarterTurns = rotation(of: url)
         let maxPixel = max(width, height)
         // Its save panel is modal too, so it's followed again once a destination is chosen
-        presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, listedThen: listedFiles,
+        presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, listedThen: listingAsOpened(url),
                          export: { source, destination, format in
             ViewerModel.exportImage(from: source, quarterTurns: quarterTurns, maxPixel: maxPixel,
                                     size: (width, height), to: destination, format: format)
         })
+    }
+
+    /// The listed images as a save panel opens for url, with url's file identifier read afresh: the listing's may be from
+    /// before the file was saved over (by Save As under the same name, or by another app) if the folder hasn't been
+    /// reread yet, and the panel would then take the file at url for another one and refuse to save it
+    /// (internal so tests can use it)
+    func listingAsOpened(_ url: URL) -> ListedFiles {
+        var listed = listedFiles
+        listed.identifiers[url] = Self.fileIdentifier(of: url)
+        return listed
     }
 
     /// Where the image the Resize Image panel (or a save panel) was opened for is now: its name, or the name it was renamed to.

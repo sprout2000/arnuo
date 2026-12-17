@@ -172,7 +172,8 @@ struct ResizeView: View {
         .frame(width: 360)
         .onAppear {
             url = model.currentURL
-            listedThen = model.listedFiles
+            // With the image's identifier read now, in case it was saved over and the folder isn't reread yet
+            listedThen = model.currentURL.map(model.listingAsOpened) ?? model.listedFiles
             guard let size = model.currentExportSize else { return }
             original = size
             width = size.width
