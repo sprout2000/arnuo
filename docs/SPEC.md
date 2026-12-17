@@ -218,7 +218,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Location and toggling:** A horizontally scrolling strip at the bottom. Shown and hidden with the H key, ⌃G or the button in the bottom toolbar.
 - **When it can't be toggled:** During a slideshow, and when there's no image.
 - **Making thumbnails:** Thumbnails are made with a long side of 200 pixels. Up to 200 MB of them are kept in memory; beyond that, older ones are dropped automatically.
-- **Embedded thumbnails:** A small image embedded in the photo is used if it has the image's shape (within 2%) and its long side is at least 150 pixels (or the image's own size, if smaller). Otherwise the thumbnail is made from the full image (e.g. a 4:3 embedded image with black bars for a 3:2 photo). Camera RAW always uses its embedded image (developing it in full would be too slow).
+- **Embedded thumbnails:** A small image embedded in the photo is used if it has the image's shape (within 2%) and its long side is at least 150 pixels (or the image's own size, if smaller). Otherwise the thumbnail is made from the full image (e.g. a 4:3 embedded image with black bars for a 3:2 photo). Camera RAW always uses its embedded image (developing it in full would be too slow). HEIF (including HEIC), AVIF, JPEG XL and Photoshop never do: their thumbnails are always made from the full image (making one from the embedded image often fails for the first three, and Photoshop's is too small).
 - **Remaking:** When a file is overwritten and its modification date changes, its thumbnail is made again.
 - **Controls:**
   - Clicking a thumbnail shows that image.
@@ -248,8 +248,8 @@ Arnuo watches the open folder and updates the list when it changes. While change
 - **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first. Asking for a sheet or panel during that moment (Save As, Open…, Open With › Other…, Resize Image, Move to Trash, Recognize Text) calls off the start, also when chosen from a menu opened during that moment (the start waits while a menu is open), as does any sheet or panel still open when it ends. The button can't be used with fewer than two images, while comparing or while editing.
 - **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen. Exiting full screen also stops the slideshow.
 - **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
-- **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade. If the next image is still loading when its time comes (for example on a slow volume, or a large file), the slideshow waits for it. Each image is shown for the full interval from when it appears, however long it took to load.
-- **Stopping:** Press the button again or press Esc. It also stops when only one image is left, and when an image is opened (for example from the Finder), also the one shown.
+- **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade, or without one if the next image takes more than 0.5 seconds to load (a late crossfade from the old image would look like a stutter). If the next image is still loading when its time comes (for example on a slow volume, or a large file), the slideshow waits for it. Each image is shown for the full interval from when it appears, however long it took to load.
+- **Stopping:** Press the button again or press Esc. It also stops when only one image is left, and when an image is opened (for example from the Finder), also the one shown. It also stops (and leaves full screen) when the image it comes to can't be read, is no longer downloaded from iCloud, or can't be found, so the warnings don't keep appearing.
 - **Not available during a slideshow:** Zooming, moving to the previous or next image, the thumbnails, Move to Trash, printing, editing and the commands in the More menu.
 
 ## 10. Full Screen
@@ -449,7 +449,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **The original file:**
   - When editing starts, the original file is kept open.
   - A copy can still be saved if the original is renamed, moved or deleted while editing.
-  - Before the disk with the original is ejected, its content is saved aside and the disk is released. For an original on a disk that can be ejected (external or network), the copy is made in the background once the image for editing has loaded (so it doesn't slow that down), so the eject doesn't wait for it (unless the file changed since). If the file changed in the last 10 seconds, the copy waits until then: some disks keep modification times only to the second or two, so a change soon after couldn't be told apart. An eject while that copy is still being made waits for it to finish and uses it. When editing ends, a copy still being made stops, so it doesn't keep the disk in use. If it can't be saved aside (e.g. the startup disk is full), the disk isn't ejected, so the edits can still be saved.
+  - Before the disk with the original is ejected, its content is saved aside and the disk is released. For an original on a disk that can be ejected (external or network), the copy is made in the background once the image for editing has loaded (so it doesn't slow that down), so the eject doesn't wait for it (unless the file changed since). If the file changed in the last 10 seconds, the copy waits until then: some disks keep modification times only to the second or two, so a change soon after couldn't be told apart. An eject while that copy is still being made waits for it to finish and uses it. When editing ends, a copy still being made stops, so it doesn't keep the disk in use. If it can't be saved aside (e.g. the startup disk is full), the disk isn't ejected, so the edits can still be saved. These copies are removed when editing ends; any left by quitting while editing are removed at the next launch.
   - While the edited copy is being saved, the disk with the original isn't ejected: macOS says the disk is in use. It can be ejected once saving ends. For an image opened through a symbolic link, this also holds for the disk with the link.
 - **Ending:**
   - Cancel and Esc ask "Discard your edits?" if there are edits.
@@ -498,7 +498,7 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 - **Right-to-left languages:** ← and → are swapped.
 - **When keys are ignored:** The image keys don't work:
   - While typing text
-  - While a panel or sheet, such as Settings, is open (the image commands in the menu bar, such as ⌃N and ⌘E, are disabled too)
+  - While a panel or sheet, such as Settings, is open (the image commands in the menu bar, such as ⌃N, ⌘E and ⌘O, are disabled too)
   - While editing (the editor's keys take priority)
 
 ### 15.2 Mouse and Trackpad
