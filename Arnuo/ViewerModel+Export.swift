@@ -259,7 +259,7 @@ extension ViewerModel {
             // Scale once, from a larger copy, rather than stretching the scaled-down image by a pixel
             // (a second resampling would make it softer)
             let larger = decodedImage(at: url, quarterTurns: quarterTurns, maxPixel: maxPixel.map { $0 * 2 }) ?? image
-            guard let exact = resized(larger, width: size.width, height: size.height) else { return false }
+            guard let exact = resized(larger, width: size.width, height: size.height, keepingFormat: true) else { return false }
             image = exact
         }
         return writeImage(image, metadataFrom: url, to: destinationURL, format: format)
@@ -342,11 +342,13 @@ extension ViewerModel {
         return resized(image, width: width, height: height)
     }
 
-    /// Draws the image at the given size. An opaque image stays without an alpha channel and a grayscale one stays
-    /// gray, so making up Resize Image's rounding pixel doesn't change the saved file's format
-    nonisolated static func resized(_ image: CGImage, width: Int, height: Int) -> CGImage? {
+    /// Draws the image at the given size, as RGBA (in sRGB unless the image is RGB), which the editor, thumbnails
+    /// and Copy Image are built for.
+    /// - Parameter keepingFormat: Keep an opaque image without an alpha channel and a grayscale one gray instead,
+    ///   so making up Resize Image's rounding pixel doesn't change the saved file's format
+    nonisolated static func resized(_ image: CGImage, width: Int, height: Int, keepingFormat: Bool = false) -> CGImage? {
         var grayContext: CGContext?
-        if !image.hasAlpha, image.colorSpace?.model == .monochrome {
+        if keepingFormat, !image.hasAlpha, image.colorSpace?.model == .monochrome {
             let bits = image.bitsPerComponent > 8 ? 16 : 8
             grayContext = CGContext(data: nil, width: width, height: height, bitsPerComponent: bits, bytesPerRow: 0,
                                     space: image.colorSpace ?? CGColorSpaceCreateDeviceGray(),
@@ -355,7 +357,7 @@ extension ViewerModel {
                              space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
         }
         guard let context = grayContext ?? image.makeBitmapContext(
-            width: width, height: height, alpha: image.hasAlpha ? .premultipliedLast : .noneSkipLast) else { return nil }
+            width: width, height: height, alpha: !keepingFormat || image.hasAlpha ? .premultipliedLast : .noneSkipLast) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
