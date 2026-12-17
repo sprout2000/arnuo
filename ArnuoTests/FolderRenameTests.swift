@@ -400,6 +400,32 @@ struct FolderRenameTests {
         #expect(model.resizeTarget(of: a, listedThen: listed)?.lastPathComponent == "z.png")
     }
 
+    @Test("A save panel opened just after the image was saved over, before the folder is reread, saves that file")
+    func savePanelTakesFileSavedOverBeforeItOpened() throws {
+        let root = try TemporaryFolder()
+        root.closesBeforeRemoval(model)
+        try root.writeImage("a.png")
+        try root.writeImage("b.png")
+        model.open(url: root.file("a.png"))
+        let a = try #require(model.currentURL)
+
+        // Saved over (e.g. by Save As under the same name) just before the panel opens; the folder hasn't been reread
+        try root.writeImage("new.tmp", width: 80, height: 80)
+        try rename(root.file("new.tmp"), to: root.file("a.png"))
+        #expect(model.resizeTarget(of: a, listedThen: model.listedFiles) == nil)
+        let listed = model.listingAsOpened(a)
+        #expect(model.resizeTarget(of: a, listedThen: listed) == a)
+
+        // Also once the folder is reread while the panel is open
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+        #expect(model.resizeTarget(of: a, listedThen: listed) == a)
+
+        // A rename while the panel is open is still followed
+        try rename(root.file("a.png"), to: root.file("z.png"))
+        model.applyFolderListing(ViewerModel.listFolder(root.url))
+        #expect(model.resizeTarget(of: a, listedThen: listed)?.lastPathComponent == "z.png")
+    }
+
     @Test("Resize Image doesn't resize another file saved under the image's name, also before the folder is reread")
     func resizeTargetRejectsFileSavedOver() throws {
         let root = try TemporaryFolder()
