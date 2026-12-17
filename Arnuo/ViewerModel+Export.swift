@@ -342,9 +342,20 @@ extension ViewerModel {
         return resized(image, width: width, height: height)
     }
 
-    /// Draws the image at the given size
+    /// Draws the image at the given size. An opaque image stays without an alpha channel and a grayscale one stays
+    /// gray, so making up Resize Image's rounding pixel doesn't change the saved file's format
     nonisolated static func resized(_ image: CGImage, width: Int, height: Int) -> CGImage? {
-        guard let context = image.makeBitmapContext(width: width, height: height) else { return nil }
+        var grayContext: CGContext?
+        if !image.hasAlpha, image.colorSpace?.model == .monochrome {
+            let bits = image.bitsPerComponent > 8 ? 16 : 8
+            grayContext = CGContext(data: nil, width: width, height: height, bitsPerComponent: bits, bytesPerRow: 0,
+                                    space: image.colorSpace ?? CGColorSpaceCreateDeviceGray(),
+                                    bitmapInfo: CGImageAlphaInfo.none.rawValue)
+                ?? CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+        }
+        guard let context = grayContext ?? image.makeBitmapContext(
+            width: width, height: height, alpha: image.hasAlpha ? .premultipliedLast : .noneSkipLast) else { return nil }
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
