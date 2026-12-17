@@ -98,6 +98,24 @@ struct ExportTests {
         #expect(result.width == 151 && result.height == 101)
     }
 
+    @Test("An exact size that differs by more than rounding isn't forced (the image isn't squashed or enlarged)")
+    func exactSizeOnlyMakesUpRounding() throws {
+        let folder = try TemporaryFolder()
+        let source = try folder.writeImage("wide.png", width: 400, height: 200)
+        // Turned the other way (e.g. the rotation was reset while the panel was open): saved as decoded
+        let turned = folder.file("turned.png")
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 0, maxPixel: 200, size: (100, 200),
+                                        to: turned, format: .png))
+        let turnedInfo = try info(of: turned)
+        #expect(turnedInfo.width == 200 && turnedInfo.height == 100)
+        // Larger than the decoded image: not enlarged
+        let larger = folder.file("larger.png")
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 0, maxPixel: 800, size: (800, 400),
+                                        to: larger, format: .png))
+        let largerInfo = try info(of: larger)
+        #expect(largerInfo.width == 400 && largerInfo.height == 200)
+    }
+
     @Test("SVG is scaled down and then rotated when saved (a format ImageIO can't read)")
     func resizesAndRotatesSVG() throws {
         let folder = try TemporaryFolder()
