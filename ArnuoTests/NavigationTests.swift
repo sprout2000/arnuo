@@ -257,4 +257,13 @@ struct NavigationTests {
         model.printCurrent()
         #expect(!model.isPreparingPrint)
     }
+
+    @Test("Print does nothing while a slideshow is about to start (returning from zoom first)")
+    func noPrintWhileSlideshowStarts() {
+        model.open(url: folder.file("a.png"))
+        model.isSlideshowStarting = true
+        defer { model.stopSlideshow() }
+        model.printCurrent()
+        #expect(!model.isPreparingPrint)
+    }
 }

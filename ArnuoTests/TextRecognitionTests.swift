@@ -60,4 +60,26 @@ struct TextRecognitionTests {
         let url = try writeTransparentText("Hello World", color: .white, in: folder)
         #expect(ViewerModel.recognizeText(in: url, quarterTurns: 0).joined(separator: " ").contains("Hello"))
     }
+
+    /// A 20×10 image in a bitmap with an alpha channel, filled opaque except for the given number of clear pixels
+    private func imageWithAlpha(clearPixels: Int) throws -> CGImage {
+        let context = try #require(CGContext(data: nil, width: 20, height: 10, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 20, height: 10))
+        if clearPixels > 0 { context.clear(CGRect(x: 19, y: 9, width: clearPixels, height: 1)) }
+        return try #require(context.makeImage())
+    }
+
+    @Test("An opaque image with an alpha channel (as after scaling or rotating) isn't taken as transparent")
+    func opaqueImageWithAlphaChannel() throws {
+        let opaque = try imageWithAlpha(clearPixels: 0)
+        #expect(opaque.hasAlpha)
+        #expect(!opaque.hasTransparentPixels)
+        // A single clear pixel, in the last row and column, is found
+        #expect(try imageWithAlpha(clearPixels: 1).hasTransparentPixels)
+        // Without an alpha channel, nothing is transparent
+        #expect(try #require(opaque.flattened(onGray: 1)).hasTransparentPixels == false)
+    }
 }

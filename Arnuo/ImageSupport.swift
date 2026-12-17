@@ -114,6 +114,25 @@ extension CGImage {
         [.first, .last, .premultipliedFirst, .premultipliedLast].contains(alphaInfo)
     }
 
+    /// Whether any pixel is less than fully opaque. An alpha channel alone doesn't say so: images redrawn to scale
+    /// down or rotate, and images read with NSImage, get one even when they're opaque
+    var hasTransparentPixels: Bool {
+        guard hasAlpha else { return false }
+        // Only the alpha channel, 8 bits per pixel. If it can't be read, take it as transparent (the safe side)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue),
+              let data = context.data else { return true }
+        context.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let bytesPerRow = context.bytesPerRow
+        let pixels = data.bindMemory(to: UInt8.self, capacity: bytesPerRow * height)
+        for y in 0..<height {
+            let row = UnsafeBufferPointer<UInt8>(start: pixels + y * bytesPerRow, count: width)
+            if row.contains(where: { $0 < 255 }) { return true }
+        }
+        return false
+    }
+
     /// This image composited over an opaque gray (1 is white, 0 is black), without an alpha channel.
     /// Nil if compositing failed
     func flattened(onGray gray: CGFloat) -> CGImage? {
