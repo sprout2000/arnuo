@@ -144,6 +144,11 @@ final class ViewerModel: ObservableObject {
         guard let window else { return }
         sheetObservers = [NSWindow.willBeginSheetNotification, NSWindow.didEndSheetNotification].map { name in
             NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    // A sheet opened while the slideshow waits for the zoom to return (Save As, Resize Image, Move to
+                    // Trash, Recognize Text) calls off the start, so the slideshow doesn't begin behind it
+                    if name == NSWindow.willBeginSheetNotification { self?.isSlideshowStarting = false }
+                }
                 // After the sheet has been attached or removed, so isSheetShown reads the new state
                 DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated { self?.objectWillChange.send() }
@@ -1282,7 +1287,7 @@ final class ViewerModel: ObservableObject {
             canvas.resetZoom(byUser: false)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 // Not if it was stopped meanwhile (Esc, or another image was opened)
-                guard let self, self.isSlideshowStarting else { return }
+                guard let self, self.isSlideshowStarting, !self.isSheetShown else { return }
                 self.isSlideshowStarting = false
                 self.beginSlideshowInFullScreen()
             }

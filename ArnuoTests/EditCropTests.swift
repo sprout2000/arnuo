@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import ImageIO
 import Testing
 @testable import Arnuo
@@ -138,6 +139,20 @@ struct EditCropTests {
         let props = try #require(CGImageSourceCopyPropertiesAtIndex(saved, 0, nil) as? [CFString: Any])
         #expect(props[kCGImagePropertyPixelWidth] as? Int == 1000)
         #expect(props[kCGImagePropertyPixelHeight] as? Int == 1000)
+    }
+
+    @Test("A crop moved off whole pixels keeps its size (its edges aren't both rounded outward)")
+    func movedCropKeepsSize() {
+        let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 400, height: 300))
+        // A square moved sideways: 54.92…354.92 pixels across (rounding both edges outward made it 301 wide)
+        let square = EditRenderer.cropped(image, to: CGRect(x: 0.1373, y: 0, width: 0.75, height: 1))
+        #expect(square.extent.size == CGSize(width: 300, height: 300))
+        // Moved sideways and down: 54.92…254.92 × 119.3…269.3 pixels
+        let moved = EditRenderer.cropped(image, to: CGRect(x: 0.1373, y: 0.10233, width: 0.5, height: 0.5))
+        #expect(moved.extent.size == CGSize(width: 200, height: 150))
+        // A crop whose position rounds past the right edge is moved back inside, not made smaller
+        let edge = EditRenderer.cropped(image, to: CGRect(x: 0.50125, y: 0, width: 0.49875, height: 1))
+        #expect(edge.extent.size == CGSize(width: 200, height: 300))
     }
 
     @Test("Original crops a portrait image in portrait, and follows the image when it's rotated")

@@ -543,6 +543,11 @@ extension ViewerModel {
     /// Opens the current image in the given app (opens the original file; the on-screen rotation isn't applied)
     func openCurrentImage(withApplication appURL: URL) {
         guard canExport, let url = currentURL else { return }
+        open(url, withApplication: appURL)
+    }
+
+    /// Opens the given image in the given app
+    private func open(_ url: URL, withApplication appURL: URL) {
         NSWorkspace.shared.open([url], withApplicationAt: appURL,
                                 configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
@@ -560,15 +565,19 @@ extension ViewerModel {
 
     /// Opens the current image in an app chosen from outside the list
     func openCurrentImageWithOtherApplication() {
-        guard canExport else { return }
+        // The image it was chosen for: the folder can be reread while the panel is open (main-queue work still runs
+        // in its modal loop), so currentURL may then name another image
+        guard canExport, let url = currentURL else { return }
+        let listedThen = listedFiles
         let panel = NSOpenPanel()
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        if panel.runModal() == .OK, let appURL = panel.url {
-            openCurrentImage(withApplication: appURL)
-        }
+        guard panel.runModal() == .OK, let appURL = panel.url else { return }
+        // Follow a rename made meanwhile; if the image is gone (or its name holds a new file), don't open anything
+        guard let target = listedURL(of: url, listedThen: listedThen) else { NSSound.beep(); return }
+        open(target, withApplication: appURL)
     }
 
     /// The app name shown in the menu (without ".app")

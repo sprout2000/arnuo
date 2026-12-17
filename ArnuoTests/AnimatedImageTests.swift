@@ -30,6 +30,25 @@ struct AnimatedImageTests {
         #expect(once.loopCount == 1)
     }
 
+    @Test("APNG frames shorter than 0.05 seconds keep their duration (ImageIO's DelayTime raises them to 0.05)",
+          arguments: [0.016, 0.033, 0.04])
+    func shortAPNGFramesKeepDuration(delay: Double) throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("fast.png", delay: delay)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let durations = AnimationFrameDecoder.frameDurations(source)
+        #expect(durations.count == 2)
+        #expect(durations.allSatisfy { abs($0 - delay) < 0.001 })
+    }
+
+    @Test("An APNG frame of 0.01 seconds or less is shown for 0.1 seconds, as for GIF and WebP")
+    func zeroAPNGFrameIsTenthOfSecond() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeAPNG("zero.png", delay: 0)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        #expect(AnimationFrameDecoder.frameDurations(source) == [0.1, 0.1])
+    }
+
     @Test("Animation frames are turned to the EXIF orientation, and frames already upright are used as they are")
     @MainActor
     func framesFollowOrientation() throws {

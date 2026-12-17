@@ -87,7 +87,8 @@ final class TemporaryFolder {
 
     /// Makes a two-frame APNG (0.1 seconds per frame). loopCount is how many times it plays (0 repeats forever)
     @discardableResult
-    func writeAPNG(_ name: String, width: Int = 40, height: Int = 20, loopCount: Int = 0) throws -> URL {
+    func writeAPNG(_ name: String, width: Int = 40, height: Int = 20, loopCount: Int = 0,
+                   delay: Double = 0.1) throws -> URL {
         let url = file(name)
         guard let destination = CGImageDestinationCreateWithURL(
             url as CFURL, UTType.png.identifier as CFString, 2, nil) else {
@@ -96,7 +97,7 @@ final class TemporaryFolder {
         CGImageDestinationSetProperties(destination, [
             kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGLoopCount: loopCount]
         ] as CFDictionary)
-        let frame: [CFString: Any] = [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: 0.1]]
+        let frame: [CFString: Any] = [kCGImagePropertyPNGDictionary: [kCGImagePropertyAPNGDelayTime: delay]]
         for _ in 0..<2 {
             CGImageDestinationAddImage(destination, try TestImage.make(width: width, height: height),
                                        frame as CFDictionary)

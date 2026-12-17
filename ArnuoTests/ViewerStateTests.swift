@@ -344,6 +344,19 @@ struct ViewerStateTests {
         #expect(changes == 0)
         model.viewerWindow = nil
     }
+
+    @Test("A sheet opening on the image window calls off a slideshow about to start, so it doesn't begin behind the sheet")
+    func sheetCancelsStartingSlideshow() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+                              styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        model.viewerWindow = window
+        defer { model.viewerWindow = nil }
+        model.isSlideshowStarting = true
+        NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: window)
+        #expect(!model.isSlideshowStarting)
+        #expect(!model.isSlideshowRunning)
+    }
 }
 
 private extension TemporaryFolder {

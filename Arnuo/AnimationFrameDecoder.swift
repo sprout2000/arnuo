@@ -255,16 +255,21 @@ final class AnimationFrameDecoder: @unchecked Sendable {
         return context.makeImage() ?? image
     }
 
-    /// How long each frame is shown, in seconds, as ImageIO reads them: for GIF, a frame of 0 or 0.01 seconds
-    /// is already given 0.1 seconds, as browsers and NSImage do. A duration that can't be read is 0.1 seconds
+    /// How long each frame is shown, in seconds, as ImageIO reads them: for GIF and WebP, a frame of 0.01 seconds
+    /// or less is already given 0.1 seconds, as browsers and NSImage do. APNG's DelayTime is raised to at least
+    /// 0.05 seconds by ImageIO, which would slow a 30 or 60 fps APNG down, so its unclamped duration is read and
+    /// given the same rule. A duration that can't be read is 0.1 seconds
     nonisolated static func frameDurations(_ source: CGImageSource) -> [Double] {
         (0..<CGImageSourceGetCount(source)).map { index in
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
             let gif = properties[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
             let webP = properties[kCGImagePropertyWebPDictionary] as? [CFString: Any]
+            if gif == nil, let png, let duration = png[kCGImagePropertyAPNGUnclampedDelayTime] as? Double
+                ?? png[kCGImagePropertyAPNGDelayTime] as? Double {
+                return duration > 0.01 ? duration : 0.1
+            }
             let duration = gif?[kCGImagePropertyGIFDelayTime] as? Double
-                ?? png?[kCGImagePropertyAPNGDelayTime] as? Double
                 ?? webP?[kCGImagePropertyWebPDelayTime] as? Double
                 ?? 0
             return duration > 0 ? duration : 0.1
