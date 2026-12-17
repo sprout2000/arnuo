@@ -245,7 +245,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 
 ## 9. Slideshow
 
-- **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first. A sheet or panel open when that moment ends (Save As, Open…, Open With › Other…, Resize Image, Move to Trash, Recognize Text) calls off the start. The button can't be used with fewer than two images, while comparing or while editing.
+- **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first. Asking for a sheet or panel during that moment (Save As, Open…, Open With › Other…, Resize Image, Move to Trash, Recognize Text) calls off the start, as does any sheet or panel still open when it ends. The button can't be used with fewer than two images, while comparing or while editing.
 - **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen. Exiting full screen also stops the slideshow.
 - **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
 - **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade. If the next image is still loading when its time comes (for example on a slow volume, or a large file), the slideshow waits for it. Each image is shown for the full interval from when it appears, however long it took to load.

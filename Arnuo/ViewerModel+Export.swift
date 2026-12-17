@@ -63,6 +63,7 @@ extension ViewerModel {
     /// Saves the current image, choosing the name and format. If it's rotated on screen, it's saved in that orientation
     func saveAs() {
         guard canExport, let url = currentURL else { return }
+        callOffSlideshowStart()
         let quarterTurns = currentRotation
         presentSavePanel(for: url, size: nil, savedTurns: quarterTurns, export: { destination, format in
             ViewerModel.exportImage(from: url, quarterTurns: quarterTurns, maxPixel: nil,
@@ -568,6 +569,7 @@ extension ViewerModel {
         // The image it was chosen for: the folder can be reread while the panel is open (main-queue work still runs
         // in its modal loop), so currentURL may then name another image
         guard canExport, let url = currentURL else { return }
+        callOffSlideshowStart()
         let listedThen = listedFiles
         let panel = NSOpenPanel()
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)

@@ -8,6 +8,7 @@ extension ViewerModel {
     /// Recognizes the text in the current image and shows it in a panel
     func recognizeTextInCurrentImage() {
         guard canExport, let url = currentURL else { return }
+        callOffSlideshowStart()
         textRecognitionTarget = TextRecognitionTarget(url: url, quarterTurns: currentRotation)
     }
 
