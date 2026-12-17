@@ -1063,8 +1063,8 @@ final class CanvasView: NSView {
         let unrotated = CGSize(width: baseSize.width * currentScale, height: baseSize.height * currentScale)
         let contents = layerContents(pixelSize: CGSize(width: unrotated.width * backing,
                                                        height: unrotated.height * backing))
-        // At large zooms beyond 400%, show pixel edges sharply
-        imageLayer.magnificationFilter = currentScale > 4 ? .nearest : .linear
+        // Smooth when enlarged (the zoom stops at maxScale, so there's no zoom large enough for sharp pixel edges)
+        imageLayer.magnificationFilter = .linear
         place(imageLayer, contents: contents, in: rect, quarterTurns: quarterTurns)
     }
 

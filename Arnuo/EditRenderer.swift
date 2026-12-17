@@ -144,14 +144,18 @@ enum EditRenderer {
         return image
     }
 
-    /// Crops (the rectangle is relative, with the origin at the top left)
+    /// Crops (the rectangle is relative, with the origin at the top left).
+    /// The size and the position are rounded to whole pixels separately: rounding the edges outward would make a crop
+    /// that was moved off whole pixels a pixel wider or taller, and the saved copy would lose its exact aspect ratio
     static func cropped(_ image: CIImage, to crop: CGRect) -> CIImage {
         let w = image.extent.width
         let h = image.extent.height
-        let rect = CGRect(x: image.extent.minX + crop.minX * w,
-                          y: image.extent.minY + (1 - crop.maxY) * h,
-                          width: crop.width * w, height: crop.height * h)
-            .integral.intersection(image.extent)
+        let width = min((crop.width * w).rounded(), w)
+        let height = min((crop.height * h).rounded(), h)
+        let x = min(max((crop.minX * w).rounded(), 0), w - width)
+        let y = min(max(((1 - crop.maxY) * h).rounded(), 0), h - height)
+        let rect = CGRect(x: image.extent.minX + x, y: image.extent.minY + y, width: width, height: height)
+            .intersection(image.extent)
         guard !rect.isNull, rect.width >= 1, rect.height >= 1 else { return image }
         return normalized(image.cropped(to: rect))
     }

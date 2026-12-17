@@ -170,7 +170,7 @@ When the folder is reread (after a change, or when Arnuo becomes the active app)
 - **Playback:** ImageIO composites the frames of all three. The frames are decoded, and converted to the window's color space, in the background a few frames ahead of the one shown, so playing a large animation doesn't slow the rest of the app. A frame that isn't ready in time is shown as soon as it is. After a pause, playback continues from the frame where it stopped, which stays for the rest of its time first. An image renamed while it plays keeps playing. One on a disk that can be ejected (external, removable or network) is read into memory to play (up to 64 MB; for an image opened through a symbolic link, the file it points to counts), so playing it doesn't keep the disk in use and it can be ejected. It isn't read again when playback resumes after a pause, unless the file changed, and it's let go once another image is shown. Larger ones, and ones on the Mac's own disk, are read from the file as they play.
 - **GIF:** A frame shorter than 0.02 seconds (0 or 0.01) is shown for 0.1 seconds; others for their own duration. GIFs repeat forever, whatever loop count the file has.
   - A GIF without a `.gif` extension is played the same way as other GIFs.
-- **APNG and WebP:** Frame durations and the loop count follow the file.
+- **APNG and WebP:** Frame durations and the loop count follow the file. A frame of 0.01 seconds or less is shown for 0.1 seconds. APNG frames shorter than 0.05 seconds keep their own duration (ImageIO's DelayTime would make them 0.05 seconds, slowing a 30 or 60 fps APNG down).
   - After a pause, playback continues with the plays it has left.
   - Once it has played as many times as the file says, it stays on its last frame and doesn't start over after a pause.
 - **Pausing:** Playback stops in these cases and resumes when they end:
@@ -245,7 +245,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
 
 ## 9. Slideshow
 
-- **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first. The button can't be used with fewer than two images, while comparing or while editing.
+- **Starting:** Started with the button in the bottom toolbar. If the image is zoomed in, it's fitted to the window first. A sheet opened during that moment (Save As, Resize Image, Move to Trash, Recognize Text) calls off the start. The button can't be used with fewer than two images, while comparing or while editing.
 - **Full screen:** Starting a slideshow enters full screen, and stopping it exits full screen. Exiting full screen also stops the slideshow.
 - **Order:** The images in the folder are shown in order, starting over from the first image after the last one.
 - **Switching:** The interval is 1–30 seconds (3 seconds by default). Images change with a 0.5-second crossfade. If the next image is still loading when its time comes (for example on a slow volume, or a large file), the slideshow waits for it. Each image is shown for the full interval from when it appears, however long it took to load.
@@ -341,7 +341,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 
 - **Apps:** Lists the apps that can open the current image, with the default app first and Arnuo itself left out.
 - **Finder:** Choosing Finder shows the file in Finder.
-- **Other…:** Chooses any app to open the image with.
+- **Other…:** Chooses any app to open the image with. The image shown when Other… was chosen is opened, following a rename made while the app is being chosen; if it was deleted (or its name now holds another file) meanwhile, nothing is opened.
 - **Updating:** The list of apps is kept for only 5 seconds, so installing apps or changing the default app is reflected right away.
 
 ### 12.8 Print (⌘P)
@@ -377,7 +377,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **Crop frame:** Drag the corners, edges or inside of the frame to resize or move it.
   - When an aspect ratio is chosen, only the corners can be dragged.
   - The smallest frame is 5% of the image.
-- **Aspect ratio:** Free, Original, Square, 4:3, 3:2 or 16:9. Portrait and landscape can be switched for 4:3, 3:2 and 16:9. Original follows the image's own orientation (a portrait image is cropped in portrait). The ratio is worked out from the original's size, so the saved copy has it exactly, also for very wide or tall images.
+- **Aspect ratio:** Free, Original, Square, 4:3, 3:2 or 16:9. Portrait and landscape can be switched for 4:3, 3:2 and 16:9. Original follows the image's own orientation (a portrait image is cropped in portrait). The ratio is worked out from the original's size, so the saved copy has it exactly, also for very wide or tall images and after the frame is moved (the crop's size and position are each rounded to whole pixels).
 - **Rotating and flipping:**
   - Rotate left or right by 90°.
   - Flip horizontally or vertically. Even when the image is flipped, it turns in the direction of the button pressed.
