@@ -498,10 +498,12 @@ final class CanvasView: NSView {
             } else {
                 decoded = await CanvasView.decodeInBackground(at: url, maxPixel: limit, priority: .medium)
             }
-            // Still for the name it was read from: a RAW file renamed while its preview is shown keeps the generation,
-            // and a development that had already started finishes even when cancelled, so after two names were
-            // swapped it may hold the other image (renameLoaded develops it again from the new name)
-            guard let self, generation == self.loadGeneration, self.url == url else { return }
+            // Not stopped, and still for the name it was read from: a RAW file renamed while its preview is shown
+            // keeps the generation, and a development that had already started finishes even when cancelled, so after
+            // two names were swapped it may hold the other image (renameLoaded develops it again from the new name).
+            // Stopped counts too, as the name alone can't tell: swapped and swapped back, the name is current again.
+            // Only loadImage and renameLoaded stop these tasks, and only when their result is no longer wanted
+            guard !Task.isCancelled, let self, generation == self.loadGeneration, self.url == url else { return }
             if let decoded { self.decodedCache[key] = decoded }   // So it can be shown right away when coming back too
             if self.displayedGeneration == generation {
                 // If a RAW preview is shown, replace it with the developed image, keeping the scale and position
@@ -550,8 +552,9 @@ final class CanvasView: NSView {
             let key = DecodedKey(url: new, modified: source.modified, identity: source.identity, limit: limit)
             loadTasks.append(Task { [weak self] in
                 let decoded = await CanvasView.decodeInBackground(at: new, maxPixel: limit, priority: .medium)
-                // Renamed again meanwhile (e.g. names swapped back): it may hold the other image
-                guard let self, generation == self.loadGeneration, self.url == new, let decoded else { return }
+                // Stopped by another rename, or renamed again meanwhile: it may hold the other image
+                guard !Task.isCancelled, let self, generation == self.loadGeneration, self.url == new,
+                      let decoded else { return }
                 self.decodedCache[key] = decoded
                 if self.showingRawPreview { self.replaceRawPreview(with: decoded) }
             })
@@ -662,8 +665,10 @@ final class CanvasView: NSView {
             let decoded = await CanvasView.decodeInBackground(at: url, maxPixel: CanvasView.maxTextureLength,
                                                               priority: .medium)
             // Still for the name it was read from: a rename keeps the generation, and a decode that had already
-            // started finishes even when cancelled, so after two names were swapped it may hold the other image
-            guard let self, generation == self.loadGeneration, self.url == url, let decoded else { return }
+            // started finishes even when cancelled, so after two names were swapped it may hold the other image.
+            // A stopped one is never used (swapped and swapped back, the name alone would match again)
+            guard !Task.isCancelled, let self, generation == self.loadGeneration, self.url == url,
+                  let decoded else { return }
             self.showingRawPreview = false   // Once the full-size image has arrived, don't replace it with a development result that arrives later
             self.image = decoded.image
             self.bitmapContents = decoded.cgImage
