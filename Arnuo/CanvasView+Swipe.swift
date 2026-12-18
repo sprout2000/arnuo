@@ -283,11 +283,30 @@ extension CanvasView {
             if let decoded = decodedCache.first(where: { key, _ in
                    key.url == neighbor.url && key.modified == neighbor.modified
                        && (key.identity == nil || neighbor.identity == nil || key.identity == neighbor.identity)
-               })?.value,
-               let cg = decoded.processingImage {
-                swipe.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
-                                                              identity: neighbor.identity, image: cg, size: decoded.size,
-                                                              quarterTurns: neighbor.quarterTurns)
+               })?.value {
+                // Read with ImageIO: already a bitmap, used as it is
+                if let cg = decoded.cgImage {
+                    swipe.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
+                                                                  identity: neighbor.identity, image: cg, size: decoded.size,
+                                                                  quarterTurns: neighbor.quarterTurns)
+                    continue
+                }
+                // Read with NSImage (SVG, GIF, ICO, ICNS): drawing it at its full size here would stall the swipe as it
+                // starts (an SVG with a large viewBox is hundreds of megabytes), so draw it at screen size off the main actor
+                let limit = displayPixelLimit
+                Task { @MainActor [weak self] in
+                    let cg = await Task.detached(priority: .userInitiated) {
+                        decoded.processingImage(maxPixel: limit).map { SendableImage(cgImage: $0) }
+                    }.value?.cgImage
+                    // The swipe may have moved on to another neighbor meanwhile
+                    guard let self, let cg, self.swipeNeighbor?(direction)?.url == neighbor.url,
+                          self.swipe.neighborPreviews[direction] == nil else { return }
+                    self.swipe.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
+                                                                       identity: neighbor.identity, image: cg,
+                                                                       size: decoded.size,
+                                                                       quarterTurns: neighbor.quarterTurns)
+                    if self.swipe.offset != 0 { self.needsDisplay = true }
+                }
                 continue
             }
             Task { @MainActor [weak self] in
@@ -295,7 +314,7 @@ extension CanvasView {
                 let image = await Thumbnailer.thumbnail(for: neighbor.url, modified: neighbor.modified,
                                                         identity: neighbor.identity)
                 guard let self, let image,
-                      let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                      let cg = Self.thumbnailBitmap(of: image),
                       self.swipeNeighbor?(direction)?.url == neighbor.url,
                       self.swipe.neighborPreviews[direction] == nil else { return }
                 // The header is read off the main actor: on a file server that stalls, the read can block
@@ -312,6 +331,19 @@ extension CanvasView {
                 if self.swipe.offset != 0 { self.needsDisplay = true }
             }
         }
+    }
+
+    /// A thumbnail as a bitmap, at most the thumbnail size. ImageIO's thumbnails are bitmaps already; an SVG's is the
+    /// NSImage itself, which without a size would be drawn at its full size on the main thread
+    nonisolated static func thumbnailBitmap(of image: NSImage,
+                                            maxPixel: CGFloat = Thumbnailer.defaultMaxPixel) -> CGImage? {
+        let size = image.size
+        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return nil }
+        let ratio = min(1, maxPixel / max(size.width, size.height))
+        var rect = CGRect(x: 0, y: 0, width: max(1, (size.width * ratio).rounded()),
+                          height: max(1, (size.height * ratio).rounded()))
+        // NSImage may still hand back a larger bitmap it already has; that one costs nothing to draw
+        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
     }
 
     /// The image's size (pixels, with the EXIF orientation applied). Fast, since only the file's header is read,

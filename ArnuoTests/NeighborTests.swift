@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import UniformTypeIdentifiers
@@ -115,6 +116,28 @@ struct NeighborTests {
         let next = try #require(model.neighborForSwipe(1))
         #expect(next.identity != nil)
         #expect(next.identity == model.fileIdentifiers[next.url])
+    }
+
+    @Test("A large SVG's thumbnail is drawn for the swipe preview at the thumbnail size, not its own")
+    func swipePreviewDrawsSVGThumbnailSmall() async throws {
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="4000"><rect width="8000" height="4000" fill="red"/></svg>"#
+        let url = try folder.writeText("large.svg", svg)
+        // The thumbnail of an SVG is the NSImage itself, at its own size
+        let thumbnail = try #require(await Thumbnailer.thumbnail(for: url))
+        #expect(thumbnail.size.width == 8000)
+        let bitmap = try #require(CanvasView.thumbnailBitmap(of: thumbnail))
+        #expect(max(bitmap.width, bitmap.height) <= Int(Thumbnailer.defaultMaxPixel) * 2)   // At most 2x for Retina
+        #expect(bitmap.width > bitmap.height)
+    }
+
+    @Test("A prefetched SVG is drawn at the given size for the swipe preview, not its own")
+    func prefetchedSVGIsDrawnAtLimit() throws {
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="8000"><rect width="8000" height="8000" fill="red"/></svg>"#
+        let url = try folder.writeText("huge.svg", svg)
+        let decoded = try #require(CanvasView.decodeImage(at: url, maxPixel: 2560))
+        #expect(decoded.cgImage == nil)   // Read with NSImage: no bitmap until it's drawn
+        let bitmap = try #require(decoded.processingImage(maxPixel: 2560))
+        #expect(max(bitmap.width, bitmap.height) <= 2560)
     }
 
     @Test("The swipe preview asks for the same thumbnail as the thumbnail strip, so the strip's is reused")
