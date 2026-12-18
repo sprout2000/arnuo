@@ -761,7 +761,17 @@ extension ViewerModel {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               CGImageSourceGetType(source) != nil,
               CGImageSourceGetCount(source) > 0 else { return false }
-        return true
+        // A known type isn't enough: a file cut off after its header (a PNG with only its IHDR, a JPEG without its
+        // scan) or with broken data has no pixel size, and decoding it fails, which would leave the canvas blank.
+        // The canvas then tries NSImage, so such a file is readable only if NSImage reads it (as for SVG above)
+        let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil)
+            as? [CFString: Any]
+        if let w = props?[kCGImagePropertyPixelWidth] as? Int, let h = props?[kCGImagePropertyPixelHeight] as? Int,
+           w > 0, h > 0 {
+            return true
+        }
+        guard let image = NSImage(contentsOf: url) else { return false }
+        return ImageSize.representationsSize(of: image) != nil
     }
 
     /// Remembers images removed from the list while their files remain, and removes them from the list

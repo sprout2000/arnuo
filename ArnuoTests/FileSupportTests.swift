@@ -120,6 +120,50 @@ struct FileSupportTests {
         #expect(warnings.first?.contains("broken.svg") == true)
     }
 
+    /// Cuts an image file off where its pixel data would start: after a PNG's IHDR chunk, or before a JPEG's scan (SOS)
+    private func headerOnly(_ name: String, type: UTType, in folder: TemporaryFolder) throws -> URL {
+        let url = try folder.writeImage(name, type: type)
+        let data = try Data(contentsOf: url)
+        let end: Int
+        if type == .png {
+            end = 8 + 25   // The signature, then IHDR (length, type, 13 bytes of data, CRC)
+        } else {
+            end = try #require((0..<data.count - 1).first { data[$0] == 0xFF && data[$0 + 1] == 0xDA })
+        }
+        try data.prefix(end).write(to: url)
+        return url
+    }
+
+    @Test("An image with only its header (no pixel data) isn't readable, and opening it warns instead of showing a blank window",
+          arguments: ["header.png", "header.jpg"])
+    func headerOnlyImageIsNotReadable(name: String) throws {
+        let folder = try TemporaryFolder()
+        let url = try headerOnly(name, type: name.hasSuffix("png") ? .png : .jpeg, in: folder)
+        // The case this is about: ImageIO knows the type, but the canvas can't decode the file
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        #expect(CGImageSourceGetType(source) != nil)
+        #expect(CGImageSourceGetCount(source) > 0)
+        #expect(CanvasView.decodeImage(at: url) == nil)
+        #expect(!ViewerModel.isReadableImage(url))
+
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        folder.closesBeforeRemoval(model)
+        var warnings: [String] = []
+        model.notesWarning = { warnings.append($0) }
+        #expect(!model.open(url: url))
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.contains(name) == true)
+    }
+
+    @Test("Images read with NSImage (GIF, ICO) are still readable", arguments: ["a.gif", "b.ico"])
+    func nsImageFormatsAreReadable(name: String) throws {
+        let folder = try TemporaryFolder()
+        let url = name.hasSuffix("gif") ? try folder.writeImage(name, type: .gif)
+                                        : try folder.writeIcon(name, sizes: [16, 32])
+        #expect(ViewerModel.isReadableImage(url))
+    }
+
     @Test("An .svg file without <svg can't be read")
     func svgWithoutTagIsNotReadable() throws {
         let folder = try TemporaryFolder()
