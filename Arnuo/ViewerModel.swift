@@ -449,7 +449,10 @@ final class ViewerModel: ObservableObject {
         // The opened file's identifier and date, as read when it was opened (as the listing records them: for a
         // symbolic link, the target's date). Without the identifier, a file that replaced the one shown before under
         // the same name and date would pass for it until the listing is done, and then for the same image again
-        fileIdentifiers = checked.identifier.map { [url: $0] } ?? [:]
+        // The removed images' identifiers are kept: the listing tells by them whether another file replaced one
+        // with the same date (see releaseRejectedFiles)
+        fileIdentifiers = fileIdentifiers.filter { rejectedFiles[$0.key] != nil }
+        if let identifier = checked.identifier { fileIdentifiers[url] = identifier }
         modificationDates = checked.date == .distantPast ? [:] : [url: checked.date]
         validatedFiles[url] = checked   // The opened file has been checked
         stopSlideshow()
@@ -502,6 +505,8 @@ final class ViewerModel: ObservableObject {
             ?? listing.files.first { $0.lastPathComponent.compare(name, options: .caseInsensitive) == .orderedSame }
         // An image that couldn't be moved to the Trash or read stays out of the list under its listed URL too
         if let removed, let date = rejectedFiles.removeValue(forKey: url) { rejectedFiles[removed] = date }
+        // Before the identifiers are replaced, which would hide a removed image another file replaced meanwhile
+        releaseRejectedFiles(changedIn: listing)
         let list = listing.files.filter { $0 != removed && rejectedFiles[$0] == nil }
         let listed = Set(list)
         files = list
@@ -533,6 +538,8 @@ final class ViewerModel: ObservableObject {
         let name = url.lastPathComponent
         let all = listing?.files ?? []
         let identifiers = listing?.identifiers ?? [:]
+        // Before the identifiers are replaced, which would hide a removed image another file replaced meanwhile
+        if let listing { releaseRejectedFiles(changedIn: listing) }
         // The opened image in the listing: by its exact name first
         var found = all.first { $0.lastPathComponent == name }
         // Then, for a folder listed in the background, under the name it was renamed to meanwhile
@@ -563,7 +570,8 @@ final class ViewerModel: ObservableObject {
         }
         files = list
         let listed = Set(list)
-        fileIdentifiers = listing?.identifiers ?? [:]
+        // (without a listing, the removed images' identifiers are kept for the next reread to compare)
+        fileIdentifiers = listing?.identifiers ?? fileIdentifiers.filter { rejectedFiles[$0.key] != nil }
         modificationDates = dates.filter { listed.contains($0.key) }
         validatedFiles = validatedFiles.filter { listed.contains($0.key) }
         if let i {

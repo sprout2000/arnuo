@@ -305,6 +305,22 @@ extension ViewerModel {
         }
     }
 
+    /// Lets back into the list the removed images the listing shows changed: images removed from the list don't come
+    /// back, except those overwritten with a new modification date, or replaced by another file with the same date
+    /// (e.g. the original restored from a backup). Called wherever a listing replaces `fileIdentifiers` (a reread, and
+    /// opening an image), since the replacement is told by comparing the listed identifier with the one recorded:
+    /// once overwritten, a later reread would see none (the removed file's identifier stays in fileIdentifiers, since
+    /// the listing has every file)
+    func releaseRejectedFiles(changedIn listing: FolderListing) {
+        for (url, date) in rejectedFiles {
+            if listing.dates[url] != date {
+                rejectedFiles[url] = nil
+            } else if let old = fileIdentifiers[url], let new = listing.identifiers[url], new != old {
+                rejectedFiles[url] = nil
+            }
+        }
+    }
+
     /// Applies the reread folder listing
     func applyFolderListing(_ listing: FolderListing?) {
         guard let listing else {
@@ -314,16 +330,7 @@ extension ViewerModel {
         }
         let listed = listing.files
         let allDates = listing.dates
-        // Images removed from the list don't come back, except those overwritten with a new modification date,
-        // or replaced by another file with the same date (e.g. the original restored from a backup)
-        // (the removed file's identifier stays in fileIdentifiers, since the listing has every file)
-        for (url, date) in rejectedFiles {
-            if allDates[url] != date {
-                rejectedFiles[url] = nil
-            } else if let old = fileIdentifiers[url], let new = listing.identifiers[url], new != old {
-                rejectedFiles[url] = nil
-            }
-        }
+        releaseRejectedFiles(changedIn: listing)
         // (each step below goes through every image, so skip what isn't needed: it runs on every change in the folder)
         let list = rejectedFiles.isEmpty ? listed : listed.filter { rejectedFiles[$0] == nil }
         let dates = rejectedFiles.isEmpty ? allDates : allDates.filter { rejectedFiles[$0.key] == nil }
