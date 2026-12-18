@@ -406,8 +406,24 @@ enum Thumbnailer {
     }
 
     /// Makes a thumbnail with ImageIO: from the small image embedded in the photo where it's usable
-    /// (to avoid decoding the whole image), otherwise from the full image
+    /// (to avoid decoding the whole image), otherwise from the full image.
+    /// For an image other than the file's first (a HEIF primary image stored after a smaller one), ImageIO caps the
+    /// thumbnail at the first image's size; one that comes back too small is made by reading the image whole
     static func makeThumbnail(from source: CGImageSource, index: Int, maxPixel: CGFloat) -> CGImage? {
+        let thumbnail = makeImageIOThumbnail(from: source, index: index, maxPixel: maxPixel)
+        guard index != 0, !isCameraRaw(source),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return thumbnail }
+        let expected = min(Int(exactly: maxPixel.rounded()) ?? max(w, h), max(w, h))
+        if let thumbnail, max(thumbnail.width, thumbnail.height) + 1 >= expected { return thumbnail }
+        return CanvasView.laterPrimaryImage(source, index: index,
+                                            orientation: props[kCGImagePropertyOrientation] as? Int ?? 1,
+                                            length: expected) ?? thumbnail
+    }
+
+    /// The thumbnail as ImageIO makes it (see makeThumbnail)
+    private static func makeImageIOThumbnail(from source: CGImageSource, index: Int, maxPixel: CGFloat) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

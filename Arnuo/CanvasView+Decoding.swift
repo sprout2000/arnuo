@@ -98,24 +98,30 @@ extension CanvasView {
     }
 
     /// A primary image that isn't the file's first, read whole, turned to its EXIF orientation and scaled so its long
-    /// side is `length`. ImageIO's thumbnail functions can't be used for it: with the orientation applied or a size
-    /// limit, they cap it at the first image's size
-    nonisolated private static func laterPrimaryImage(_ source: CGImageSource, index: Int, orientation: Int,
-                                                      length: Int) -> CGImage? {
+    /// side is at most `length`. ImageIO's thumbnail functions can't be used for it: with the orientation applied or
+    /// a size limit, they cap it at the first image's size. Also used for the thumbnails of such images
+    nonisolated static func laterPrimaryImage(_ source: CGImageSource, index: Int, orientation: Int,
+                                              length: Int) -> CGImage? {
         guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { return nil }
         var result = CIImage(cgImage: image)
         if (2...8).contains(orientation) { result = result.oriented(forExifOrientation: Int32(orientation)) }
-        let longSide = max(result.extent.width, result.extent.height)
+        var rect = result.extent
+        let longSide = max(rect.width, rect.height)
         if CGFloat(length) < longSide {
-            result = result.applyingFilter("CILanczosScaleTransform", parameters: [
-                kCIInputScaleKey: CGFloat(length) / longSide,
+            let scale = CGFloat(length) / longSide
+            // Clamped first, so the filter doesn't blend the transparent pixels outside the image into its edges;
+            // then cut to the whole-pixel size, so no partly covered row or column is left
+            result = result.clampedToExtent().applyingFilter("CILanczosScaleTransform", parameters: [
+                kCIInputScaleKey: scale,
                 kCIInputAspectRatioKey: 1
             ])
+            rect = CGRect(x: (rect.minX * scale).rounded(), y: (rect.minY * scale).rounded(),
+                          width: max(1, (rect.width * scale).rounded()), height: max(1, (rect.height * scale).rounded()))
         }
         // An RGB image keeps its color space; others (such as gray) are drawn in sRGB, as RGBA8 needs an RGB space
         let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
             ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        return EditRenderer.context.createCGImage(result, from: result.extent.integral, format: .RGBA8, colorSpace: space)
+        return EditRenderer.context.createCGImage(result.cropped(to: rect), from: rect, format: .RGBA8, colorSpace: space)
     }
 
     /// Loads the preview embedded in a RAW file (the JPEG made by the camera). Much faster than developing.
