@@ -11,6 +11,7 @@ On the `claude` branch, in one commit (`chore: bump version to <version>`):
 - `Arnuo.xcodeproj/project.pbxproj`: `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in the app target's Debug and Release configurations (two places each).
   - The build number is `YYYYMMDD.n`: the date of the release, and `n` counting from 1 for each build made that day.
 - `docs/SPEC.md`: the version and build at the top, and the version in the sentence below them.
+- `docs/SPEC.ja.md`: the same, in the Japanese translation.
 - `README.md`, if the release changes something users see that the README describes.
 
 Run the full test suite, open a pull request and merge it.
