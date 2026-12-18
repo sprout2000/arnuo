@@ -6,6 +6,13 @@ Each release ships two zips, one per architecture: `Arnuo-<version>-arm64.zip` a
 
 ## 1. Bump the version
 
+Choose the next version (`0.MINOR.PATCH` while Arnuo is below 1.0):
+
+- **Minor** (`0.10.19` → `0.11.0`): the release adds something users can see or do, or deliberately changes a behavior the spec describes. For example, a new format, a new editor tool or adjustment, a new setting, or a changed default. These usually come with `feat:` commits or a change to `docs/SPEC.md` beyond wording fixes.
+- **Patch** (`0.10.19` → `0.10.20`): everything else, meaning bug fixes, performance work, refactoring, tests and documentation. A fix that makes the app behave as the spec already says is a patch.
+
+If unsure, look at `git log --oneline v<last version>..main`. With no `feat:` commit and no behavior change in the spec, it's a patch.
+
 On the `claude` branch, in one commit (`chore: bump version to <version>`):
 
 - `Arnuo.xcodeproj/project.pbxproj`: `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in the app target's Debug and Release configurations (two places each).
