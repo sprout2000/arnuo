@@ -109,7 +109,8 @@ struct ViewerStateTests {
         #expect(model.fileIdentifiers[a] == ViewerModel.fileIdentifier(of: a))
         // The image shown is now the saved file (the canvas loads it, rather than turning the old one back)
         let shown = CanvasView.Source(url: a, modified: model.modificationDates[a], identity: model.fileIdentifiers[a])
-        #expect(!shown.isSameImage(as: CanvasView.Source(url: a, modified: before.0, identity: before.1)))
+        #expect(!shown.isSameImage(as: CanvasView.Source(url: a, modified: before.0, identity: before.1),
+                                   listedIdentity: { model.fileIdentifiers[$0] }))
     }
 
     @Test("Saving over an image opened through a symbolic link records the date a folder reread would (the target's)")

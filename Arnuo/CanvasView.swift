@@ -17,14 +17,17 @@ final class CanvasView: NSView {
         /// A change only in letter case is a rename too (on the usual case-insensitive disks, the old spelling still opens the file).
         /// The file identifier becoming known (e.g. once the folder has been listed) is the same image too, but two known,
         /// different identifiers are two files, also under the same name with the same date (e.g. a copy that kept its date)
-        func isSameImage(as other: Source) -> Bool {
+        /// - Parameter listedIdentity: The file identifier the folder listing recorded for a URL (nil when it isn't listed).
+        ///   Whether the other name still holds the file is decided from the listing rather than by reading the file:
+        ///   this runs on the main actor, where a read on a stalled file server would hang the window
+        func isSameImage(as other: Source, listedIdentity: (URL) -> UInt64?) -> Bool {
             if self == other { return true }
             guard let url, let otherURL = other.url, modified == other.modified else { return false }
             if let identity, let otherIdentity = other.identity, identity != otherIdentity { return false }
             if url == otherURL { return true }
             guard let identity, identity == other.identity else { return false }
             if url.path.compare(otherURL.path, options: .caseInsensitive) == .orderedSame { return true }
-            return ViewerModel.fileIdentifier(of: otherURL) != identity
+            return listedIdentity(otherURL) != identity
         }
     }
 
@@ -33,7 +36,7 @@ final class CanvasView: NSView {
             guard source != oldValue else { return }
             if source.url != oldValue.url { accessibilityNameDidChange(hadImage: oldValue.url != nil) }
             // When it was only renamed, keep showing it as it is (without reloading or resetting the zoom)
-            if source.isSameImage(as: oldValue), let old = oldValue.url, let new = source.url {
+            if source.isSameImage(as: oldValue, listedIdentity: listedIdentity), let old = oldValue.url, let new = source.url {
                 if new != old {
                     renameLoaded(from: old, to: new)
                 } else if source.identity != oldValue.identity {
@@ -52,10 +55,15 @@ final class CanvasView: NSView {
         }
     }
 
+    /// The file identifier the folder listing recorded for a URL (ViewerModel.fileIdentifiers), set by the view
+    /// hosting the canvas. Tells a rename (the old name no longer holds the file) from a hard link without reading
+    /// the file on the main actor. Unknown (nil) counts as no longer holding it, so the image is kept as it is
+    var listedIdentity: (URL) -> UInt64? = { _ in nil }
+
     /// Shows an image with its rotation. A newly loaded image takes its rotation when it appears
     /// (the image still shown while it loads keeps its own); for the same image, the rotation applies right away
     func show(_ newSource: Source, quarterTurns turns: Int) {
-        if newSource.isSameImage(as: source) {
+        if newSource.isSameImage(as: source, listedIdentity: listedIdentity) {
             source = newSource
             if pendingQuarterTurns != nil {
                 pendingQuarterTurns = turns   // Still loading: apply it when it appears

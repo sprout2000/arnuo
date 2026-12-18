@@ -40,6 +40,16 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// A name from the save dialog's name field with this format's extension.
+    /// Only an image extension is replaced: a name the user typed without one may still contain a dot
+    /// ("Trip.2024"), and dropping everything after it would cut off part of their name
+    func fileName(from name: String) -> String {
+        let ext = (name as NSString).pathExtension.lowercased()
+        let base = ViewerModel.supportedExtensions.contains(ext)
+            ? (name as NSString).deletingPathExtension : name
+        return base + "." + fileExtension
+    }
+
     /// The format matching the original image. If it can't be written as is, JPEG for photos (RAW) and PNG otherwise
     nonisolated static func matching(_ url: URL) -> ExportFormat {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
@@ -327,7 +337,7 @@ extension ViewerModel {
     nonisolated private static func exportProperties(of url: URL, format: ExportFormat) -> [CFString: Any] {
         var properties: [CFString: Any] = [:]
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+           let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any] {
             if var exif = props[kCGImagePropertyExifDictionary] as? [CFString: Any] {
                 // The size may change, so don't keep the old values
                 exif[kCGImagePropertyExifPixelXDimension] = nil
@@ -447,9 +457,9 @@ extension ViewerModel {
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
               !type.conforms(to: .rawImage),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
               let depth = props[kCGImagePropertyDepth] as? Int, depth > 8,
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil), image.hasDeepColor else { return nil }
+              let image = CGImageSourceCreateImageAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil), image.hasDeepColor else { return nil }
         let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
         guard (2...8).contains(orientation) else { return image }
         let oriented = CIImage(cgImage: image).oriented(forExifOrientation: Int32(orientation))
@@ -706,7 +716,6 @@ private final class SaveFormatAccessory: NSObject {
         guard ExportFormat.allCases.indices.contains(index), let panel else { return }
         format = ExportFormat.allCases[index]
         panel.allowedContentTypes = [format.type]
-        let name = (panel.nameFieldStringValue as NSString).deletingPathExtension
-        panel.nameFieldStringValue = name + "." + format.fileExtension
+        panel.nameFieldStringValue = format.fileName(from: panel.nameFieldStringValue)
     }
 }

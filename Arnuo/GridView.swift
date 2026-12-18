@@ -361,10 +361,12 @@ final class ThinScroller: NSScroller {
 
 enum Thumbnailer {
     /// ICO and ICNS files contain images of several sizes, and the first may be a small one.
-    /// Returns the index of the largest image (0 for other formats)
+    /// Returns the index of the largest image (for other formats, the primary image: a HEIF file may store it
+    /// after other images, and ImageIO returns 0 for formats without one)
     static func largestImageIndex(of source: CGImageSource, url: URL) -> Int {
-        guard ImageFormat.multiSizeIcon.contains(url.pathExtension.lowercased()) else { return 0 }
-        var best = 0
+        let primary = CGImageSourceGetPrimaryImageIndex(source)
+        guard ImageFormat.multiSizeIcon.contains(url.pathExtension.lowercased()) else { return primary }
+        var best = primary
         var bestArea = 0
         for i in 0..<CGImageSourceGetCount(source) {
             guard let props = CGImageSourceCopyPropertiesAtIndex(source, i, nil) as? [CFString: Any],
@@ -404,8 +406,24 @@ enum Thumbnailer {
     }
 
     /// Makes a thumbnail with ImageIO: from the small image embedded in the photo where it's usable
-    /// (to avoid decoding the whole image), otherwise from the full image
+    /// (to avoid decoding the whole image), otherwise from the full image.
+    /// For an image other than the file's first (a HEIF primary image stored after a smaller one), ImageIO caps the
+    /// thumbnail at the first image's size; one that comes back too small is made by reading the image whole
     static func makeThumbnail(from source: CGImageSource, index: Int, maxPixel: CGFloat) -> CGImage? {
+        let thumbnail = makeImageIOThumbnail(from: source, index: index, maxPixel: maxPixel)
+        guard index != 0, !isCameraRaw(source),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int,
+              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return thumbnail }
+        let expected = min(Int(exactly: maxPixel.rounded()) ?? max(w, h), max(w, h))
+        if let thumbnail, max(thumbnail.width, thumbnail.height) + 1 >= expected { return thumbnail }
+        return CanvasView.laterPrimaryImage(source, index: index,
+                                            orientation: props[kCGImagePropertyOrientation] as? Int ?? 1,
+                                            length: expected) ?? thumbnail
+    }
+
+    /// The thumbnail as ImageIO makes it (see makeThumbnail)
+    private static func makeImageIOThumbnail(from source: CGImageSource, index: Int, maxPixel: CGFloat) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
