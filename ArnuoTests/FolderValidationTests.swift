@@ -121,6 +121,32 @@ struct FolderValidationTests {
         #expect(model.validatedFiles[c]?.date == sameDate)
     }
 
+    @Test("A removed image restored with the same date is listed again when another image of the folder is opened",
+          arguments: [false, true])
+    func restoredSameDateFileIsListedAgainOnOpen(inBackground: Bool) async throws {
+        let c = try await openWithCheckedImages()
+        try replaceWithSameDate(c, readable: false)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        try await waitUntil { model.files.count == 1 }
+        #expect(model.rejectedFiles[c] != nil)
+
+        // The original is restored with its date, and another image of the folder is opened before a reread (which
+        // would find the replacement). Opening it lists the folder and records the new identifier, so it has to tell
+        // the replacement then: the reread after it would see nothing changed. A network folder shows the opened image
+        // alone first, which mustn't lose the removed image's identifier either
+        try replaceWithSameDate(c, readable: true)
+        try folder.writeImage("d.png")
+        model.listsFolderInBackground = { _ in inBackground }
+        model.open(url: folder.file("d.png"))
+        try await waitUntil { names == ["a.png", "c.png", "d.png"] }
+        #expect(names == ["a.png", "c.png", "d.png"])
+        #expect(model.rejectedFiles[c] == nil)
+        model.applyFolderListing(ViewerModel.listFolder(folder.url))
+        try await waitUntil { model.validatedFiles[c] != nil }
+        #expect(names == ["a.png", "c.png", "d.png"])
+        #expect(model.currentURL?.lastPathComponent == "d.png")
+    }
+
     @Test("A removed image opened again under a name in another letter case is listed again, also after a reread")
     func rejectedImageReopenedInOtherCaseIsListed() async throws {
         model.open(url: folder.file("a.png"))
