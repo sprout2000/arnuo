@@ -295,6 +295,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 ### 12.1 Save As (⇧⌘S)
 
 - **Formats:** JPEG, PNG, HEIC or TIFF. The JPEG quality is 0.9.
+- **Changing Format:** The name's extension is replaced with the chosen format's. Only an image extension is replaced: a name typed without one keeps any dot in it (`Trip.2024` becomes `Trip.2024.png`).
 - **Orientation:** The image is saved with the on-screen rotation applied, and the saved file's orientation is set to "up".
 - **Metadata:** Exif and GPS information is kept.
 - **Transparency:** JPEG can't store transparency, so transparent areas are filled with white.
@@ -521,7 +522,7 @@ Images are read with the decoders built into macOS (ImageIO and NSImage).
 | BMP | `bmp`, `dib` | |
 | Camera RAW | `dng`, `cr2`, `cr3`, `crw`, `nef`, `nrw`, `arw`, `srf`, `sr2`, `raf`, `orf`, `rw2`, `rwl`, `pef`, `srw`, `3fr`, `fff`, `iiq` | The embedded preview is shown first. Other RAW formats aren't offered in Open With or the Open dialog |
 | GIF | `gif` | Animation |
-| HEIC / HEIF | `heic`, `heics`, `heif`, `hif` | |
+| HEIC / HEIF | `heic`, `heics`, `heif`, `hif` | The primary image is used, also when the file stores other images before it |
 | ICNS | `icns` | The largest image is used |
 | ICO | `ico` | The largest image is used |
 | JPEG | `jpg`, `jpeg`, `jfif`, `jpe` | |

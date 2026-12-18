@@ -29,6 +29,10 @@ struct CanvasViewTests {
         var userZooms = 0
         canvas.onZoomStateChange = { state = ($0, $1, $2) }
         canvas.onUserZoom = { userZooms += 1 }
+        // As a fresh folder listing would record it (the files' identifiers now on disk)
+        canvas.listedIdentity = { url in
+            try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]).fileIdentifier
+        }
         configure(canvas)
         canvas.source = .init(url: url, modified: nil)
         for _ in 0..<250 where !canvas.hasImage {
@@ -602,5 +606,19 @@ struct CanvasViewTests {
 
         canvas.source = .init()
         #expect(!canvas.isAccessibilityElement())
+    }
+
+    // MARK: - Renames
+
+    @Test("A rename is told from a hard link by the listing, without reading the file")
+    func renameDecidedFromListing() {
+        let old = CanvasView.Source(url: URL(fileURLWithPath: "/nowhere/a.png"), modified: nil, identity: 7)
+        let new = CanvasView.Source(url: URL(fileURLWithPath: "/nowhere/b.png"), modified: nil, identity: 7)
+        // The old name is no longer listed: a rename
+        #expect(new.isSameImage(as: old, listedIdentity: { _ in nil }))
+        // The old name holds another file (two names swapped): a rename
+        #expect(new.isSameImage(as: old, listedIdentity: { _ in 8 }))
+        // The old name still holds the same file: a hard link, another image
+        #expect(!new.isSameImage(as: old, listedIdentity: { _ in 7 }))
     }
 }

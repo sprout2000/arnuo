@@ -298,7 +298,14 @@ extension CanvasView {
                       let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
                       self.swipeNeighbor?(direction)?.url == neighbor.url,
                       self.swipe.neighborPreviews[direction] == nil else { return }
-                let size = Self.pixelSize(of: neighbor.url) ?? image.size
+                // The header is read off the main actor: on a file server that stalls, the read can block
+                // until it times out, and the window would hang mid-swipe
+                let url = neighbor.url
+                let pixelSize = await Task.detached(priority: .utility) { Self.pixelSize(of: url) }.value
+                // The swipe may have moved on to another neighbor while the header was read
+                guard self.swipeNeighbor?(direction)?.url == neighbor.url,
+                      self.swipe.neighborPreviews[direction] == nil else { return }
+                let size = pixelSize ?? image.size
                 self.swipe.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
                                                                    identity: neighbor.identity, image: cg, size: size,
                                                                    quarterTurns: neighbor.quarterTurns)
@@ -307,8 +314,9 @@ extension CanvasView {
         }
     }
 
-    /// The image's size (pixels, with the EXIF orientation applied). Fast, since only the file's header is read
-    private static func pixelSize(of url: URL) -> CGSize? {
+    /// The image's size (pixels, with the EXIF orientation applied). Fast, since only the file's header is read,
+    /// but still a file read: call it off the main actor
+    nonisolated private static func pixelSize(of url: URL) -> CGSize? {
         ImageSize.propertiesSize(of: url).map { CGSize(width: $0.width, height: $0.height) }
     }
 }

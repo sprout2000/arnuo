@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -30,6 +31,7 @@ extension CanvasView {
     /// Loads an image and returns the image for display and its actual size (pixels)
     ///
     /// Photos are read with ImageIO with the EXIF orientation applied (so portrait photos aren't stretched).
+    /// ImageIO's primary image is read, not the first one: a HEIF file may store other images before it.
     /// With maxPixel, an image larger than that is read scaled down so its long side is that size.
     /// GIF (its first frame; an animated one is played with ImageIO, like APNG), SVG (ImageIO can't handle it)
     /// and ICO/ICNS (NSImage picks the best of several sizes) are read with NSImage (not scaled down)
@@ -39,7 +41,7 @@ extension CanvasView {
            let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            // An animated GIF without a .gif extension is read with NSImage too, so it plays the same way as other GIFs
            !isAnimatedGIF(source),
-           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
             // The width and height with the EXIF orientation applied (as displayed) are the actual size
@@ -54,7 +56,14 @@ extension CanvasView {
                 kCGImageSourceThumbnailMaxPixelSize: length,          // The original size, or one that fits the screen
                 kCGImageSourceShouldCacheImmediately: true            // Decode here (in the background), not when drawing
             ]
-            if let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            let primary = CGImageSourceGetPrimaryImageIndex(source)
+            var thumbnail = CGImageSourceCreateThumbnailAtIndex(source, primary, options as CFDictionary)
+            // ImageIO caps an oriented or size-limited thumbnail of an image other than the first at the first
+            // image's size (a HEIF file whose primary image comes after a smaller one): read that one another way
+            if primary != 0, let capped = thumbnail, max(capped.width, capped.height) + 1 < length {
+                thumbnail = laterPrimaryImage(source, index: primary, orientation: orientation, length: length) ?? capped
+            }
+            if let cg = thumbnail {
                 let loaded = CGSize(width: cg.width, height: cg.height)
                 let reduced = length < fullLength
                 // Frames of images rotated by EXIF or too large for the GPU are oriented and scaled down as they arrive
@@ -88,6 +97,27 @@ extension CanvasView {
         return decoded
     }
 
+    /// A primary image that isn't the file's first, read whole, turned to its EXIF orientation and scaled so its long
+    /// side is `length`. ImageIO's thumbnail functions can't be used for it: with the orientation applied or a size
+    /// limit, they cap it at the first image's size
+    nonisolated private static func laterPrimaryImage(_ source: CGImageSource, index: Int, orientation: Int,
+                                                      length: Int) -> CGImage? {
+        guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else { return nil }
+        var result = CIImage(cgImage: image)
+        if (2...8).contains(orientation) { result = result.oriented(forExifOrientation: Int32(orientation)) }
+        let longSide = max(result.extent.width, result.extent.height)
+        if CGFloat(length) < longSide {
+            result = result.applyingFilter("CILanczosScaleTransform", parameters: [
+                kCIInputScaleKey: CGFloat(length) / longSide,
+                kCIInputAspectRatioKey: 1
+            ])
+        }
+        // An RGB image keeps its color space; others (such as gray) are drawn in sRGB, as RGBA8 needs an RGB space
+        let space = image.colorSpace.flatMap { $0.model == .rgb ? $0 : nil }
+            ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        return EditRenderer.context.createCGImage(result, from: result.extent.integral, format: .RGBA8, colorSpace: space)
+    }
+
     /// Loads the preview embedded in a RAW file (the JPEG made by the camera). Much faster than developing.
     /// nil if it isn't RAW, the preview is too small (blurry), or its aspect ratio differs from the original (cropped).
     /// The actual size is the original RAW's, treated as loaded scaled down (zooming in reloads at the original size)
@@ -95,7 +125,7 @@ extension CanvasView {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
               type.conforms(to: .rawImage),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int,
               let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
         let oriented = ImageSize.oriented(width: w, height: h,
@@ -107,7 +137,7 @@ extension CanvasView {
             kCGImageSourceThumbnailMaxPixelSize: min(maxPixel, max(w, h)),
             kCGImageSourceShouldCacheImmediately: true
         ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), options as CFDictionary) else { return nil }
         let loadedLength = max(cg.width, cg.height)
         // If only a small thumbnail for lists is embedded, don't use it (it would be stretched and blurry)
         guard loadedLength >= min(rawPreviewMinimumLength, maxPixel) else { return nil }

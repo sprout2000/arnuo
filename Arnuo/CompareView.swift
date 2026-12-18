@@ -237,6 +237,7 @@ private struct ComparePane: NSViewRepresentable {
     }
 
     private func update(_ view: CanvasView) {
+        view.listedIdentity = { [weak model] url in model?.fileIdentifiers[url] }
         view.show(.init(url: url, modified: modified, identity: identity), quarterTurns: rotation)
         sync.model = model
         sync.setOrder(order, of: view)

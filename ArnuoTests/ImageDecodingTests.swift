@@ -105,4 +105,38 @@ struct ImageDecodingTests {
         #expect(image.width == 2048)
         #expect(abs(image.height - 683) <= 1)
     }
+
+    // MARK: - Primary image
+
+    /// A HEIC file whose primary image (30 × 60) is stored after another image (40 × 20)
+    private func writeHEICWithLaterPrimary(in folder: TemporaryFolder) throws -> URL {
+        let url = folder.file("primary.heic")
+        let destination = try #require(CGImageDestinationCreateWithURL(
+            url as CFURL, UTType.heic.identifier as CFString, 2, nil))
+        CGImageDestinationAddImage(destination, try TestImage.make(width: 40, height: 20), nil)
+        CGImageDestinationAddImage(destination, try TestImage.make(width: 30, height: 60),
+                                   [kCGImagePropertyPrimaryImage: 1] as CFDictionary)
+        try #require(CGImageDestinationFinalize(destination))
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        try #require(CGImageSourceGetPrimaryImageIndex(source) == 1)
+        return url
+    }
+
+    @Test("A HEIF file's primary image is shown and measured, also when another image comes first")
+    func primaryImageIsRead() throws {
+        let folder = try TemporaryFolder()
+        let url = try writeHEICWithLaterPrimary(in: folder)
+
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(decoded.size == CGSize(width: 30, height: 60))
+        // Scaled down, it's still the primary image (ImageIO's own thumbnail would be capped at the first image's size)
+        let reduced = try #require(CanvasView.decodeImage(at: url, maxPixel: 50))
+        #expect(reduced.isReduced)
+        #expect(reduced.size == CGSize(width: 30, height: 60))
+        #expect(reduced.loadedPixelLength == 50)
+        let size = try #require(ImageSize.propertiesSize(of: url))
+        #expect(size.width == 30 && size.height == 60)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        #expect(Thumbnailer.largestImageIndex(of: source, url: url) == 1)
+    }
 }

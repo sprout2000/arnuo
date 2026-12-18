@@ -239,7 +239,14 @@ struct SettingsView: View {
     private var interval: Double = ViewerModel.defaultSlideshowInterval
     /// The interval in the unit of the system language (e.g. 3 sec)
     private var intervalText: String {
-        Duration.seconds(Int(interval)).formatted(.units(allowed: [.seconds], width: .abbreviated))
+        Duration.seconds(Int(clampedInterval)).formatted(.units(allowed: [.seconds], width: .abbreviated))
+    }
+    /// The stored interval within the slider's range (a value written outside the app may be huge or NaN,
+    /// which would trap when converted to Int)
+    private var clampedInterval: Double { ViewerModel.clampedSlideshowInterval(interval) }
+    /// The slider's binding: reads the clamped value, writes the chosen one
+    private var intervalBinding: Binding<Double> {
+        Binding(get: { clampedInterval }, set: { interval = $0 })
     }
     @AppStorage(ViewerModel.skipTrashConfirmationKey)
     private var skipTrashConfirmation = false
@@ -295,7 +302,7 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     Text("Interval")
                     Spacer(minLength: 12)
-                    Slider(value: $interval, in: ViewerModel.slideshowIntervalRange, step: 1)
+                    Slider(value: intervalBinding, in: ViewerModel.slideshowIntervalRange, step: 1)
                         .frame(width: 180)
                         // Name it after the text beside it, and read the seconds as shown (by default it's read as
                         // a percentage of the range)

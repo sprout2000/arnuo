@@ -361,10 +361,12 @@ final class ThinScroller: NSScroller {
 
 enum Thumbnailer {
     /// ICO and ICNS files contain images of several sizes, and the first may be a small one.
-    /// Returns the index of the largest image (0 for other formats)
+    /// Returns the index of the largest image (for other formats, the primary image: a HEIF file may store it
+    /// after other images, and ImageIO returns 0 for formats without one)
     static func largestImageIndex(of source: CGImageSource, url: URL) -> Int {
-        guard ImageFormat.multiSizeIcon.contains(url.pathExtension.lowercased()) else { return 0 }
-        var best = 0
+        let primary = CGImageSourceGetPrimaryImageIndex(source)
+        guard ImageFormat.multiSizeIcon.contains(url.pathExtension.lowercased()) else { return primary }
+        var best = primary
         var bestArea = 0
         for i in 0..<CGImageSourceGetCount(source) {
             guard let props = CGImageSourceCopyPropertiesAtIndex(source, i, nil) as? [CFString: Any],

@@ -136,9 +136,18 @@ final class ViewerModel: ObservableObject {
     nonisolated static let slideshowIntervalRange: ClosedRange<TimeInterval> = 1...30
     /// (internal so tests can read it)
     var slideshowInterval: TimeInterval {
-        let value = UserDefaults.standard.object(forKey: Self.slideshowIntervalKey) as? Double
-            ?? Self.defaultSlideshowInterval
-        return min(max(value, Self.slideshowIntervalRange.lowerBound), Self.slideshowIntervalRange.upperBound)
+        Self.clampedSlideshowInterval(
+            UserDefaults.standard.object(forKey: Self.slideshowIntervalKey) as? Double
+        )
+    }
+
+    /// A stored interval brought into slideshowIntervalRange.
+    /// The value comes from defaults, which anyone can write (`defaults write`, a damaged plist),
+    /// so NaN and infinities fall back to the default: min/max would let NaN through to the timer,
+    /// and converting it or a huge value to Int would trap
+    nonisolated static func clampedSlideshowInterval(_ value: Double?) -> TimeInterval {
+        guard let value, value.isFinite else { return defaultSlideshowInterval }
+        return min(max(value, slideshowIntervalRange.lowerBound), slideshowIntervalRange.upperBound)
     }
 
     /// The main window showing the image (so key handling applies only to this window)
@@ -1239,7 +1248,7 @@ final class ViewerModel: ObservableObject {
 
         let losslessTypes: [UTType] = [.jpeg, .heic, .heif, .tiff]
         if let utType = UTType(type as String), losslessTypes.contains(where: { utType.conforms(to: $0) }) {
-            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+            let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any]
             let orientation = props?[kCGImagePropertyOrientation] as? Int ?? 1
             let destinationURL = folder.appendingPathComponent(url.lastPathComponent)
             if let destination = CGImageDestinationCreateWithURL(destinationURL as CFURL, type, 1, nil) {

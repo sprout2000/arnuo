@@ -265,4 +265,19 @@ struct ExportTests {
         let rotated = try #require(ViewerModel.exportSize(of: photo, quarterTurns: 1))
         #expect(rotated.width == 40 && rotated.height == 20)
     }
+
+    // MARK: - Format in the save dialog
+
+    @Test("Changing Format replaces an image extension, and keeps a dot the user typed in the name",
+          arguments: [
+            ("photo.jpg", "photo.png"),
+            ("photo.TIF", "photo.png"),
+            ("photo.png", "photo.png"),
+            ("Trip.2024", "Trip.2024.png"),
+            ("v1.final", "v1.final.png"),
+            ("photo", "photo.png")
+          ])
+    func formatChangeRenames(name: String, expected: String) {
+        #expect(ExportFormat.png.fileName(from: name) == expected)
+    }
 }
