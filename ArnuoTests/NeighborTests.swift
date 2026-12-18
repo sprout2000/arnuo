@@ -130,14 +130,23 @@ struct NeighborTests {
         #expect(bitmap.width > bitmap.height)
     }
 
-    @Test("A prefetched SVG is drawn at the given size for the swipe preview, not its own")
-    func prefetchedSVGIsDrawnAtLimit() throws {
-        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="8000"><rect width="8000" height="8000" fill="red"/></svg>"#
-        let url = try folder.writeText("huge.svg", svg)
-        let decoded = try #require(CanvasView.decodeImage(at: url, maxPixel: 2560))
-        #expect(decoded.cgImage == nil)   // Read with NSImage: no bitmap until it's drawn
-        let bitmap = try #require(decoded.processingImage(maxPixel: 2560))
-        #expect(max(bitmap.width, bitmap.height) <= 2560)
+    @Test("A swipe preview that finishes late isn't used once the neighbor was overwritten, replaced or turned")
+    func latePreviewForChangedNeighborIsDropped() {
+        let url = folder.file("c.png")
+        let date = Date(timeIntervalSince1970: 1_000)
+        var neighbor: (url: URL, modified: Date?, identity: UInt64?, quarterTurns: Int) = (url, date, 7, 0)
+        let view = CanvasView()
+        view.swipeNeighbor = { _ in neighbor }
+        let requested = neighbor
+        #expect(view.wantsPreview(of: requested, direction: 1))
+        neighbor.modified = date.addingTimeInterval(1)   // Overwritten
+        #expect(!view.wantsPreview(of: requested, direction: 1))
+        neighbor = (url, date, 8, 0)                     // Replaced with the same date
+        #expect(!view.wantsPreview(of: requested, direction: 1))
+        neighbor = (url, date, 7, 1)                     // Turned on screen
+        #expect(!view.wantsPreview(of: requested, direction: 1))
+        neighbor = (folder.file("a.png"), date, 7, 0)    // Another image
+        #expect(!view.wantsPreview(of: requested, direction: 1))
     }
 
     @Test("The swipe preview asks for the same thumbnail as the thumbnail strip, so the strip's is reused")
