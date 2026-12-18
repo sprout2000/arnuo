@@ -278,35 +278,19 @@ extension CanvasView {
                preview.url == neighbor.url, preview.modified == neighbor.modified, preview.identity == neighbor.identity,
                preview.quarterTurns == neighbor.quarterTurns { continue }
             swipe.neighborPreviews[direction] = nil
-            // If prefetched, use that image (more detailed than the thumbnail). The file identifier may have become
-            // known after it was prefetched; only two known, different identifiers are another file
-            if let decoded = decodedCache.first(where: { key, _ in
-                   key.url == neighbor.url && key.modified == neighbor.modified
+            // If prefetched with ImageIO, use that bitmap (more detailed than the thumbnail). The file identifier may
+            // have become known after it was prefetched; only two known, different identifiers are another file.
+            // An image read with NSImage (SVG, GIF, ICO, ICNS) isn't used: it would have to be drawn first, at its full
+            // size on the main thread (hundreds of megabytes for an SVG with a large viewBox), or on another thread while
+            // the canvas may draw the same NSImage. Its thumbnail is used instead, like any image not prefetched
+            if let decoded = decodedCache.first(where: { key, value in
+                   value.cgImage != nil && key.url == neighbor.url && key.modified == neighbor.modified
                        && (key.identity == nil || neighbor.identity == nil || key.identity == neighbor.identity)
-               })?.value {
-                // Read with ImageIO: already a bitmap, used as it is
-                if let cg = decoded.cgImage {
-                    swipe.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
-                                                                  identity: neighbor.identity, image: cg, size: decoded.size,
-                                                                  quarterTurns: neighbor.quarterTurns)
-                    continue
-                }
-                // Read with NSImage (SVG, GIF, ICO, ICNS): drawing it at its full size here would stall the swipe as it
-                // starts (an SVG with a large viewBox is hundreds of megabytes), so draw it at screen size off the main actor
-                let limit = displayPixelLimit
-                Task { @MainActor [weak self] in
-                    let cg = await Task.detached(priority: .userInitiated) {
-                        decoded.processingImage(maxPixel: limit).map { SendableImage(cgImage: $0) }
-                    }.value?.cgImage
-                    // The swipe may have moved on to another neighbor meanwhile
-                    guard let self, let cg, self.swipeNeighbor?(direction)?.url == neighbor.url,
-                          self.swipe.neighborPreviews[direction] == nil else { return }
-                    self.swipe.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
-                                                                       identity: neighbor.identity, image: cg,
-                                                                       size: decoded.size,
-                                                                       quarterTurns: neighbor.quarterTurns)
-                    if self.swipe.offset != 0 { self.needsDisplay = true }
-                }
+               })?.value,
+               let cg = decoded.cgImage {
+                swipe.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
+                                                              identity: neighbor.identity, image: cg, size: decoded.size,
+                                                              quarterTurns: neighbor.quarterTurns)
                 continue
             }
             Task { @MainActor [weak self] in
@@ -315,15 +299,13 @@ extension CanvasView {
                                                         identity: neighbor.identity)
                 guard let self, let image,
                       let cg = Self.thumbnailBitmap(of: image),
-                      self.swipeNeighbor?(direction)?.url == neighbor.url,
-                      self.swipe.neighborPreviews[direction] == nil else { return }
+                      self.wantsPreview(of: neighbor, direction: direction) else { return }
                 // The header is read off the main actor: on a file server that stalls, the read can block
                 // until it times out, and the window would hang mid-swipe
                 let url = neighbor.url
                 let pixelSize = await Task.detached(priority: .utility) { Self.pixelSize(of: url) }.value
                 // The swipe may have moved on to another neighbor while the header was read
-                guard self.swipeNeighbor?(direction)?.url == neighbor.url,
-                      self.swipe.neighborPreviews[direction] == nil else { return }
+                guard self.wantsPreview(of: neighbor, direction: direction) else { return }
                 let size = pixelSize ?? image.size
                 self.swipe.neighborPreviews[direction] = NeighborPreview(url: neighbor.url, modified: neighbor.modified,
                                                                    identity: neighbor.identity, image: cg, size: size,
@@ -331,6 +313,17 @@ extension CanvasView {
                 if self.swipe.offset != 0 { self.needsDisplay = true }
             }
         }
+    }
+
+    /// Whether a preview made for this neighbor is still wanted on that side: it's still the neighbor there (the same
+    /// file, date and rotation, not only the same name: an older load finishing late would otherwise show the image as
+    /// it was before it was overwritten or turned), and no preview has been set there meanwhile.
+    /// (internal so tests can use it)
+    func wantsPreview(of neighbor: (url: URL, modified: Date?, identity: UInt64?, quarterTurns: Int),
+                      direction: Int) -> Bool {
+        guard let current = swipeNeighbor?(direction), swipe.neighborPreviews[direction] == nil else { return false }
+        return current.url == neighbor.url && current.modified == neighbor.modified
+            && current.identity == neighbor.identity && current.quarterTurns == neighbor.quarterTurns
     }
 
     /// A thumbnail as a bitmap, at most the thumbnail size. ImageIO's thumbnails are bitmaps already; an SVG's is the

@@ -440,7 +440,7 @@ final class CanvasView: NSView {
 
     /// The size limit for the first load (the screen's long side in pixels).
     /// Even huge images, over 100 megapixels, are normally decoded only at a size that fits the screen
-    var displayPixelLimit: Int {
+    private var displayPixelLimit: Int {
         let screen = window?.screen ?? NSScreen.main
         let size = screen?.frame.size ?? CGSize(width: 2560, height: 1440)
         let scale = screen?.backingScaleFactor ?? 2
