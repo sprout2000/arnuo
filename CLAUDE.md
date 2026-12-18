@@ -13,7 +13,7 @@ Arnuo is a single-window macOS image viewer and editor (SwiftUI + AppKit, Swift 
 - Test: `xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo -destination 'platform=macOS'`
 - Always run the tests before committing.
 - Target macOS 14+, Swift 6. Keep `Localizable.xcstrings` (30 languages) in sync with UI text changes.
-- Spec lives in `docs/SPEC.md`; update it when behavior changes.
+- Spec lives in `docs/SPEC.md`; update it when behavior changes, and keep its Japanese translation `docs/SPEC.ja.md` in step.
 
 More commands:
 
@@ -32,7 +32,7 @@ TEST_RUNNER_ARNUO_PERF=1 xcodebuild test -project Arnuo.xcodeproj -scheme Arnuo 
 - There is no linter or formatter configured.
 - Debug builds exclude x86_64 (`EXCLUDED_ARCHS`). `scripts/release.sh` (tag / archive / zip) makes the release builds for each architecture; the whole release procedure is in `RELEASING.md`.
 - Both targets use file-system-synchronized groups, so new `.swift` files in `Arnuo/` or `ArnuoTests/` are picked up without editing `project.pbxproj`.
-- `docs/SPEC.md` carries the current version and build. Version bumps change it and `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.pbxproj` (build numbers look like `YYYYMMDD.n`). User-visible changes may also need the README.
+- `docs/SPEC.md` and `docs/SPEC.ja.md` carry the current version and build. Version bumps change them and `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.pbxproj` (build numbers look like `YYYYMMDD.n`). User-visible changes may also need the README.
 
 ## Architecture
 
