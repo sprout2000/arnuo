@@ -571,16 +571,26 @@ final class ViewerModel: ObservableObject {
         var list = all.filter { rejectedFiles[$0] == nil }
         var dates = listing?.dates ?? [:]
         var i = found.flatMap { list.firstIndex(of: $0) }
-        if i == nil {
-            // If the folder can't be listed (e.g. because of the sandbox), show the image alone
+        let shownAlone = i == nil
+        if shownAlone {
+            // If the folder can't be listed (e.g. because of the sandbox), show the image alone, with the date read
+            // when it was opened (as the listing records it: for a symbolic link, the target's), so its check counts
             list.append(url)
             i = list.count - 1
-            dates.merge(Self.modificationDates(of: [url])) { _, new in new }
+            if checked.date != .distantPast {
+                dates[url] = checked.date
+            } else {
+                dates.merge(Self.modificationDates(of: [url])) { _, new in new }
+            }
         }
         files = list
         let listed = Set(list)
         // (without a listing, the removed images' identifiers are kept for the next reread to compare)
         fileIdentifiers = listing?.identifiers ?? fileIdentifiers.filter { rejectedFiles[$0.key] != nil }
+        // The image shown alone keeps the identifier read when it was opened, as showOpenedImageAlone does. Without it
+        // the check wouldn't count (the stamps differ), so the image would be read again at once, and a file saved
+        // over it, e.g. while Move to Trash is being confirmed, couldn't be told from it
+        if shownAlone, let identifier = checked.identifier { fileIdentifiers[url] = identifier }
         modificationDates = dates.filter { listed.contains($0.key) }
         validatedFiles = validatedFiles.filter { listed.contains($0.key) }
         if let i {

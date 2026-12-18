@@ -220,6 +220,19 @@ struct FolderValidationTests {
         #expect(names == ["a.png", "C.png"])
     }
 
+    @Test("An image shown alone because its folder couldn't be listed keeps the identifier and date read when it was opened")
+    func imageShownAloneKeepsOpenedStamp() throws {
+        let url = folder.file("a.png")
+        let checked = ViewerModel.fileStamp(of: url)
+        #expect(checked.identifier != nil)
+        model.applyOpenedListing(nil, opened: url, checked: checked, caseSensitive: false)
+        #expect(model.files == [url])
+        #expect(model.fileIdentifiers[url] == checked.identifier)
+        // So the check made when it was opened counts, and it isn't read again at once
+        #expect(model.listedStamp(of: url) == checked)
+        #expect(model.validatedFiles[url] == checked)
+    }
+
     @Test("On a case-insensitive disk, an image opened in other letter case is found after it was saved over")
     func otherCaseFoundAfterSaveOver() {
         // The listed paths don't exist, so the check of the shown image finds it missing afterward: note that warning
