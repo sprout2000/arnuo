@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ImageIO
 import Testing
 import UniformTypeIdentifiers
 @testable import Arnuo
@@ -168,5 +169,28 @@ struct FileSupportTests {
     func svgWithoutTagIsNotReadable() throws {
         let folder = try TemporaryFolder()
         #expect(!ViewerModel.isReadableImage(try folder.writeText("bad.svg", "<html></html>")))
+    }
+
+    @Test("A bitmap named with an extension NSImage reads by (.svg, .ico, .icns) is read and shown as what it holds",
+          arguments: ["photo.svg", "photo.ico", "photo.icns"])
+    func mislabeledBitmapIsReadAsItsFormat(name: String) throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage(name, width: 40, height: 20, type: .png)
+        #expect(ViewerModel.isReadableImage(url))
+        // Shown: read with ImageIO (NSImage goes by the extension and can't read it)
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(decoded.cgImage?.width == 40 && decoded.size == CGSize(width: 40, height: 20))
+        #expect(ViewerModel.decodedImage(at: url, quarterTurns: 0, maxPixel: nil)?.width == 40)
+    }
+
+    @Test("Real SVG and icon files are still read with NSImage")
+    func realSVGAndIconAreReadWithNSImage() throws {
+        let folder = try TemporaryFolder()
+        let svg = try folder.writeText("a.svg", #"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>"#)
+        let icon = try folder.writeIcon("b.ico", sizes: [16, 32])
+        for url in [svg, icon] {
+            #expect(ImageFormat.isReadWithNSImage(url, source: CGImageSourceCreateWithURL(url as CFURL, nil)))
+            #expect(CanvasView.decodeImage(at: url)?.cgImage == nil)
+        }
     }
 }

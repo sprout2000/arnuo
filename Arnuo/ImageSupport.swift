@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Finds an image's actual size (pixels).
 /// Kept here so the information display, saving, resizing and swipe prefetching all get the same value
@@ -61,6 +62,17 @@ enum ImageFormat {
     /// Formats read with NSImage instead of ImageIO.
     /// SVG can't be handled by ImageIO, and for ICO and ICNS NSImage picks the right one of the sizes inside
     nonisolated static let decodedWithNSImage: Set<String> = ["svg", "ico", "icns"]
+
+    /// Whether the file is read with NSImage: its extension is one of decodedWithNSImage and its contents agree.
+    /// A file whose contents ImageIO knows as another format (a PNG named .svg, an animated GIF named .ico) is read
+    /// with ImageIO like that format: NSImage goes by the extension and can't read it (or wouldn't play it)
+    nonisolated static func isReadWithNSImage(_ url: URL, source: CGImageSource?) -> Bool {
+        guard decodedWithNSImage.contains(url.pathExtension.lowercased()) else { return false }
+        // ImageIO doesn't know SVG
+        guard let identifier = source.flatMap({ CGImageSourceGetType($0) }) as String?,
+              let type = UTType(identifier) else { return true }
+        return type.conforms(to: .ico) || type.conforms(to: .icns)
+    }
     /// Formats with images of several sizes in one file (icons)
     nonisolated static let multiSizeIcon: Set<String> = ["ico", "icns"]
 }
