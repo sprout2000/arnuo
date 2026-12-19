@@ -90,6 +90,30 @@ struct ShareTests {
         #expect(try displayedSize(of: copy) == CGSize(width: 20, height: 40))
     }
 
+    @Test("A rotated SVG is shared as a rotated PNG (ImageIO has no type for SVG)")
+    func rotatedCopyOfSVG() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeText("logo.svg", #"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>"#)
+        let out = try TemporaryFolder()
+
+        let copy = try #require(ViewerModel.makeRotatedCopy(of: url, quarterTurns: 1, in: out.url))
+        #expect(copy.lastPathComponent == "logo.png")
+        #expect(try displayedSize(of: copy) == CGSize(width: 20, height: 40))
+    }
+
+    @Test("A photo whose extension says another format is copied named for what it holds",
+          arguments: [("IMG_1.png", UTType.jpeg, "IMG_1.jpeg"), ("IMG_2.jpg", UTType.tiff, "IMG_2.tiff"),
+                      ("IMG_3.JPG", UTType.jpeg, "IMG_3.JPG"), ("IMG_4.tif", UTType.tiff, "IMG_4.tif")])
+    func rotatedCopyOfMislabeledPhoto(name: String, type: UTType, expected: String) throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImage(name, width: 40, height: 20, type: type)
+        let out = try TemporaryFolder()
+
+        let copy = try #require(ViewerModel.makeRotatedCopy(of: url, quarterTurns: 1, in: out.url))
+        #expect(copy.lastPathComponent == expected)
+        #expect(try orientation(of: copy) == 6)   // Still only the orientation rewritten
+    }
+
     @Test("No copy is made of an unreadable file")
     func noRotatedCopyOfUnreadableFile() throws {
         let folder = try TemporaryFolder()
