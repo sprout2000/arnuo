@@ -78,8 +78,11 @@ struct ThumbnailStrip: View {
     /// What a thumbnail drag carries: the image file's URL, so Finder copies the file under its own name
     /// (handing over its contents instead would have Finder add the type's extension: "a.jpg.jpeg")
     /// (internal so tests can read it)
+    /// An image listed through a symbolic link hands over the file it points to: Finder would copy the link itself,
+    /// and a relative one points nowhere from its new place
     static func dragItem(for url: URL) -> NSItemProvider {
-        NSItemProvider(object: url as NSURL)
+        let file = ViewerModel.isSymbolicLink(url) ? url.resolvingSymlinksInPath() : url
+        return NSItemProvider(object: file as NSURL)
     }
 
     /// Whether a drop on the window ends a drag that started in Arnuo (a thumbnail from the strip, the only thing

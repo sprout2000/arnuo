@@ -12,6 +12,8 @@ extension ViewerModel {
         guard canExport, !isSheetShown, let url = currentURL else { return }
         closeExif()
         editSession = EditSession(url: url, quarterTurns: currentRotation)
+        // ⌘Z removes the last markup stroke, not Undo of Move to Trash
+        if let viewerWindow { markupUndoResponder.install(in: viewerWindow) }
         // The original is kept open while editing, so let it be closed when its external disk is ejected
         VolumeUnmountWatcher.shared.start()
     }
