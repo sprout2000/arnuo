@@ -833,6 +833,7 @@ final class ViewerModel: ObservableObject {
     func swipe(_ direction: Int) -> Bool {
         guard !isSlideshowRunning, !isComparing else { return false }
         guard step(direction < 0 ? -1 : 1, slides: false) else { return false }
+        restoredImage = nil   // As in select(_:)
         closeExif()
         return true
     }
@@ -1087,10 +1088,14 @@ final class ViewerModel: ObservableObject {
     /// folder's identifier: it may have been renamed or moved since, before or after Arnuo followed it); otherwise
     /// the path it had. Also whether that's the watched folder
     private func putBackLocation(of item: TrashedImage) -> (url: URL, isInWatchedFolder: Bool) {
-        if isWatchedFolder(item.original.deletingLastPathComponent()) { return (item.original, true) }
+        let folderPath = item.original.deletingLastPathComponent().standardizedFileURL.path
+        // Where the watched folder is now is looked up first: until a reread follows a move, watchedFolder still
+        // names its old path, which the image's path may also name
         if let folder = item.folder, let watched = watchedFolder {
             let now = movedFolderLocation() ?? watched
             if Self.itemIdentifier(of: now) == folder {
+                // Its own URL while the folder is still there (as listed), otherwise in the folder's new location
+                if now.standardizedFileURL.path == folderPath { return (item.original, true) }
                 return (now.appendingPathComponent(item.original.lastPathComponent, isDirectory: false), true)
             }
         }

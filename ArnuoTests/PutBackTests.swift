@@ -194,6 +194,43 @@ struct PutBackTests {
         #expect(model.rotations.contains { $0.key.lastPathComponent == "a.png" && $0.value == 1 })
     }
 
+    @Test("Undo right after the folder was renamed, before Arnuo followed it, puts the image back into the folder's new location")
+    func putBackBeforeFollowingRename() async throws {
+        let watched = try #require(model.watchedFolder)
+        let b = folder.file("b.png")
+        let identifier = ViewerModel.itemIdentifier(of: b)
+        let folderIdentifier = ViewerModel.itemIdentifier(of: folder.url)
+        try trashShownImage()
+        let inTrash = try #require(FileManager.default.subpathsOfDirectory(atPath: trash.url.path)
+            .first { $0.hasSuffix("b.png") }.map { trash.url.appendingPathComponent($0) })
+        let renamed = try renameFolder()
+        defer { try? FileManager.default.moveItem(at: renamed, to: folder.url) }
+        // Its old path spelled as the watched folder's, as in a folder outside /var (here the images are listed
+        // as /private/var and the folder as /var, so they wouldn't be taken for each other)
+        let item = ViewerModel.TrashedImage(original: watched.appendingPathComponent("b.png"), inTrash: inTrash,
+                                            identifier: identifier, folder: folderIdentifier)
+        // Before any reread has followed the move (in an undo group, as the Redo it registers needs one here)
+        undoManager.beginUndoGrouping()
+        model.putBack(item)
+        undoManager.endUndoGrouping()
+        #expect(warnings.messages.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: renamed.appendingPathComponent("b.png").path))
+        try await waitUntil { currentName == "b.png" && folderName() == renamed.lastPathComponent }
+        #expect(currentName == "b.png")
+        #expect(folderName() == renamed.lastPathComponent)
+    }
+
+    @Test("An image swiped to after Undo and before the reread isn't replaced by the one put back")
+    func swipedImageWinsOverPutBack() async throws {
+        try trashShownImage()   // c.png is shown
+        undoManager.undo()
+        #expect(model.swipe(-1))   // To a.png
+        try await waitUntil { names == ["a.png", "b.png", "c.png"] }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(currentName == "a.png")
+        #expect(model.restoredImage == nil)
+    }
+
     @Test("An image chosen after Undo and before the reread isn't replaced by the one put back")
     func chosenImageWinsOverPutBack() async throws {
         try trashShownImage()
@@ -384,3 +421,4 @@ struct PutBackTests {
         #expect(undoManager.undoActionName.isEmpty)
     }
 }
+
