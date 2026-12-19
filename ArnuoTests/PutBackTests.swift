@@ -236,6 +236,18 @@ struct PutBackTests {
         #expect(names == ["a.png", "c.png"])
     }
 
+    @Test("Redo right after the folder was renamed, before Arnuo followed it, also takes the image off the list")
+    func redoBeforeFollowingRename() async throws {
+        try trashShownImage()
+        undoManager.undo()
+        try await waitUntil { currentName == "b.png" }
+        let renamed = try renameFolder()
+        defer { try? FileManager.default.moveItem(at: renamed, to: folder.url) }
+        undoManager.redo()   // Before any reread has followed the move
+        #expect(!FileManager.default.fileExists(atPath: renamed.appendingPathComponent("b.png").path))
+        #expect(names == ["a.png", "c.png"])
+    }
+
     @Test("A folder on another volume with the same file number isn't taken for the image's folder")
     func folderOnOtherVolumeIsNotMatched() async throws {
         let other = try TemporaryFolder()

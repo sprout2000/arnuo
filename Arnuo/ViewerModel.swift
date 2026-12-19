@@ -1194,9 +1194,13 @@ final class ViewerModel: ObservableObject {
               item.identifier == nil || found == item.identifier else { return }
         callOffSlideshowStart()
         restoredImage = nil
-        // As listed, if it is (the location may name a folder renamed meanwhile in another spelling)
+        // As listed, if it is: the location may name a folder renamed meanwhile in another spelling, or the folder's
+        // new location while the list still has the old one (a reread hasn't followed the move yet)
         let path = location.standardizedFileURL.path
-        trash(files.first { $0.standardizedFileURL.path == path } ?? location)
+        let name = location.lastPathComponent
+        let listed = files.first { $0.standardizedFileURL.path == path }
+            ?? files.first { $0.lastPathComponent == name && locationAfterFolderMove(of: $0).standardizedFileURL.path == path }
+        trash(listed ?? location)
     }
 
     /// Where a listed image of the watched folder is now, if the folder was renamed or moved and Arnuo hasn't followed
