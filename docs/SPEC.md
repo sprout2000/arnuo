@@ -323,6 +323,7 @@ Shows the format (determined from the content), the pixel size (with the Exif or
 - **What's shared:** If the image isn't rotated, the original file is shared.
 - **When rotated:**
   - A rotated copy is made in the background and shared instead. Making it starts 0.4 seconds after rotating.
+  - The copy's format: for JPEG, HEIC, HEIF and TIFF, only the orientation (EXIF) is rewritten, with no quality loss. Other formats, including SVG, are written as a rotated PNG. The format is judged by the contents, and the copy is named for it (a HEIC named `.jpg` is shared as `.heic`).
   - When moving to another image, the copy is no longer shared, and it's removed 10 minutes later (a share such as AirDrop may still be reading it). Coming back to the image in the same orientation within that time uses the copy again right away. It's then checked in the background: if the copy is gone or the image was rewritten meanwhile (even in place with its date set back), a new copy is made (an out-of-date copy stays on disk until its time is up). At most five such copies are kept; past that, the oldest is removed early. Any copies left are removed at the next launch (only those of Arnuo processes no longer running, so another Arnuo running at the same time, such as a test run or a development build, keeps its own).
   - When the image is overwritten, the copy is made again (also when the new file kept the old one's date).
 

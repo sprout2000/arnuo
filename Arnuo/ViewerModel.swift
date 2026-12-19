@@ -1253,19 +1253,22 @@ final class ViewerModel: ObservableObject {
 
     /// Makes a rotated copy in folder.
     /// For JPEG, HEIC, HEIF and TIFF, only the orientation (EXIF) is rewritten and the image itself is untouched (no quality loss).
-    /// Other formats (PNG, GIF, WebP and so on, whose orientation many apps ignore) are written as a rotated PNG
+    /// Other formats (PNG, GIF, WebP, SVG and so on, whose orientation many apps ignore or can't hold) are written as
+    /// a rotated PNG. The format is judged by the contents, and the copy is named for it
     /// - Parameter quarterTurns: How many times it was rotated right in Arnuo (1 to 3)
     nonisolated static func makeRotatedCopy(of url: URL, quarterTurns: Int, in folder: URL) -> URL? {
         let turns = normalizedTurns(quarterTurns)
-        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let type = CGImageSourceGetType(source) else { return nil }
+        guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil
+        else { return nil }
 
+        // ImageIO has no type for SVG: it goes to the PNG below, which reads it with NSImage
         let losslessTypes: [UTType] = [.jpeg, .heic, .heif, .tiff]
-        if let utType = UTType(type as String), losslessTypes.contains(where: { utType.conforms(to: $0) }) {
+        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+           let type = CGImageSourceGetType(source), let utType = UTType(type as String),
+           losslessTypes.contains(where: { utType.conforms(to: $0) }) {
             let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any]
             let orientation = props?[kCGImagePropertyOrientation] as? Int ?? 1
-            let destinationURL = folder.appendingPathComponent(url.lastPathComponent)
+            let destinationURL = folder.appendingPathComponent(copyName(of: url, type: utType))
             if let destination = CGImageDestinationCreateWithURL(destinationURL as CFURL, type, 1, nil) {
                 let options: [CFString: Any] = [
                     kCGImageDestinationOrientation: rotatedOrientation(orientation, quarterTurns: turns)
@@ -1282,6 +1285,15 @@ final class ViewerModel: ObservableObject {
         let destinationURL = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent)
             .appendingPathExtension("png")
         return (try? data.write(to: destinationURL)) != nil ? destinationURL : nil
+    }
+
+    /// The name of a copy written in the original's own format: the original name, or with the extension of what it
+    /// holds when its extension says another format (a HEIC named .jpg), so apps that go by the name can open it
+    nonisolated static func copyName(of url: URL, type: UTType) -> String {
+        let named = UTType(filenameExtension: url.pathExtension)
+        if let named, named.conforms(to: type) || type.conforms(to: named) { return url.lastPathComponent }
+        guard let ext = type.preferredFilenameExtension else { return url.lastPathComponent }
+        return url.deletingPathExtension().lastPathComponent + "." + ext
     }
 
     /// The EXIF orientation (1 to 8) after rotating right (clockwise) quarterTurns times
