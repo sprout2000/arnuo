@@ -1,0 +1,164 @@
+import AppKit
+import Foundation
+import Testing
+@testable import Arnuo
+
+/// Undo of Move to Trash: putting the image back where it was, and Redo moving it to the Trash again
+@MainActor
+@Suite("Put back from the Trash")
+struct PutBackTests {
+    let folder: TemporaryFolder
+    /// Stands in for the Trash, so the real one isn't filled
+    let trash: TemporaryFolder
+    let model: ViewerModel
+    let undoManager = UndoManager()
+    /// The warnings shown, in place of alerts
+    let warnings = WarningLog()
+
+    final class WarningLog { var messages: [String] = [] }
+
+    /// Prepares a folder with a.png, b.png and c.png and opens b.png
+    init() throws {
+        folder = try TemporaryFolder()
+        trash = try TemporaryFolder()
+        for name in ["a.png", "b.png", "c.png"] {
+            try folder.writeImage(name)
+        }
+        model = ViewerModel()
+        model.addsToRecentDocuments = false
+        folder.closesBeforeRemoval(model)
+        // Undo groups are opened by hand: without a running event loop none would be opened for each action
+        undoManager.groupsByEvent = false
+        model.testUndoManager = undoManager
+        let trashFolder = trash.url
+        model.movesItemToTrash = { url in
+            // Each item gets a folder of its own, as names can repeat in the Trash
+            let place = trashFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+            let destination = place.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.moveItem(at: url, to: destination)
+            return destination
+        }
+        let log = warnings
+        model.notesWarning = { log.messages.append($0) }
+        model.open(url: folder.file("b.png"))
+    }
+
+    private var names: [String] { model.files.map(\.lastPathComponent) }
+    private var currentName: String? { model.currentURL?.lastPathComponent }
+
+    /// Waits until the condition holds (up to 3 seconds)
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<60 where !condition() {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// The warning's message, as the app words it in the current language
+    private func putBackFailed(_ name: String) -> String {
+        String(localized: "“\(name)” couldn’t be put back.")
+    }
+
+    /// Moves the shown image to the Trash as one undoable action
+    private func trashShownImage() throws {
+        let url = try #require(model.currentURL)
+        undoManager.beginUndoGrouping()
+        model.trash(url)
+        undoManager.endUndoGrouping()
+    }
+
+    @Test("Undo puts the image back where it was, as the same file, and shows it")
+    func undoPutsBack() async throws {
+        let identifier = ViewerModel.fileIdentifier(of: folder.file("b.png"))
+        try trashShownImage()
+        #expect(names == ["a.png", "c.png"])
+        #expect(currentName == "c.png")
+        #expect(undoManager.canUndo)
+        #expect(undoManager.undoActionName == String(localized: "Move to Trash"))
+
+        undoManager.undo()
+        #expect(ViewerModel.fileIdentifier(of: folder.file("b.png")) == identifier)
+        try await waitUntil { currentName == "b.png" }
+        #expect(names == ["a.png", "b.png", "c.png"])
+        #expect(currentName == "b.png")
+        #expect(warnings.messages.isEmpty)
+    }
+
+    @Test("Redo moves the put-back image to the Trash again, and Undo puts it back once more")
+    func redoTrashesAgain() async throws {
+        try trashShownImage()
+        undoManager.undo()
+        try await waitUntil { currentName == "b.png" }
+        #expect(undoManager.canRedo)
+
+        undoManager.redo()
+        #expect(!FileManager.default.fileExists(atPath: folder.file("b.png").path))
+        #expect(names == ["a.png", "c.png"])
+
+        undoManager.undo()
+        try await waitUntil { currentName == "b.png" }
+        #expect(FileManager.default.fileExists(atPath: folder.file("b.png").path))
+    }
+
+    @Test("Several images come back in the reverse order they were moved")
+    func undoInReverseOrder() async throws {
+        try trashShownImage()   // b.png
+        try trashShownImage()   // c.png
+        #expect(names == ["a.png"])
+
+        undoManager.undo()
+        try await waitUntil { currentName == "c.png" }
+        #expect(names == ["a.png", "c.png"])
+        undoManager.undo()
+        try await waitUntil { currentName == "b.png" }
+        #expect(names == ["a.png", "b.png", "c.png"])
+    }
+
+    @Test("If another file has taken the name, the image stays in the Trash and a warning is shown")
+    func nameTakenIsNotReplaced() async throws {
+        try trashShownImage()
+        try folder.writeImage("b.png", width: 10, height: 10)   // Another file with the same name
+        let other = ViewerModel.fileIdentifier(of: folder.file("b.png"))
+
+        undoManager.undo()
+        #expect(ViewerModel.fileIdentifier(of: folder.file("b.png")) == other)
+        #expect(warnings.messages == [putBackFailed("b.png")])
+        // The file is still in the Trash
+        let inTrash = try FileManager.default.subpathsOfDirectory(atPath: trash.url.path)
+        #expect(inTrash.contains { $0.hasSuffix("/b.png") })
+    }
+
+    @Test("If the image is no longer in the Trash, a warning is shown and nothing changes")
+    func goneFromTrash() throws {
+        try trashShownImage()
+        try FileManager.default.removeItem(at: trash.url)   // Emptied from the Trash
+
+        undoManager.undo()
+        #expect(!FileManager.default.fileExists(atPath: folder.file("b.png").path))
+        #expect(warnings.messages == [putBackFailed("b.png")])
+        #expect(names == ["a.png", "c.png"])
+    }
+
+    @Test("While comparing, the image is put back and listed, but the comparison isn't left for it")
+    func putBackWhileComparing() async throws {
+        try trashShownImage()
+        let a = try #require(model.files.first { $0.lastPathComponent == "a.png" })
+        model.toggleCompare(a)   // Compared with the shown c.png
+        #expect(model.isComparing)
+
+        undoManager.undo()
+        try await waitUntil { names.count == 3 }
+        #expect(names == ["a.png", "b.png", "c.png"])
+        #expect(model.isComparing)
+        // A later reread doesn't jump to it either
+        #expect(model.restoredImage == nil)
+    }
+
+    @Test("Moving to the Trash with no Trash location known registers no Undo")
+    func noLocationNoUndo() throws {
+        model.movesItemToTrash = { try FileManager.default.removeItem(at: $0); return nil }
+        try trashShownImage()
+        // (the empty group the test opened still counts as one to undo, but holds no action)
+        #expect(undoManager.undoActionName.isEmpty)
+    }
+}

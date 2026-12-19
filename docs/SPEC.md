@@ -366,6 +366,7 @@ Prints the image in the rotated orientation, with its long side limited to 8192 
 - **Folder just moved:** If the folder was renamed or moved and Arnuo hasn't followed it yet, the image is moved to the Trash from the folder's new location.
 - **Replaced while confirming:** If another file takes the image's name while the confirmation is shown (e.g. another app saves over it), that file isn't moved. It's shown, and Arnuo asks again for it. This is checked on the disk, also before the folder is reread.
 - **Not available:** During a slideshow, while comparing and while editing.
+- **Undo (⌘Z):** Edit > Undo puts the image back where it was, as Finder's Put Back does, and shows it (in another folder, by opening it). Images moved one after another come back in the reverse order. Redo (⇧⌘Z) moves it to the Trash again, without asking. While a slideshow, a comparison, editing or a sheet is under way, the image is put back and listed but not shown. Nothing is changed, and a warning is shown, if it's no longer in the Trash or another item has taken its name; Redo does nothing if the file at its name is no longer the same one.
 
 ## 13. Editing
 
@@ -496,6 +497,7 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | ⇧⌘T | Recognize Text |
 | ⌘P | Print |
 | ⌘Delete | Move to Trash |
+| ⌘Z | Undo Move to Trash (put the image back) |
 | ⌘, | Settings |
 | ⌘W | Close the window (quits the app) |
 | ⌃⌘F | Enter or exit full screen |

@@ -388,6 +388,7 @@ struct FolderWatchingTests {
         model.movesItemToTrash = { url in
             try FileManager.default.removeItem(at: url)   // Without filling the real Trash
             trashed.append(url)
+            return nil
         }
 
         // The folder is renamed in the Finder, and the image moved to the Trash before the reread notices

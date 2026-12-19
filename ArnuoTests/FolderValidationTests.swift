@@ -405,7 +405,7 @@ struct FolderValidationTests {
     @Test("Moving an image to the Trash doesn't restart the content check")
     func trashDoesNotRestartCheck() async throws {
         try folder.writeImage("d.png")
-        model.movesItemToTrash = { try FileManager.default.removeItem(at: $0) }
+        model.movesItemToTrash = { try FileManager.default.removeItem(at: $0); return nil }
         model.open(url: folder.file("a.png"))
         try await waitUntil { model.files.count == 3 && model.validatedFiles.count == 3 }
         let d = try #require(model.files.first { $0.lastPathComponent == "d.png" })

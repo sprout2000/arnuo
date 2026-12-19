@@ -61,6 +61,7 @@ _Arnuo_ is signed and notarized by Apple. The first time you open it, macOS asks
 |              <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>T</kbd>               | Recognize Text                                     |
 |                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                              |
 |                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                      |
+|                       <kbd>Cmd</kbd>+<kbd>Z</kbd>                       | Undo Move to Trash                                 |
 |                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                           |
 |                       <kbd>Cmd</kbd>+<kbd>W</kbd>                       | Close the Window (Quits Arnuo)                     |
 |               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                           |
