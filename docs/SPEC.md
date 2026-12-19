@@ -228,7 +228,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
   - While comparing, clicking a thumbnail adds it to or removes it from the comparison.
   - The checkbox at the top right of a thumbnail selects the image for comparison.
   - The scroll wheel scrolls the strip sideways.
-  - Dragging a thumbnail to another app, such as Finder, Mail or Messages, hands it the image file. Finder copies it under its own name, also within the same disk; the original isn't moved. Let go over Arnuo's own window, it does nothing (it isn't opened as a file dropped from Finder would be). The image on the canvas can't be dragged out (a drag there pans).
+  - Dragging a thumbnail to another app, such as Finder, Mail or Messages, hands it the image file (for an image listed through a symbolic link, the file it points to). Finder copies it under its own name, also within the same disk; the original isn't moved. Let go over Arnuo's own window, it does nothing (it isn't opened as a file dropped from Finder would be). The image on the canvas can't be dragged out (a drag there pans).
 
 ## 8. Comparing
 
@@ -367,7 +367,7 @@ Prints the image in the rotated orientation, with its long side limited to 8192 
 - **Folder just moved:** If the folder was renamed or moved and Arnuo hasn't followed it yet, the image is moved to the Trash from the folder's new location.
 - **Replaced while confirming:** If another file takes the image's name while the confirmation is shown (e.g. another app saves over it), that file isn't moved. It's shown, and Arnuo asks again for it. This is checked on the disk, also before the folder is reread.
 - **Not available:** During a slideshow, while comparing and while editing.
-- **Undo (⌘Z):** Edit > Undo puts the image back where it was, as Finder's Put Back does, and shows it (in another folder, by opening it). If the open folder was renamed or moved since, the image goes back into it where it is now. Images moved one after another come back in the reverse order. Redo (⇧⌘Z) moves it to the Trash again, without asking; like Move to Trash, not during a slideshow, while comparing, while editing or while a sheet is shown (it beeps, and Redo stays available for afterwards). While a slideshow, a comparison, editing or a sheet is under way, the image is put back but not shown (listed if it's in the open folder; an image from another folder is only put back). Nothing is changed, and a warning is shown, if it's no longer in the Trash or another item has taken its name; Redo does nothing if the file at its name is no longer the same one.
+- **Undo (⌘Z):** Edit > Undo puts the image back where it was, as Finder's Put Back does, and shows it (in another folder, by opening it). If the open folder was renamed or moved since, the image goes back into it where it is now (on the same disk: a folder elsewhere isn't taken for it), and Redo moves it to the Trash from there. Images moved one after another come back in the reverse order. Redo (⇧⌘Z) moves it to the Trash again, without asking; like Move to Trash, not during a slideshow, while comparing or while a sheet is shown (it beeps, and Redo stays available for afterwards). While editing, Undo and Redo apply to the markup instead (§13), and both are left for afterwards. While a slideshow, a comparison or a sheet is under way, the image is put back but not shown (listed if it's in the open folder; an image from another folder is only put back). Nothing is changed, and a warning is shown, if it's no longer in the Trash or another item has taken its name; Redo does nothing if the file at its name is no longer the same one.
 
 ## 13. Editing
 
@@ -419,7 +419,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 - **Colors in the saved copy:** The colors are sRGB, and keep their look in photos in other color spaces (such as Display P3).
 - **Size:** 10 steps from 1 to 10 (4 by default).
 - **Colors:** Nine presets (black, white, gray, red, orange, yellow, green, blue and purple). The rainbow swatch opens the Colors panel to choose any color. The Colors panel closes when drawing starts.
-- **Erasing and undoing:** The eraser removes each stroke it touches. Undo removes the last stroke, and Clear All Markup removes all of them.
+- **Erasing and undoing:** The eraser removes each stroke it touches. Undo (also Edit > Undo, ⌘Z) removes the last stroke, and Clear All Markup removes all of them. Markup has no Redo: Edit > Redo is unavailable while editing.
 - **Pointer and interruptions:**
   - The pointer is a crosshair over the image, and returns to normal when the editor closes.
   - If a drag is interrupted, the stroke ends there and isn't joined to the next one.

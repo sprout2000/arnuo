@@ -640,6 +640,20 @@ final class ViewerModel: ObservableObject {
     /// The item's own file identifier, without following a symbolic link (fileIdentifier mixes in its target's),
     /// read afresh; nil if nothing is there, while a link that points nowhere still has one.
     /// Put Back compares it: a relative link moved to the Trash no longer reaches its target
+    /// A folder's identity: its volume and its file number there (a file number alone repeats across volumes, so a
+    /// folder on another disk could be taken for it)
+    struct FolderIdentity: Equatable {
+        let device: Int32
+        let inode: UInt64
+    }
+
+    /// The identity of the folder at that location, not following a symbolic link (nil if there's none)
+    nonisolated static func folderIdentity(of url: URL) -> FolderIdentity? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return nil }
+        return FolderIdentity(device: info.st_dev, inode: UInt64(info.st_ino))
+    }
+
     nonisolated static func itemIdentifier(of url: URL) -> UInt64? {
         (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
     }
@@ -995,7 +1009,7 @@ final class ViewerModel: ObservableObject {
         discardPendingReread()
         if let inTrash {
             registerPutBack(TrashedImage(original: location, inTrash: inTrash, identifier: identifier,
-                                         folder: Self.itemIdentifier(of: location.deletingLastPathComponent())))
+                                         folder: Self.folderIdentity(of: location.deletingLastPathComponent())))
         }
     }
 
@@ -1017,9 +1031,9 @@ final class ViewerModel: ObservableObject {
         var inTrash: URL
         /// Its file identifier when it was moved (a file at the Trash location with another one isn't the image)
         var identifier: UInt64?
-        /// Its folder's identifier when it was moved: if that's the watched folder, the image goes back to wherever
+        /// Its folder's identity when it was moved: if that's the watched folder, the image goes back to wherever
         /// the folder is now (renamed or moved meanwhile), not to the path it had
-        var folder: UInt64?
+        var folder: FolderIdentity?
     }
 
     /// The undo manager that Move to Trash registers with: the image window's, so Edit > Undo (⌘Z) puts the image
@@ -1030,6 +1044,10 @@ final class ViewerModel: ObservableObject {
 
     /// The image put back from the Trash, to show once the folder reread lists it
     var restoredImage: URL?
+
+    /// Takes Edit > Undo and Redo while editing (see `MarkupUndoResponder`). Kept here: the responder chain doesn't
+    /// keep it
+    lazy var markupUndoResponder = MarkupUndoResponder(model: self)
 
     /// Registers Undo for Move to Trash (Edit > Undo, ⌘Z). The action is named for apps that show it, although
     /// the Edit menu of a SwiftUI app keeps the plain title
@@ -1093,7 +1111,7 @@ final class ViewerModel: ObservableObject {
         // names its old path, which the image's path may also name
         if let folder = item.folder, let watched = watchedFolder {
             let now = movedFolderLocation() ?? watched
-            if Self.itemIdentifier(of: now) == folder {
+            if Self.folderIdentity(of: now) == folder {
                 // Its own URL while the folder is still there (as listed), otherwise in the folder's new location
                 if now.standardizedFileURL.path == folderPath { return (item.original, true) }
                 return (now.appendingPathComponent(item.original.lastPathComponent, isDirectory: false), true)
@@ -1170,13 +1188,15 @@ final class ViewerModel: ObservableObject {
             keepRedo(item)
             return
         }
-        guard let found = Self.itemIdentifier(of: item.original),
+        // Where it is now, as for Put Back (the folder may have been renamed or moved since)
+        let location = putBackLocation(of: item).url
+        guard let found = Self.itemIdentifier(of: location),
               item.identifier == nil || found == item.identifier else { return }
         callOffSlideshowStart()
         restoredImage = nil
         // As listed, if it is (the location may name a folder renamed meanwhile in another spelling)
-        let path = item.original.standardizedFileURL.path
-        trash(files.first { $0.standardizedFileURL.path == path } ?? item.original)
+        let path = location.standardizedFileURL.path
+        trash(files.first { $0.standardizedFileURL.path == path } ?? location)
     }
 
     /// Where a listed image of the watched folder is now, if the folder was renamed or moved and Arnuo hasn't followed

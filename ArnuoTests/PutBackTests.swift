@@ -199,7 +199,7 @@ struct PutBackTests {
         let watched = try #require(model.watchedFolder)
         let b = folder.file("b.png")
         let identifier = ViewerModel.itemIdentifier(of: b)
-        let folderIdentifier = ViewerModel.itemIdentifier(of: folder.url)
+        let folderIdentity = ViewerModel.folderIdentity(of: folder.url)
         try trashShownImage()
         let inTrash = try #require(FileManager.default.subpathsOfDirectory(atPath: trash.url.path)
             .first { $0.hasSuffix("b.png") }.map { trash.url.appendingPathComponent($0) })
@@ -208,7 +208,7 @@ struct PutBackTests {
         // Its old path spelled as the watched folder's, as in a folder outside /var (here the images are listed
         // as /private/var and the folder as /var, so they wouldn't be taken for each other)
         let item = ViewerModel.TrashedImage(original: watched.appendingPathComponent("b.png"), inTrash: inTrash,
-                                            identifier: identifier, folder: folderIdentifier)
+                                            identifier: identifier, folder: folderIdentity)
         // Before any reread has followed the move (in an undo group, as the Redo it registers needs one here)
         undoManager.beginUndoGrouping()
         model.putBack(item)
@@ -218,6 +218,44 @@ struct PutBackTests {
         try await waitUntil { currentName == "b.png" && folderName() == renamed.lastPathComponent }
         #expect(currentName == "b.png")
         #expect(folderName() == renamed.lastPathComponent)
+    }
+
+    @Test("Redo after the folder was renamed (and followed) moves the put-back image to the Trash from where it is now")
+    func redoAfterFolderRenamed() async throws {
+        try trashShownImage()
+        undoManager.undo()
+        try await waitUntil { currentName == "b.png" }
+        let renamed = try renameFolder()
+        defer { try? FileManager.default.moveItem(at: renamed, to: folder.url) }
+        model.relocateFolder(to: renamed)
+        try await waitUntil { folderName() == renamed.lastPathComponent }
+
+        #expect(undoManager.canRedo)
+        undoManager.redo()
+        #expect(!FileManager.default.fileExists(atPath: renamed.appendingPathComponent("b.png").path))
+        #expect(names == ["a.png", "c.png"])
+    }
+
+    @Test("A folder on another volume with the same file number isn't taken for the image's folder")
+    func folderOnOtherVolumeIsNotMatched() async throws {
+        let other = try TemporaryFolder()
+        let original = try other.writeImage("x.png")
+        let identifier = ViewerModel.itemIdentifier(of: original)
+        let place = trash.url.appendingPathComponent("x", isDirectory: true)
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        let inTrash = place.appendingPathComponent("x.png")
+        try FileManager.default.moveItem(at: original, to: inTrash)
+        // The watched folder's file number, on another volume
+        let watched = try #require(ViewerModel.folderIdentity(of: folder.url))
+        let item = ViewerModel.TrashedImage(
+            original: original, inTrash: inTrash, identifier: identifier,
+            folder: ViewerModel.FolderIdentity(device: watched.device &+ 1, inode: watched.inode))
+        undoManager.beginUndoGrouping()
+        model.putBack(item)
+        undoManager.endUndoGrouping()
+        #expect(FileManager.default.fileExists(atPath: original.path))
+        #expect(!FileManager.default.fileExists(atPath: folder.file("x.png").path))
+        model.close()
     }
 
     @Test("An image swiped to after Undo and before the reread isn't replaced by the one put back")

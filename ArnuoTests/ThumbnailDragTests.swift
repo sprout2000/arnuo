@@ -25,6 +25,22 @@ struct ThumbnailDragTests {
         #expect(loaded?.standardizedFileURL == url.standardizedFileURL)
     }
 
+    @Test("A thumbnail of an image listed through a symbolic link hands over the file it points to")
+    func linkHandsOverTarget() async throws {
+        let folder = try TemporaryFolder()
+        let target = try folder.writeImage("real.png")
+        let link = folder.url.appendingPathComponent("link.png")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "real.png")
+        let item = ThumbnailStrip.dragItem(for: link)
+        let loaded: URL? = await withCheckedContinuation { continuation in
+            _ = item.loadObject(ofClass: NSURL.self) { object, _ in
+                continuation.resume(returning: (object as? NSURL) as URL?)
+            }
+        }
+        #expect(loaded?.resolvingSymlinksInPath().path == target.resolvingSymlinksInPath().path)
+        #expect(loaded?.lastPathComponent == "real.png")
+    }
+
     @Test("A drop that comes with the mouse button's release in Arnuo's window is Arnuo's own drag; one from another app isn't")
     func ownDragIsToldApart() throws {
         let now = ProcessInfo.processInfo.systemUptime
