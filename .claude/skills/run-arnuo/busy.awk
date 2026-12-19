@@ -44,7 +44,10 @@ in_graph && /^Total number in stack/ { pop_to(0); in_graph = 0 }
     total = $1; t = $2; sub(/:$/, "", t); tid = t
     name = $0; sub(/^ *[0-9]+ Thread_[0-9]+:? */, "", name)
     sub(/^DispatchQueue_[0-9]+: */, "", name); sub(/  \((serial|concurrent)\)$/, "", name)
-    if (name ~ /com\.apple\.main-thread/) { main_tid = tid; main_total += total }
+    # The main thread is headed "DispatchQueue_1: com.apple.main-thread" while it ran only on the main
+    # queue, and "Main Thread   DispatchQueue_<multiple>" once it also ran other queues' blocks (such as
+    # Core Image work while drawing an SVG), so both are matched.
+    if (name ~ /com\.apple\.main-thread/ || name ~ /^Main Thread/) { main_tid = tid; main_total += total }
     seen[tid] = 1
     if (name != "" && index(names[tid], name) == 0) names[tid] = names[tid] (names[tid] == "" ? "" : " + ") name
     if (total > samples) samples = total
