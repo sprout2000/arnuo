@@ -98,6 +98,7 @@ extension ViewerModel {
     ///     up again here: opening an image from another folder meanwhile (the panel doesn't stop that) forgets rotations
     func saveResized(_ url: URL, listedThen: ListedFiles, quarterTurns: Int, width: Int, height: Int) {
         guard !isComparing, !isSlideshowRunning, !isEditing else { return }
+        let openedFor = url
         // If it's gone meanwhile (e.g. deleted, its disk ejected, or another file saved under its name), say so
         // rather than doing nothing or resizing another file to the size chosen for this one
         // (the list isn't changed here: the folder may just not have been reread yet)
@@ -108,8 +109,10 @@ extension ViewerModel {
         let maxPixel = max(width, height)
         // The rotation written into the file is the one the image is still shown with, only if it still has it: once
         // its rotation was forgotten (another folder opened meanwhile), saving over it shows the file as written,
-        // rather than turning it back by the turns it no longer has
-        let shownTurns: Int? = rotation(of: url) == quarterTurns ? quarterTurns : nil
+        // rather than turning it back by the turns it no longer has. Under either name: renamed meanwhile, its rotation
+        // stays under the name the panel was opened for until the folder is reread
+        let stillShown = rotation(of: url) == quarterTurns || rotation(of: openedFor) == quarterTurns
+        let shownTurns: Int? = stillShown ? quarterTurns : nil
         // Its save panel is modal too, so it's followed again once a destination is chosen
         presentSavePanel(for: url, size: (width, height), savedTurns: shownTurns, listedThen: listedFiles,
                          export: { source, destination, format in
