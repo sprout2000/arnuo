@@ -442,8 +442,8 @@ extension ViewerModel {
             return rotate(deep, quarterTurns: quarterTurns)
         }
         guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel) else { return nil }
-        // Formats ImageIO can't read (SVG, GIF and so on) aren't scaled down when loaded. With a size limit they're
-        // drawn at that size directly: drawing an SVG at its declared size first could need gigabytes, or fail
+        // Formats read with NSImage (SVG, GIF and so on) aren't scaled down when loaded: processingImage(maxPixel:)
+        // scales them (an SVG is drawn at the limit directly, as drawing it at its declared size could need gigabytes)
         let image: CGImage?
         if let maxPixel {
             image = decoded.processingImage(maxPixel: maxPixel)

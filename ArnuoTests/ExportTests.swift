@@ -205,8 +205,8 @@ struct ExportTests {
         #expect(CGImageDestinationFinalize(destination))
     }
 
-    @Test("A bitmap read with NSImage is drawn in full and then scaled down with high quality",
-          arguments: [("gif", 40), ("ico", 48), ("ico", 20)])
+    @Test("A bitmap read with NSImage is taken at full size and then scaled down with high quality",
+          arguments: [("gif", 40), ("ico", 48), ("ico", 20), ("ico", 10)])
     func scalesBitmapReadWithNSImageFromFullSize(ext: String, maxPixel: Int) throws {
         let folder = try TemporaryFolder()
         let source = folder.file("a.\(ext)")
@@ -221,10 +221,23 @@ struct ExportTests {
             try write([checker], as: .gif, to: source)
         }
         let full = try #require(CanvasView.decodeImage(at: source, maxPixel: nil)?.processingImage)
+        // An icon's largest image, whatever the screen's scale (asked for a small size, NSImage hands back the smaller one)
+        #expect(full.width == 64)
         let expected = try #require(ViewerModel.scaled(full, maxPixel: maxPixel))
         let image = try #require(ViewerModel.decodedImage(at: source, quarterTurns: 0, maxPixel: maxPixel))
         #expect(image.width == expected.width && image.height == expected.height)
         #expect(image.dataProvider?.data as Data? == expected.dataProvider?.data as Data?)
+    }
+
+    @Test("An SVG is drawn at exactly its size or the limit, not at the screen's scale")
+    func drawsSVGAtExactPixelSize() throws {
+        let folder = try TemporaryFolder()
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="10" height="10"/></svg>"#
+        let decoded = try #require(CanvasView.decodeImage(at: try folder.writeText("a.svg", svg), maxPixel: nil))
+        let full = try #require(decoded.processingImage)
+        #expect(full.width == 120 && full.height == 80)
+        let limited = try #require(decoded.processingImage(maxPixel: 60))
+        #expect(limited.width == 60 && limited.height == 40)
     }
 
     @Test("ICO is saved at the size of its largest image (the same as the Resize Image panel)")

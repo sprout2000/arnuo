@@ -68,21 +68,44 @@ extension CanvasView.DecodedImage {
     /// (for ICO and ICNS, the size of the largest image inside)
     var processingImage: CGImage? {
         if let cgImage { return cgImage }
-        var rect = CGRect(origin: .zero, size: size)
-        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        if isBitmap {
+            var rect = CGRect(origin: .zero, size: size)
+            return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        }
+        return drawn(width: max(1, Int(size.width.rounded())), height: max(1, Int(size.height.rounded())))
     }
 
     /// The CGImage used for processing, with its long side at most maxPixel.
-    /// Images read with NSImage are drawn at the smaller size directly (rather than drawing them in full first)
+    /// Bitmaps read with NSImage (GIF, ICO, ICNS) are taken at full size (an icon's largest image) and scaled down
+    /// with high quality: asked for a smaller size, NSImage hands back a smaller image of an icon, and which one
+    /// depends on the screen's scale. Vector images (SVG) are drawn at the smaller size directly (rather than
+    /// drawing them in full first, which could need gigabytes)
     func processingImage(maxPixel: Int) -> CGImage? {
         if let cgImage { return ViewerModel.scaled(cgImage, maxPixel: maxPixel) }
+        if isBitmap { return processingImage.flatMap { ViewerModel.scaled($0, maxPixel: maxPixel) } }
         let longest = max(size.width, size.height)
         let ratio = longest > CGFloat(maxPixel) ? CGFloat(maxPixel) / longest : 1
-        var rect = CGRect(x: 0, y: 0, width: max(1, (size.width * ratio).rounded()),
-                          height: max(1, (size.height * ratio).rounded()))
-        // NSImage may still hand back a larger image (e.g. an icon's larger size), so scale it down if needed
-        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
-            .flatMap { ViewerModel.scaled($0, maxPixel: maxPixel) }
+        return drawn(width: max(1, Int((size.width * ratio).rounded())),
+                     height: max(1, Int((size.height * ratio).rounded())))
+    }
+
+    /// Whether NSImage holds only bitmaps (GIF, ICO, ICNS), as opposed to a vector image (SVG)
+    private var isBitmap: Bool {
+        image.representations.allSatisfy { $0 is NSBitmapImageRep }
+    }
+
+    /// The image drawn into a bitmap of exactly this many pixels (in sRGB, with alpha).
+    /// NSImage's own cgImage(forProposedRect:) would draw a vector image at the screen's scale, twice as large on Retina
+    private func drawn(width: Int, height: Int) -> CGImage? {
+        guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height), from: .zero, operation: .copy, fraction: 1)
+        return context.makeImage()
     }
 }
 
