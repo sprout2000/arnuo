@@ -69,8 +69,8 @@ struct AnimatedImageTests {
         #expect(scaled.width == 16384)
     }
 
-    @Test("An animated GIF is read and played with ImageIO, repeating forever (also without a .gif extension)",
-          arguments: ["anim.gif", "anim.png"])
+    @Test("An animated GIF is read and played with ImageIO, repeating forever (also without a .gif extension, even one read with NSImage)",
+          arguments: ["anim.gif", "anim.png", "anim.ico", "anim.icns"])
     func animatedGIFIsPlayedWithImageIO(name: String) throws {
         let folder = try TemporaryFolder()
         let url = try writeGIF(folder.file(name), loopCount: 1)
