@@ -23,7 +23,11 @@ final class MarkupUndoResponder: NSResponder, NSUserInterfaceValidations {
     /// up the chain after the window appears (putting its hosting controller after the content view), so a place
     /// taken earlier is lost. The caller keeps it: a responder doesn't keep the next one
     func install(in window: NSWindow) {
-        guard var last: NSResponder = window.contentView else { return }
+        guard let content = window.contentView else { return }
+        // Undo and Redo start at the first responder: if that's the window itself (nothing in it took focus yet),
+        // they'd reach the window before this. The content view takes focus then, so they pass here first
+        if window.firstResponder === window { window.makeFirstResponder(content) }
+        var last: NSResponder = content
         while let next = last.nextResponder, next !== window {
             if next === self { return }   // Already there
             last = next
@@ -33,6 +37,9 @@ final class MarkupUndoResponder: NSResponder, NSUserInterfaceValidations {
     }
 
     private var session: EditSession? { model?.editSession }
+    /// The session while its edits can be changed: not while the edited copy is being saved (the editor is
+    /// disabled then)
+    private var editableSession: EditSession? { session.flatMap { $0.isSaving ? nil : $0 } }
 
     /// Answers Undo and Redo only while editing
     override func responds(to aSelector: Selector!) -> Bool {
@@ -41,14 +48,15 @@ final class MarkupUndoResponder: NSResponder, NSUserInterfaceValidations {
     }
 
     @objc func undo(_ sender: Any?) {
-        session?.undoStroke()
+        guard let session = editableSession else { return }
+        session.undoStroke()
     }
 
     /// Markup has no Redo: nothing to do (and the menu item is disabled)
     @objc func redo(_ sender: Any?) {}
 
     func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        guard let session else { return false }
+        guard let session = editableSession else { return false }
         switch item.action {
         case Self.undo:
             // A stroke whose drag didn't end counts too, as for the editor's Undo button

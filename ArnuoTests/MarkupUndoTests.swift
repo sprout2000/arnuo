@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import Arnuo
 
@@ -75,6 +76,52 @@ struct MarkupUndoTests {
         #expect(content.tryToPerform(Self.undo, with: nil))
         #expect(session.settings.strokes.isEmpty)
         #expect(!marker.undone)
+    }
+
+    @Test("With the window itself as first responder (nothing focused yet), Undo while editing still reaches the markup")
+    func windowAsFirstResponder() throws {
+        let folder = try TemporaryFolder()
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled],
+                              backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Color.clear)
+        window.makeFirstResponder(nil)
+        #expect(window.firstResponder === window)
+
+        let marker = Box()
+        window.undoManager?.registerUndo(withTarget: marker) { $0.undone = true }
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        session.settings.strokes = [MarkupStroke(tool: .pen, color: RGBColor(red: 1, green: 0, blue: 0), width: 0.01,
+                                                 points: [CGPoint(x: 0.5, y: 0.5)])]
+        model.editSession = session
+        let responder = MarkupUndoResponder(model: model)
+        responder.install(in: window)
+        // Undo goes along the chain from the first responder, as the menu sends it
+        let start = try #require(window.firstResponder)
+        #expect(start !== window)
+        #expect(start.tryToPerform(Self.undo, with: nil))
+        #expect(session.settings.strokes.isEmpty)
+        #expect(!marker.undone)
+    }
+
+    @Test("While the edited copy is being saved, Undo doesn't remove strokes (the editor is disabled then)")
+    func noUndoWhileSaving() throws {
+        let folder = try TemporaryFolder()
+        let model = ViewerModel()
+        model.addsToRecentDocuments = false
+        let session = EditSession(url: try folder.writeImage("a.png"), quarterTurns: 0)
+        session.settings.strokes = [MarkupStroke(tool: .pen, color: RGBColor(red: 1, green: 0, blue: 0), width: 0.01,
+                                                 points: [CGPoint(x: 0.5, y: 0.5)])]
+        model.editSession = session
+        let responder = MarkupUndoResponder(model: model)
+        session.isSaving = true
+        #expect(!responder.validateUserInterfaceItem(Item(Self.undo)))
+        responder.undo(nil)
+        #expect(session.settings.strokes.count == 1)
+        session.isSaving = false
+        #expect(responder.validateUserInterfaceItem(Item(Self.undo)))
     }
 
     private final class Box { var undone = false }
