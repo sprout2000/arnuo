@@ -94,9 +94,17 @@ extension CanvasView.DecodedImage {
         image.representations.allSatisfy { $0 is NSBitmapImageRep }
     }
 
-    /// The image drawn into a bitmap of exactly this many pixels (in sRGB, with alpha).
-    /// NSImage's own cgImage(forProposedRect:) would draw a vector image at the screen's scale, twice as large on Retina
+    /// The image drawn into a bitmap of exactly this many pixels
     private func drawn(width: Int, height: Int) -> CGImage? {
+        image.drawnBitmap(width: width, height: height)
+    }
+}
+
+extension NSImage {
+    /// The image drawn into a bitmap of exactly this many pixels (in sRGB, with alpha). For vector images (SVG, PDF):
+    /// NSImage's own cgImage(forProposedRect:) takes the rect as points and draws them at the screen's scale, twice
+    /// as large on Retina
+    nonisolated func drawnBitmap(width: Int, height: Int) -> CGImage? {
         guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
@@ -104,7 +112,7 @@ extension CanvasView.DecodedImage {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height), from: .zero, operation: .copy, fraction: 1)
+        draw(in: CGRect(x: 0, y: 0, width: width, height: height), from: .zero, operation: .copy, fraction: 1)
         return context.makeImage()
     }
 }

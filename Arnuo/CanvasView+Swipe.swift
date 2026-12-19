@@ -333,9 +333,14 @@ extension CanvasView {
         let size = image.size
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return nil }
         let ratio = min(1, maxPixel / max(size.width, size.height))
-        var rect = CGRect(x: 0, y: 0, width: max(1, (size.width * ratio).rounded()),
-                          height: max(1, (size.height * ratio).rounded()))
+        let width = max(1, (size.width * ratio).rounded()), height = max(1, (size.height * ratio).rounded())
+        // A vector image is drawn at exactly that many pixels (cgImage(forProposedRect:) would draw it at the
+        // screen's scale, twice as large on Retina)
+        if !image.representations.allSatisfy({ $0 is NSBitmapImageRep }) {
+            return image.drawnBitmap(width: Int(width), height: Int(height))
+        }
         // NSImage may still hand back a larger bitmap it already has; that one costs nothing to draw
+        var rect = CGRect(x: 0, y: 0, width: width, height: height)
         return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
     }
 

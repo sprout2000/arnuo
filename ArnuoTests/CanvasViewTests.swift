@@ -44,6 +44,33 @@ struct CanvasViewTests {
 
     private func isClose(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.0001 }
 
+    @Test("An SVG is drawn on the layer at exactly the displayed pixels, at most the texture limit",
+          arguments: [(1000, 1000), (40000, CanvasView.maxTextureLength)])
+    func drawsSVGAtDisplayedPixels(width: Int, expected: Int) async throws {
+        let folder = try TemporaryFolder()
+        // Red in the top-left quarter only
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="2000"><rect width="2000" height="1000" fill="red"/></svg>"#
+        let url = try folder.writeText("a.svg", svg)
+        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
+        canvas.source = .init(url: url, modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(canvas.hasImage)
+        // pixelSize already has the screen's scale: it isn't applied again (twice as large on Retina).
+        // Zoomed far in, it's capped at the texture limit
+        let shown = try #require(canvas.layerContents(pixelSize: CGSize(width: width, height: width / 2)))
+        #expect(shown.width == expected && shown.height == expected / 2)
+        // Upright: red at the top left, not at the bottom left
+        let context = try #require(CGContext(data: nil, width: 4, height: 2, bitsPerComponent: 8, bytesPerRow: 16,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(shown, in: CGRect(x: 0, y: 0, width: 4, height: 2))
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        #expect(pixels[0] > 200 && pixels[3] > 200)            // Top row, left: red and opaque
+        #expect(pixels[16 + 3] < 50)                              // Bottom row, left: transparent
+    }
+
     // MARK: - Fit to window
 
     @Test("After loading, shows the image fitted to the window and reports the scale range")
