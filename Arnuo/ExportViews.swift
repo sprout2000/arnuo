@@ -82,6 +82,8 @@ struct ResizeView: View {
     @State private var url: URL?
     /// The listed images when the panel was opened (to find the image again if it's renamed while the panel is open)
     @State private var listedThen = ListedFiles(files: [], identifiers: [:])
+    /// The on-screen rotation when the panel was opened (the original size and the chosen size include it)
+    @State private var quarterTurns = 0
     /// The original size (pixels, with the EXIF orientation and the on-screen rotation applied)
     @State private var original: (width: Int, height: Int) = (0, 0)
     @State private var width = 0
@@ -159,8 +161,10 @@ struct ResizeView: View {
                     dismiss()
                     // Close the panel before showing the save dialog
                     let listedThen = listedThen
+                    let quarterTurns = quarterTurns
                     DispatchQueue.main.async {
-                        model.saveResized(url, listedThen: listedThen, width: size.0, height: size.1)
+                        model.saveResized(url, listedThen: listedThen, quarterTurns: quarterTurns,
+                                          width: size.0, height: size.1)
                     }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -172,6 +176,7 @@ struct ResizeView: View {
         .onAppear {
             url = model.currentURL
             listedThen = model.listedFiles
+            quarterTurns = model.currentRotation
             guard let size = model.currentExportSize else { return }
             original = size
             width = size.width
