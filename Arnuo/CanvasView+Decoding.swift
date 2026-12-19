@@ -33,15 +33,13 @@ extension CanvasView {
     /// Photos are read with ImageIO with the EXIF orientation applied (so portrait photos aren't stretched).
     /// ImageIO's primary image is read, not the first one: a HEIF file may store other images before it.
     /// With maxPixel, an image larger than that is read scaled down so its long side is that size.
-    /// An animated GIF (its first frame; it's played with ImageIO, like APNG), SVG (ImageIO can't handle it)
-    /// and ICO/ICNS (NSImage picks the best of several sizes) are read with NSImage (not scaled down)
+    /// GIF (still or animated) is read like other formats: an animated one's first frame scaled like a photo, and its
+    /// frames played with ImageIO like APNG. SVG (ImageIO can't handle it) and ICO/ICNS (NSImage picks the best of
+    /// several sizes) are read with NSImage (not scaled down)
     nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
         let ext = url.pathExtension.lowercased()
-        // Opened once: an animated GIF falls through to NSImage below and uses it again
-        let source = ImageFormat.decodedWithNSImage.contains(ext) ? nil : CGImageSourceCreateWithURL(url as CFURL, nil)
-        if let source,
-           // An animated GIF without a .gif extension is read with NSImage too, so it plays the same way as other GIFs
-           !isAnimatedGIF(source),
+        if !ImageFormat.decodedWithNSImage.contains(ext),
+           let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
@@ -86,16 +84,7 @@ extension CanvasView {
         // A size that can't be read (a broken SVG's infinite or zero size) can't be shown
         guard let pixels = ImageSize.representationsSize(of: img) else { return nil }
         let size = CGSize(width: pixels.width, height: pixels.height)
-        var decoded = DecodedImage(image: img, size: size, isReduced: false,
-                                   loadedPixelLength: max(size.width, size.height))
-        // An animated GIF (whatever its extension) is played like APNG, its frames decoded in the background
-        // (AnimationFrameDecoder). It repeats forever, as before, whatever the file says (loopCount stays nil)
-        if let source = source ?? CGImageSourceCreateWithURL(url as CFURL, nil), isAnimatedGIF(source) {
-            decoded.isAnimated = true
-            decoded.frameCount = CGImageSourceGetCount(source)
-            decoded.frameDurations = AnimationFrameDecoder.frameDurations(source)
-        }
-        return decoded
+        return DecodedImage(image: img, size: size, isReduced: false, loadedPixelLength: max(size.width, size.height))
     }
 
     /// A primary image that isn't the file's first, read whole, turned to its EXIF orientation and scaled so its long
@@ -169,16 +158,11 @@ extension CanvasView {
         return count > 0 ? count : nil
     }
 
-    /// Whether it has two or more frames in a format read with ImageIO whose frames it steps through (APNG, animated WebP).
-    /// Animated GIFs are read with NSImage, whatever their extension (see isAnimatedGIF)
+    /// Whether it has two or more frames in a format whose frames ImageIO steps through (GIF, APNG, animated WebP),
+    /// judged by the content, whatever the file's extension
     nonisolated static func hasAnimationFrames(_ source: CGImageSource) -> Bool {
         guard CGImageSourceGetCount(source) > 1, let type = CGImageSourceGetType(source) as String? else { return false }
-        return [UTType.png, .webP].contains { $0.identifier == type }
-    }
-
-    /// Whether it's a GIF with two or more frames (whatever the file's extension)
-    nonisolated static func isAnimatedGIF(_ source: CGImageSource) -> Bool {
-        CGImageSourceGetType(source) as String? == UTType.gif.identifier && CGImageSourceGetCount(source) > 1
+        return [UTType.gif, .png, .webP].contains { $0.identifier == type }
     }
 
     /// The minimum long side, in pixels, of an image used as a RAW preview
