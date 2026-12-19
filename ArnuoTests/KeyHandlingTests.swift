@@ -14,6 +14,8 @@ struct KeyHandlingTests {
     private let left: UInt16 = 123
     private let right: UInt16 = 124
     private let delete: UInt16 = 51
+    private let home: UInt16 = 115
+    private let end: UInt16 = 119
 
     /// Prepares a folder with five images, a.png to e.png, and opens c.png
     init() throws {
@@ -64,6 +66,57 @@ struct KeyHandlingTests {
         #expect(press(right, nil, .command))
         #expect(currentName == "d.png")
         #expect(press(left, nil, .command))
+        #expect(currentName == "c.png")
+    }
+
+    @Test("Home and End move to the first and last image, and are handled at either end too")
+    func homeAndEnd() {
+        #expect(press(home))
+        #expect(currentName == "a.png")
+        #expect(press(home))   // Already at the first image: handled, nothing changes
+        #expect(currentName == "a.png")
+        #expect(press(end))
+        #expect(currentName == "e.png")
+        #expect(press(end))
+        #expect(currentName == "e.png")
+    }
+
+    @Test("Home and End also work when zoomed in (they don't pan)")
+    func homeAndEndWhenZoomedIn() async throws {
+        let canvas = CanvasView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+        model.canvas = canvas
+        canvas.source = .init(url: url("c.png"), modified: nil)
+        for _ in 0..<250 where !canvas.hasImage {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        canvas.zoom(by: 3, animated: false)
+        #expect(!canvas.isFittedOrReturningToFit)
+        #expect(press(end))
+        #expect(currentName == "e.png")
+    }
+
+    @Test("While comparing, Home and End don't move (handled, as ← and → are)")
+    func homeAndEndWhileComparing() {
+        model.toggleCompare(url("a.png"))
+        #expect(press(home))
+        #expect(press(end))
+        #expect(currentName == "c.png")
+        #expect(model.isComparing)
+    }
+
+    @Test("While editing, Home and End are left to the editor")
+    func homeAndEndWhileEditing() {
+        model.startEditing()
+        #expect(!press(home))
+        #expect(!press(end))
+        #expect(currentName == "c.png")
+    }
+
+    @Test("Home and End with ⌘, ⌥ or ⌃ are passed on")
+    func homeAndEndWithModifiersArePassedOn() {
+        #expect(!press(home, nil, .command))
+        #expect(!press(end, nil, .option))
+        #expect(!press(end, nil, .control))
         #expect(currentName == "c.png")
     }
 

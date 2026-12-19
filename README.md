@@ -45,6 +45,8 @@ _Arnuo_ is signed and notarized by Apple. The first time you open it, macOS asks
 | :---------------------------------------------------------------------: | :------------------------------------------------- |
 | <kbd>J</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Cmd</kbd>+<kbd>→</kbd> | Next Image                                         |
 | <kbd>K</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> | Previous Image                                     |
+|               <kbd>Home</kbd> (<kbd>Fn</kbd>+<kbd>←</kbd>)              | First Image                                        |
+|               <kbd>End</kbd> (<kbd>Fn</kbd>+<kbd>→</kbd>)               | Last Image                                         |
 |                       <kbd>←</kbd>, <kbd>→</kbd>                        | Previous / Next Image, or Pan When Zoomed In       |
 |                       <kbd>↑</kbd>, <kbd>↓</kbd>                        | Pan When Zoomed In                                 |
 |                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                            |

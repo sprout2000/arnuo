@@ -121,6 +121,15 @@ extension ViewerModel {
             return true
         }
 
+        // Home / End: the first or last image (fn-← / fn-→ on keyboards without these keys).
+        // They go by the list's order, not the screen, so they aren't swapped in right-to-left languages,
+        // and they work whether or not the image is zoomed in
+        switch event.keyCode {
+        case 115: first(); return true   // Home
+        case 119: last(); return true    // End
+        default: break
+        }
+
         // ← / →: when fitted to the window there's nothing to pan, so switch to the previous or next image
         // (when zoomed in, pan as before; during a slideshow, previous / next ignore it)
         // (in right-to-left languages, ← is next and → is previous, following the screen layout)

@@ -718,6 +718,35 @@ final class ViewerModel: ObservableObject {
         if step(-1) { closeExif() }
     }
 
+    /// Moves to the first image in the list (Home). The same conditions as Previous apply
+    func first() {
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
+        if jump(to: 0) { closeExif() }
+    }
+
+    /// Moves to the last image in the list (End). The same conditions as Next apply
+    func last() {
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
+        if jump(to: files.count - 1) { closeExif() }
+    }
+
+    /// Moves to an end of the list. false if there's no image or it's already shown.
+    /// A missing image found there is skipped inward (toward the other end), as nothing lies beyond an end
+    private func jump(to target: Int) -> Bool {
+        guard let current = index, files.indices.contains(target), target != current else { return false }
+        let direction = target > current ? 1 : -1
+        // The first image is skipped forward if missing, and the last one backward
+        lastStepDirection = target == 0 ? 1 : -1
+        // Holding Home or End repeats the key: switch right away, as when stepping through with a held key
+        if isNavigationKeyRepeat {
+            canvas?.cancelTransition()
+        } else {
+            canvas?.prepareSlide(direction: direction)
+        }
+        index = target
+        return true
+    }
+
     /// Whether there's a next image (false at the last image; it doesn't loop within the folder)
     var canGoNext: Bool {
         guard !isComparing, !isEditing, let index else { return false }

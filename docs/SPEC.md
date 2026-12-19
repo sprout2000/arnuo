@@ -191,13 +191,14 @@ When the folder is reread (after a change, or when Arnuo becomes the active app)
 ### 5.5 Moving Between Images
 
 - **Moving:** Moves to the previous or next image. It doesn't wrap from the last image to the first (except in a slideshow).
+- **First and last image:** Home and End (fn-← and fn-→ on keyboards without them), or First Image and Last Image in the Image menu, move to the first or last image in the list. They work when zoomed in too, and aren't swapped in right-to-left languages. Not available during a slideshow, while comparing or while editing.
 - **Transition:** Chosen in Settings:
   - None
   - Slide: 0.25 seconds. A two-finger swipe on a trackpad also moves between images (not while the next image is still loading).
   - With Reduce Motion on in System Settings, Slide is shown as a crossfade. After a swipe, the slide continues from where the fingers lifted.
   - Crossfade: the default.
 - **Holding a key:** When a held key repeats, images are switched without the transition.
-- **Missing images:** If the image to move to is missing, it's removed from the list and the next image in the same direction (forward or backward) is shown.
+- **Missing images:** If the image to move to is missing, it's removed from the list and the next image in the same direction (forward or backward) is shown. A missing first image is skipped forward, and a missing last image backward.
 
 ## 6. Folder Watching
 
@@ -479,6 +480,8 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | :-- | :-- |
 | J, ⌃N, ⌘→ | Next image |
 | K, ⌃P, ⌘← | Previous image |
+| Home (fn-←) | First image |
+| End (fn-→) | Last image |
 | ←, → | Previous or next image when fitted to the window (also while Fit to Window is animating back to it); pan when zoomed in |
 | ↑, ↓ | Pan when zoomed in (hold Shift to pan faster) |
 | +, I | Zoom in |
