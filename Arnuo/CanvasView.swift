@@ -981,7 +981,12 @@ final class CanvasView: NSView {
             let size = scale == 1 ? CGSize(width: w, height: h)
                 : CGSize(width: max(1, (w * scale + 1e-6).rounded(.down)), height: max(1, (h * scale + 1e-6).rounded(.down)))
             if let cached = vectorContents {
-                if cached.pixelSize == size { return cached.image }
+                if cached.pixelSize == size {
+                    // Back at the drawn size (e.g. zoomed and returned before it settled): the settle is used up,
+                    // so the next size change is stretched first rather than drawn at once
+                    isVectorSizeSettled = false
+                    return cached.image
+                }
                 // While the size keeps changing (zooming, pinching, resizing the window), stretch the last drawing
                 // and draw it again once the size settles: drawing the whole SVG for every frame is far too slow
                 if !isVectorSizeSettled {

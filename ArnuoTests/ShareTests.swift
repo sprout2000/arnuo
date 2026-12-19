@@ -99,6 +99,21 @@ struct ShareTests {
         #expect(ViewerModel.makeRotatedCopy(of: url, quarterTurns: 1, in: out.url) == nil)
     }
 
+    @Test("A share copy that can't be made leaves no empty folder behind")
+    func failedShareCopyRemovesItsFolder() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeText("fake.png", "not an image")
+        let out = try TemporaryFolder()
+        let shareFolder = out.url.appendingPathComponent("copy", isDirectory: true)
+
+        #expect(ViewerModel.makeShareCopy(of: url, quarterTurns: 1, in: shareFolder) == nil)
+        #expect(!FileManager.default.fileExists(atPath: shareFolder.path))
+        // A copy that can be made stays in its folder
+        let image = try folder.writeImage("a.png", width: 40, height: 20)
+        let copy = try #require(ViewerModel.makeShareCopy(of: image, quarterTurns: 1, in: shareFolder))
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+    }
+
     // MARK: - The file to share
 
     @Test("Without an open image, there's nothing to share")
