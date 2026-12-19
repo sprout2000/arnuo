@@ -1227,7 +1227,7 @@ final class ViewerModel: ObservableObject {
             // The original's version is read before copying, so a rewrite during the copy makes it look out of date
             let (made, source) = await Task.detached(priority: .medium) {
                 let source = SourceVersion.of(key.url)
-                return (ViewerModel.makeRotatedCopy(of: key.url, quarterTurns: key.quarterTurns, in: folder) ?? key.url,
+                return (ViewerModel.makeShareCopy(of: key.url, quarterTurns: key.quarterTurns, in: folder) ?? key.url,
                         source)
             }.value
             guard let self else { return }
@@ -1240,6 +1240,15 @@ final class ViewerModel: ObservableObject {
             self.shareFiles[key] = made
             self.shareFileSources[key] = source
         }
+    }
+
+    /// Makes the rotated copy to share in a folder of its own, and removes that folder if the copy fails
+    /// (the original is shared instead, and nothing else would remove the folder until the next launch)
+    /// (internal so tests can use it)
+    nonisolated static func makeShareCopy(of url: URL, quarterTurns: Int, in folder: URL) -> URL? {
+        if let copy = makeRotatedCopy(of: url, quarterTurns: quarterTurns, in: folder) { return copy }
+        try? FileManager.default.removeItem(at: folder)
+        return nil
     }
 
     /// Makes a rotated copy in folder.

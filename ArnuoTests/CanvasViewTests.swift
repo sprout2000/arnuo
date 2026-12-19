@@ -66,6 +66,25 @@ struct CanvasViewTests {
         #expect(pixels[16 + 3] < 50)                              // Bottom row, left: transparent
     }
 
+    @Test("An SVG back at its drawn size before the redraw doesn't skip stretching on the next size change")
+    func svgRedrawWaitsAfterReturningToDrawnSize() async throws {
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="red"/></svg>"#
+        let fixture = try await makeCanvas(write: { try $0.writeText("a.svg", svg) })
+        let canvas = fixture.canvas
+        let small = CGSize(width: 100, height: 50), large = CGSize(width: 200, height: 100)
+        #expect(canvas.layerContents(pixelSize: small)?.width == 100)
+        // Zooming: the last drawing is stretched until the size settles
+        #expect(canvas.layerContents(pixelSize: large)?.width == 100)
+        try await Task.sleep(for: .milliseconds(300))
+        // Back at the drawn size when it settles: nothing to draw
+        #expect(canvas.layerContents(pixelSize: small)?.width == 100)
+        // The next zoom is stretched again rather than drawn in full on its first frame
+        #expect(canvas.layerContents(pixelSize: large)?.width == 100)
+        // and drawn at its size once it settles
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(canvas.layerContents(pixelSize: large)?.width == 200)
+    }
+
     // MARK: - Fit to window
 
     @Test("After loading, shows the image fitted to the window and reports the scale range")
