@@ -1053,17 +1053,14 @@ final class ViewerModel: ObservableObject {
         }
         // Another file has taken its name meanwhile: don't replace it
         // (a link there that points nowhere counts too, so this asks for the item itself)
-        // That may be for now (the other item can be moved away), so Undo stays available
         if Self.itemIdentifier(of: item.original) != nil {
             refuse(String(localized: "Another item with the same name is already in its folder."))
-            keepRefused(undo: true, item)
             return
         }
         do {
             try FileManager.default.moveItem(at: item.inTrash, to: item.original)
         } catch {
             refuse(error.localizedDescription)
-            keepRefused(undo: true, item)
             return
         }
         // Redo moves it to the Trash again (registered while undoing, so it goes on the redo stack)
@@ -1097,43 +1094,27 @@ final class ViewerModel: ObservableObject {
         registerTrashUndo { $0.trashAgain(item) }
     }
 
-    /// How many refused Undos and Redos are waiting to be put back on their stacks (see `keepRefused`). Counts, not
-    /// flags: two can be refused before the first is put back (⌘Z or ⇧⌘Z pressed twice while the main thread was busy)
-    private var pendingKeptUndos = 0
+    /// How many Redos refused for now are waiting to be put back on the redo stack (see `keepRedo`). A count, not a
+    /// flag: two Redos can be refused before the first is put back (⇧⌘Z pressed twice while the main thread was busy)
     private var pendingKeptRedos = 0
 
-    /// Puts a refused Undo (Put Back) or Redo (Move to Trash again) back on its stack, so it can still be chosen once
-    /// what stopped it is over (UndoManager took it off its stack before calling it). An action registered here goes on
-    /// the other stack (during Undo, registrations go on the redo stack, and the other way round); it's carried out
-    /// right after this Undo or Redo has finished, and registers the refused action again: the other stack is left as
-    /// it was, and the refused action is back
-    private func keepRefused(undo: Bool, _ item: TrashedImage) {
-        let pending: ReferenceWritableKeyPath<ViewerModel, Int> = undo ? \.pendingKeptUndos : \.pendingKeptRedos
+    /// Puts a Redo refused for now back on the redo stack, so it can still be chosen once the slideshow, comparison,
+    /// editing or sheet is over (UndoManager took it off the stack before calling it). An undo action registered here
+    /// (during Redo, registrations go on the undo stack) registers the Redo again when it's undone, and it's undone
+    /// right after this Redo has finished: the undo stack is left as it was, and the Redo is back
+    private func keepRedo(_ item: TrashedImage) {
         guard let undoManager = trashUndoManager, registerTrashUndo({ model in
-            model[keyPath: pending] = max(0, model[keyPath: pending] - 1)
-            if undo { model.registerPutBack(item) } else { model.registerTrashAgain(item) }
+            model.pendingKeptRedos = max(0, model.pendingKeptRedos - 1)
+            model.registerTrashAgain(item)
         }) else { return }
-        self[keyPath: pending] += 1
+        pendingKeptRedos += 1
         DispatchQueue.main.async { [weak self, weak undoManager] in
-            MainActor.assumeIsolated { self?.carryOutKept(undo: undo, with: undoManager) }
-        }
-    }
-
-    /// Carries out one action registered by `keepRefused`, the latest first, so the refused actions go back on their
-    /// stack in their order (nothing else is registered in between, on the main queue). Waits while an Undo or Redo is
-    /// still under way: a warning shown as a window of its own (with a sheet already open) runs the main queue meanwhile
-    private func carryOutKept(undo: Bool, with undoManager: UndoManager?) {
-        guard let undoManager, (undo ? pendingKeptUndos : pendingKeptRedos) > 0 else { return }
-        if undoManager.isUndoing || undoManager.isRedoing {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak undoManager] in
-                MainActor.assumeIsolated { self?.carryOutKept(undo: undo, with: undoManager) }
+            MainActor.assumeIsolated {
+                // Each block undoes one of the actions registered here, the latest first, so the refused Redos go
+                // back on the redo stack in their order (nothing else is registered in between, on the main queue)
+                guard let self, self.pendingKeptRedos > 0, let undoManager, undoManager.canUndo else { return }
+                undoManager.undo()
             }
-            return
-        }
-        if undo {
-            if undoManager.canRedo { undoManager.redo() }
-        } else if undoManager.canUndo {
-            undoManager.undo()
         }
     }
 
@@ -1144,7 +1125,7 @@ final class ViewerModel: ObservableObject {
     func trashAgain(_ item: TrashedImage) {
         guard canChangeShownImage else {
             NSSound.beep()
-            keepRefused(undo: false, item)
+            keepRedo(item)
             return
         }
         guard let found = Self.itemIdentifier(of: item.original),
