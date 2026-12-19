@@ -45,15 +45,15 @@ struct CanvasViewTests {
 
     private func isClose(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) < 0.0001 }
 
-    @Test("An SVG is drawn on the layer at exactly the displayed pixels, at most the texture limit",
-          arguments: [(1000, 1000), (40000, CanvasView.maxTextureLength)])
+    @Test("An SVG is drawn on the layer at exactly the displayed pixels, at most the texture limit and maxVectorPixels",
+          arguments: [(1000, 1000), (8000, 8000), (40000, 11585)])
     func drawsSVGAtDisplayedPixels(width: Int, expected: Int) async throws {
         // Red in the top-left quarter only
         let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="2000"><rect width="2000" height="1000" fill="red"/></svg>"#
         let fixture = try await makeCanvas(write: { try $0.writeText("a.svg", svg) })
         let canvas = fixture.canvas
         // pixelSize already has the screen's scale: it isn't applied again (twice as large on Retina).
-        // Zoomed far in, it's capped at the texture limit
+        // Zoomed far in, it's capped at the texture limit and maxVectorPixels (64 MP) in all
         let shown = try #require(canvas.layerContents(pixelSize: CGSize(width: width, height: width / 2)))
         #expect(shown.width == expected && shown.height == expected / 2)
         // Upright: red at the top left, not at the bottom left

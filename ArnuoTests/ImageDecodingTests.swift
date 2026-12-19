@@ -96,11 +96,16 @@ struct ImageDecodingTests {
         #expect(max(thumbnail.size.width, thumbnail.size.height) <= Thumbnailer.defaultMaxPixel)
     }
 
-    @Test("Images read with NSImage (such as GIF) are made at most the asked size for processing (the editor's preview)")
-    func processingImageIsLimited() throws {
+    @Test("A still GIF is read scaled down with ImageIO like a photo (not at full size with NSImage)")
+    func stillGIFIsScaledDown() throws {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("big.gif", width: 3000, height: 1000, type: .gif)
         let decoded = try #require(CanvasView.decodeImage(at: url, maxPixel: 2048))
+        // Decoded here (in the background), at the limit, with its full size kept for zooming
+        let loaded = try #require(decoded.cgImage)
+        #expect(loaded.width == 2048)
+        #expect(decoded.isReduced && decoded.size == CGSize(width: 3000, height: 1000))
+        #expect(!decoded.isAnimated)
         let image = try #require(decoded.processingImage(maxPixel: 2048))
         #expect(image.width == 2048)
         #expect(abs(image.height - 683) <= 1)

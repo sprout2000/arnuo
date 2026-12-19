@@ -280,7 +280,7 @@ extension CanvasView {
             swipe.neighborPreviews[direction] = nil
             // If prefetched with ImageIO, use that bitmap (more detailed than the thumbnail). The file identifier may
             // have become known after it was prefetched; only two known, different identifiers are another file.
-            // An image read with NSImage (SVG, GIF, ICO, ICNS) isn't used: it would have to be drawn first, at its full
+            // An image read with NSImage (SVG, ICO, ICNS, an animated GIF) isn't used: it would have to be drawn first, at its full
             // size on the main thread (hundreds of megabytes for an SVG with a large viewBox), or on another thread while
             // the canvas may draw the same NSImage. Its thumbnail is used instead, like any image not prefetched
             if let decoded = decodedCache.first(where: { key, value in

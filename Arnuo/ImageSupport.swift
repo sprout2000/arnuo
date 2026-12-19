@@ -59,16 +59,16 @@ enum ImageSize {
 /// Image formats grouped by extension
 enum ImageFormat {
     /// Formats read with NSImage instead of ImageIO.
-    /// GIF is shown at its own size (an animated one is played with ImageIO), SVG can't be handled by ImageIO,
-    /// and for ICO and ICNS NSImage picks the right one of the sizes inside
-    nonisolated static let decodedWithNSImage: Set<String> = ["gif", "svg", "ico", "icns"]
+    /// SVG can't be handled by ImageIO, and for ICO and ICNS NSImage picks the right one of the sizes inside.
+    /// (An animated GIF is read with NSImage too, whatever its extension: see CanvasView.decodeImage)
+    nonisolated static let decodedWithNSImage: Set<String> = ["svg", "ico", "icns"]
     /// Formats with images of several sizes in one file (icons)
     nonisolated static let multiSizeIcon: Set<String> = ["ico", "icns"]
 }
 
 extension CanvasView.DecodedImage {
     /// The CGImage used for processing (saving, copying, editing and so on).
-    /// Images read with ImageIO are used as is; those read with NSImage (GIF, SVG, ICO, ICNS) are drawn at their actual size
+    /// Images read with ImageIO are used as is; those read with NSImage (SVG, ICO, ICNS, an animated GIF) are drawn at their actual size
     /// (for ICO and ICNS, the size of the largest image inside)
     var processingImage: CGImage? {
         if let cgImage { return cgImage }
@@ -77,7 +77,7 @@ extension CanvasView.DecodedImage {
     }
 
     /// The CGImage used for processing, with its long side at most maxPixel.
-    /// Bitmaps read with NSImage (GIF, ICO, ICNS) are taken at full size (an icon's largest image) and scaled down
+    /// Bitmaps read with NSImage (ICO, ICNS, an animated GIF) are taken at full size (an icon's largest image) and scaled down
     /// with high quality: asked for a smaller size, NSImage hands back a smaller image of an icon, and which one
     /// depends on the screen's scale. Vector images (SVG) are drawn at the smaller size directly (rather than
     /// drawing them in full first, which could need gigabytes)
