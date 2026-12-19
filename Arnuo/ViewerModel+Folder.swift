@@ -201,6 +201,7 @@ extension ViewerModel {
         rejectedFiles = movedKeys(rejectedFiles)
         validatedFiles = movedKeys(validatedFiles)
         fileIdentifiers = movedKeys(fileIdentifiers)
+        restoredImage = restoredImage.map(moved)
         moveCompareIDs(moved)
         compareSelection = compareSelection.map(moved)
         files = files.map(moved)   // The order doesn't change, so index stays as it is

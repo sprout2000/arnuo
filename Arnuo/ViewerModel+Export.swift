@@ -453,8 +453,9 @@ extension ViewerModel {
     /// Loads an image as a CGImage with the on-screen rotation applied (and the EXIF orientation).
     /// If maxPixel is given, scales the long side down to it. Used for saving, copying, text recognition and sharing copies
     nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
-        // At full size, keep more than 8 bits per channel (16-bit PNG and TIFF) when the file has them
-        if maxPixel == nil, let deep = deepColorImage(at: url) {
+        // At full size, keep more than 8 bits per channel (16-bit PNG and TIFF) when the file has them. Also when
+        // maxPixel isn't below its long side (e.g. Resize Image at the original size): nothing is scaled down then
+        if let deep = deepColorImage(at: url, upTo: maxPixel) {
             return rotate(deep, quarterTurns: quarterTurns)
         }
         guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel) else { return nil }
@@ -465,9 +466,10 @@ extension ViewerModel {
     }
 
     /// The full-size image with more than 8 bits per channel and the EXIF orientation applied.
-    /// nil for images with 8 bits or fewer, RAW and formats read with NSImage (they're read the usual way).
+    /// nil for images with 8 bits or fewer, RAW and formats read with NSImage (they're read the usual way), and for
+    /// images whose long side is over maxPixel (they're scaled down while loading the usual way).
     /// The usual loading (ImageIO's thumbnail functions) gives 8 bits per channel, which would cause banding when saving
-    nonisolated static func deepColorImage(at url: URL) -> CGImage? {
+    nonisolated static func deepColorImage(at url: URL, upTo maxPixel: Int? = nil) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               !ImageFormat.isReadWithNSImage(url, source: source),
               let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
@@ -476,6 +478,11 @@ extension ViewerModel {
               case let index = Thumbnailer.largestImageIndex(of: source),
               let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
               let depth = props[kCGImagePropertyDepth] as? Int, depth > 8,
+              maxPixel.map({ maxPixel in
+                  let longSide = max(props[kCGImagePropertyPixelWidth] as? Int ?? .max,
+                                     props[kCGImagePropertyPixelHeight] as? Int ?? .max)
+                  return longSide <= maxPixel
+              }) ?? true,
               let image = CGImageSourceCreateImageAtIndex(source, index, nil), image.hasDeepColor else { return nil }
         let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
         guard (2...8).contains(orientation) else { return image }
