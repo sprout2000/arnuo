@@ -133,10 +133,7 @@ struct NeighborTests {
 
     @Test("A photo's thumbnail is used for the swipe preview as it is, not drawn again (keeping its colors)")
     func swipePreviewKeepsBitmapThumbnail() throws {
-        let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3))
-        let context = try #require(CGContext(data: nil, width: 300, height: 200, bitsPerComponent: 8, bytesPerRow: 0,
-                                             space: p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        let photo = try #require(context.makeImage())
+        let photo = try TestImage.make(width: 300, height: 200, colorSpace: CGColorSpace.displayP3)
         // As Thumbnailer makes it from ImageIO's thumbnail
         let thumbnail = NSImage(cgImage: photo, size: NSSize(width: 300, height: 200))
         #expect(!thumbnail.isVector)

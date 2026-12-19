@@ -367,12 +367,17 @@ extension ViewerModel {
 
     /// Scales down so the long side is maxPixel
     nonisolated static func scaled(_ image: CGImage, maxPixel: Int) -> CGImage? {
-        let longest = max(image.width, image.height)
-        guard maxPixel > 0, longest > maxPixel else { return image }
-        let ratio = Double(maxPixel) / Double(longest)
-        let width = max(1, Int((Double(image.width) * ratio).rounded()))
-        let height = max(1, Int((Double(image.height) * ratio).rounded()))
-        return resized(image, width: width, height: height)
+        guard maxPixel > 0, max(image.width, image.height) > maxPixel else { return image }
+        let fitted = fittedSize(width: Double(image.width), height: Double(image.height), maxPixel: Double(maxPixel))
+        return resized(image, width: fitted.width, height: fitted.height)
+    }
+
+    /// The size with its long side at most maxPixel, keeping the aspect ratio (each side rounded, and at least 1).
+    /// The one rule for scaling down, so images, thumbnails and drawn SVGs come out at the same size
+    nonisolated static func fittedSize(width: Double, height: Double, maxPixel: Double) -> (width: Int, height: Int) {
+        let longest = max(width, height)
+        let ratio = longest > maxPixel ? maxPixel / longest : 1
+        return (max(1, Int((width * ratio).rounded())), max(1, Int((height * ratio).rounded())))
     }
 
     /// Draws the image at the given size, as RGBA (in sRGB unless the image is RGB), which the editor, thumbnails
@@ -438,18 +443,12 @@ extension ViewerModel {
     /// If maxPixel is given, scales the long side down to it. Used for saving, copying, text recognition and sharing copies
     nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
         // At full size, keep more than 8 bits per channel (16-bit PNG and TIFF) when the file has them
-        if let deep = maxPixel == nil ? deepColorImage(at: url) : nil {
+        if maxPixel == nil, let deep = deepColorImage(at: url) {
             return rotate(deep, quarterTurns: quarterTurns)
         }
         guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel) else { return nil }
-        // Formats read with NSImage (SVG, GIF and so on) aren't scaled down when loaded: processingImage(maxPixel:)
-        // scales them (an SVG is drawn at the limit directly, as drawing it at its declared size could need gigabytes)
-        let image: CGImage?
-        if let maxPixel {
-            image = decoded.processingImage(maxPixel: maxPixel)
-        } else {
-            image = decoded.processingImage
-        }
+        // Formats read with NSImage (SVG, GIF and so on) aren't scaled down when loaded: processingImage(maxPixel:) does it
+        let image = if let maxPixel { decoded.processingImage(maxPixel: maxPixel) } else { decoded.processingImage }
         guard let image else { return nil }
         return rotate(image, quarterTurns: quarterTurns)
     }

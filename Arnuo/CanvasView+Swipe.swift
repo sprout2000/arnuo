@@ -332,16 +332,8 @@ extension CanvasView {
                                             maxPixel: CGFloat = Thumbnailer.defaultMaxPixel) -> CGImage? {
         let size = image.size
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return nil }
-        let ratio = min(1, maxPixel / max(size.width, size.height))
-        let width = max(1, (size.width * ratio).rounded()), height = max(1, (size.height * ratio).rounded())
-        // A vector image is drawn at exactly that many pixels (cgImage(forProposedRect:) would draw it at the
-        // screen's scale, twice as large on Retina)
-        if image.isVector {
-            return image.drawnBitmap(width: Int(width), height: Int(height))
-        }
-        // NSImage may still hand back a larger bitmap it already has; that one costs nothing to draw
-        var rect = CGRect(x: 0, y: 0, width: width, height: height)
-        return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        let fitted = ViewerModel.fittedSize(width: size.width, height: size.height, maxPixel: maxPixel)
+        return image.bitmap(width: fitted.width, height: fitted.height)
     }
 
     /// The image's size (pixels, with the EXIF orientation applied). Fast, since only the file's header is read,

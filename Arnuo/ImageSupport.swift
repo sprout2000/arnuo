@@ -68,11 +68,8 @@ extension CanvasView.DecodedImage {
     /// (for ICO and ICNS, the size of the largest image inside)
     var processingImage: CGImage? {
         if let cgImage { return cgImage }
-        if isBitmap {
-            var rect = CGRect(origin: .zero, size: size)
-            return image.cgImage(forProposedRect: &rect, context: nil, hints: nil)
-        }
-        return drawn(width: max(1, Int(size.width.rounded())), height: max(1, Int(size.height.rounded())))
+        let fitted = ViewerModel.fittedSize(width: size.width, height: size.height, maxPixel: .infinity)
+        return image.bitmap(width: fitted.width, height: fitted.height)
     }
 
     /// The CGImage used for processing, with its long side at most maxPixel.
@@ -82,19 +79,9 @@ extension CanvasView.DecodedImage {
     /// drawing them in full first, which could need gigabytes)
     func processingImage(maxPixel: Int) -> CGImage? {
         if let cgImage { return ViewerModel.scaled(cgImage, maxPixel: maxPixel) }
-        if isBitmap { return processingImage.flatMap { ViewerModel.scaled($0, maxPixel: maxPixel) } }
-        let longest = max(size.width, size.height)
-        let ratio = longest > CGFloat(maxPixel) ? CGFloat(maxPixel) / longest : 1
-        return drawn(width: max(1, Int((size.width * ratio).rounded())),
-                     height: max(1, Int((size.height * ratio).rounded())))
-    }
-
-    /// Whether NSImage holds bitmaps (GIF, ICO, ICNS), as opposed to a vector image (SVG)
-    private var isBitmap: Bool { !image.isVector }
-
-    /// The image drawn into a bitmap of exactly this many pixels
-    private func drawn(width: Int, height: Int) -> CGImage? {
-        image.drawnBitmap(width: width, height: height)
+        guard image.isVector else { return processingImage.flatMap { ViewerModel.scaled($0, maxPixel: maxPixel) } }
+        let fitted = ViewerModel.fittedSize(width: size.width, height: size.height, maxPixel: Double(maxPixel))
+        return image.drawnBitmap(width: fitted.width, height: fitted.height)
     }
 }
 
@@ -103,6 +90,14 @@ extension NSImage {
     /// "not a bitmap": an image made from a CGImage holds an NSCGImageSnapshotRep, which isn't an NSBitmapImageRep
     nonisolated var isVector: Bool {
         representations.contains { $0 is NSPDFImageRep || String(describing: type(of: $0)).contains("SVG") }
+    }
+
+    /// The image as a bitmap of this size. A vector image is drawn at exactly these pixels; for a bitmap, NSImage
+    /// picks the image inside that best fits the size (and may hand back a larger one it already has, at no cost)
+    nonisolated func bitmap(width: Int, height: Int) -> CGImage? {
+        if isVector { return drawnBitmap(width: width, height: height) }
+        var rect = CGRect(x: 0, y: 0, width: width, height: height)
+        return cgImage(forProposedRect: &rect, context: nil, hints: nil)
     }
 
     /// The image drawn into a bitmap of exactly this many pixels (in sRGB, with alpha). For vector images (SVG, PDF):

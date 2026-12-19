@@ -73,14 +73,18 @@ final class TemporaryFolder {
     /// Makes an ICO file with images of several sizes
     @discardableResult
     func writeIcon(_ name: String, sizes: [Int]) throws -> URL {
+        try writeImages(name, sizes.map { try TestImage.make(width: $0, height: $0) }, type: .ico)
+    }
+
+    /// Writes images into one file of the given type (several for an icon or an animation)
+    @discardableResult
+    func writeImages(_ name: String, _ images: [CGImage], type: UTType) throws -> URL {
         let url = file(name)
         guard let destination = CGImageDestinationCreateWithURL(
-            url as CFURL, UTType.ico.identifier as CFString, sizes.count, nil) else {
+            url as CFURL, type.identifier as CFString, images.count, nil) else {
             throw TestError.cannotCreateImage
         }
-        for size in sizes {
-            CGImageDestinationAddImage(destination, try TestImage.make(width: size, height: size), nil)
-        }
+        for image in images { CGImageDestinationAddImage(destination, image, nil) }
         guard CGImageDestinationFinalize(destination) else { throw TestError.cannotCreateImage }
         return url
     }
@@ -125,16 +129,26 @@ final class TemporaryFolder {
 }
 
 enum TestImage {
-    /// Makes a single-color CGImage
-    static func make(width: Int, height: Int) throws -> CGImage {
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+    /// Makes a single-color CGImage, or with fill, one colored pixel by pixel: fill(x, y) → (red, green, blue)
+    static func make(width: Int, height: Int, colorSpace: CFString = CGColorSpace.sRGB,
+                     fill: ((Int, Int) -> (CGFloat, CGFloat, CGFloat))? = nil) throws -> CGImage {
+        guard let space = CGColorSpace(name: colorSpace),
+              let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
             throw TestError.cannotCreateImage
         }
         context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        if let fill {
+            for y in 0..<height {
+                for x in 0..<width {
+                    let (red, green, blue) = fill(x, y)
+                    context.setFillColor(red: red, green: green, blue: blue, alpha: 1)
+                    context.fill(CGRect(x: x, y: y, width: 1, height: 1))
+                }
+            }
+        }
         guard let image = context.makeImage() else { throw TestError.cannotCreateImage }
         return image
     }

@@ -19,11 +19,12 @@ struct CanvasViewTests {
         let userZoomCount: () -> Int
     }
 
-    /// Loads and shows an image of the given size, and waits until it's loaded
+    /// Loads and shows an image of the given size (or the file write makes), and waits until it's loaded
     private func makeCanvas(width: Int = 4000, height: Int = 3000,
-                            configure: (CanvasView) -> Void = { _ in }) async throws -> Fixture {
+                            configure: (CanvasView) -> Void = { _ in },
+                            write: ((TemporaryFolder) throws -> URL)? = nil) async throws -> Fixture {
         let folder = try TemporaryFolder()
-        let url = try folder.writeImage("image.png", width: width, height: height)
+        let url = try write?(folder) ?? folder.writeImage("image.png", width: width, height: height)
         let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
         var state: (scale: CGFloat, minScale: CGFloat, maxScale: CGFloat)?
         var userZooms = 0
@@ -47,16 +48,10 @@ struct CanvasViewTests {
     @Test("An SVG is drawn on the layer at exactly the displayed pixels, at most the texture limit",
           arguments: [(1000, 1000), (40000, CanvasView.maxTextureLength)])
     func drawsSVGAtDisplayedPixels(width: Int, expected: Int) async throws {
-        let folder = try TemporaryFolder()
         // Red in the top-left quarter only
         let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="2000"><rect width="2000" height="1000" fill="red"/></svg>"#
-        let url = try folder.writeText("a.svg", svg)
-        let canvas = CanvasView(frame: NSRect(origin: .zero, size: Self.area))
-        canvas.source = .init(url: url, modified: nil)
-        for _ in 0..<250 where !canvas.hasImage {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        try #require(canvas.hasImage)
+        let fixture = try await makeCanvas(write: { try $0.writeText("a.svg", svg) })
+        let canvas = fixture.canvas
         // pixelSize already has the screen's scale: it isn't applied again (twice as large on Retina).
         // Zoomed far in, it's capped at the texture limit
         let shown = try #require(canvas.layerContents(pixelSize: CGSize(width: width, height: width / 2)))

@@ -989,8 +989,7 @@ final class CanvasView: NSView {
                 }
             }
             isVectorSizeSettled = false
-            // Drawn at exactly these pixels (size already has the screen's scale; cgImage(forProposedRect:) would
-            // apply it again, drawing four times the pixels on Retina and past the texture limit)
+            // size already has the screen's scale, so it's drawn at exactly these pixels
             guard let rendered = image.drawnBitmap(width: Int(size.width), height: Int(size.height)) else { return nil }
             vectorContents = (rendered, size)
             return rendered
