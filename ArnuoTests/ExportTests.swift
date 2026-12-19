@@ -63,6 +63,37 @@ struct ExportTests {
         #expect(try depth(of: edited) == 16)
     }
 
+    @Test("Resize Image at the original size keeps a 16-bit image 16-bit, as Save As does (also rotated, or from a TIFF)")
+    func resizeAtOriginalSizeKeepsDeepColor() throws {
+        let folder = try TemporaryFolder()
+        let source = try write16BitPNG("deep.png", in: folder, width: 40, height: 20)
+        try #require(try depth(of: source) == 16)
+
+        let same = folder.file("same.png")
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 0, maxPixel: 40, size: (40, 20), to: same, format: .png))
+        #expect(try depth(of: same) == 16)
+        #expect(try info(of: same).width == 40)
+        // From a 16-bit TIFF, and rotated
+        let tiff = folder.file("deep.tiff")
+        #expect(ViewerModel.exportImage(from: source, quarterTurns: 0, maxPixel: nil, to: tiff, format: .tiff))
+        try #require(try depth(of: tiff) == 16)
+        for (turns, format, name) in [(0, ExportFormat.tiff, "same.tiff"), (1, .png, "turned.png"), (1, .tiff, "turned.tiff")] {
+            let output = folder.file(name)
+            let size = turns == 0 ? (40, 20) : (20, 40)
+            #expect(ViewerModel.exportImage(from: tiff, quarterTurns: turns, maxPixel: 40, size: size, to: output, format: format))
+            #expect(try depth(of: output) == 16, "\(name)")
+        }
+        // From a 16-bit TIFF turned by its EXIF orientation (shown 20 × 40)
+        let oriented = folder.file("oriented.tiff")
+        let tiffSource = try #require(CGImageSourceCreateWithURL(tiff as CFURL, nil))
+        let destination = try #require(CGImageDestinationCreateWithURL(oriented as CFURL, UTType.tiff.identifier as CFString, 1, nil))
+        CGImageDestinationAddImageFromSource(destination, tiffSource, 0, [kCGImagePropertyOrientation: 6] as CFDictionary)
+        try #require(CGImageDestinationFinalize(destination))
+        let fromOriented = folder.file("from-oriented.png")
+        #expect(ViewerModel.exportImage(from: oriented, quarterTurns: 0, maxPixel: 40, size: (20, 40), to: fromOriented, format: .png))
+        #expect(try depth(of: fromOriented) == 16)
+    }
+
     @Test("Can save in another format (PNG → JPEG)")
     func convertsFormat() throws {
         let folder = try TemporaryFolder()

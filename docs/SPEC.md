@@ -367,7 +367,7 @@ Prints the image in the rotated orientation, with its long side limited to 8192 
 - **Folder just moved:** If the folder was renamed or moved and Arnuo hasn't followed it yet, the image is moved to the Trash from the folder's new location.
 - **Replaced while confirming:** If another file takes the image's name while the confirmation is shown (e.g. another app saves over it), that file isn't moved. It's shown, and Arnuo asks again for it. This is checked on the disk, also before the folder is reread.
 - **Not available:** During a slideshow, while comparing and while editing.
-- **Undo (⌘Z):** Edit > Undo puts the image back where it was, as Finder's Put Back does, and shows it (in another folder, by opening it). Images moved one after another come back in the reverse order. Redo (⇧⌘Z) moves it to the Trash again, without asking; like Move to Trash, not during a slideshow, while comparing, while editing or while a sheet is shown (it beeps, and Redo stays available for afterwards). While a slideshow, a comparison, editing or a sheet is under way, the image is put back and listed but not shown. Nothing is changed, and a warning is shown, if it's no longer in the Trash or another item has taken its name; Redo does nothing if the file at its name is no longer the same one.
+- **Undo (⌘Z):** Edit > Undo puts the image back where it was, as Finder's Put Back does, and shows it (in another folder, by opening it). Images moved one after another come back in the reverse order. Redo (⇧⌘Z) moves it to the Trash again, without asking; like Move to Trash, not during a slideshow, while comparing, while editing or while a sheet is shown (it beeps, and Redo stays available for afterwards). While a slideshow, a comparison, editing or a sheet is under way, the image is put back but not shown (listed if it's in the open folder; an image from another folder is only put back). Nothing is changed, and a warning is shown, if it's no longer in the Trash or another item has taken its name; when another item has its name (or the move fails), Undo stays available, to try again once it's out of the way; Redo does nothing if the file at its name is no longer the same one.
 
 ## 13. Editing
 
@@ -450,7 +450,7 @@ Editing starts with ⌘E or Edit in the toolbar. It can't start when there's no 
 
 - **Saving:** Save as Copy… applies the same edits to the full-resolution image and saves it. As with Save As, the formats are JPEG, PNG, HEIC and TIFF, and Exif information is kept. The original's format is suggested (PNG when the background is removed), even if the original was moved to the Trash or deleted while editing.
 - **Background when saving:** People and objects are found again in the full-resolution image. If none are found there, those found in the preview are used.
-- **Bit depth:** Images with more than 8 bits per channel (16-bit PNG and TIFF) are saved with 16 bits per channel in PNG and TIFF, also by Save As.
+- **Bit depth:** Images with more than 8 bits per channel (16-bit PNG and TIFF) are saved with 16 bits per channel in PNG and TIFF, also by Save As, and by Resize Image at the original size.
 - **Auto Enhance analysis:** When saving, the image is analyzed again at full resolution.
 - **Destination:** The original file's folder is suggested. If the original was moved to the Trash while editing, the folder it was opened from is suggested; if it was opened from the Trash, Pictures (`~/Pictures`) is suggested.
 - **The original file:**

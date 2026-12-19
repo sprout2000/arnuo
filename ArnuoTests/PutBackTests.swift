@@ -128,6 +128,46 @@ struct PutBackTests {
         #expect(inTrash.contains { $0.hasSuffix("/b.png") })
     }
 
+    @Test("Undo refused because another item has the name stays, so it puts back that image once the name is free")
+    func nameTakenKeepsUndo() async throws {
+        try trashShownImage()   // b.png, then a.png
+        undoManager.beginUndoGrouping()
+        model.trash(folder.file("a.png"))
+        undoManager.endUndoGrouping()
+        try folder.writeImage("a.png", width: 10, height: 10)   // Another file takes a.png's name
+
+        undoManager.undo()
+        #expect(warnings.messages == [putBackFailed("a.png")])
+        try await waitUntil { !undoManager.canRedo }   // The Undo is put back on its stack
+        #expect(!undoManager.canRedo)
+        #expect(undoManager.canUndo)
+
+        // Once the other file is moved away, Undo puts back a.png (not b.png, moved before it)
+        try FileManager.default.removeItem(at: folder.file("a.png"))
+        undoManager.undo()
+        #expect(FileManager.default.fileExists(atPath: folder.file("a.png").path))
+        #expect(!FileManager.default.fileExists(atPath: folder.file("b.png").path))
+        undoManager.undo()
+        #expect(FileManager.default.fileExists(atPath: folder.file("b.png").path))
+    }
+
+    @Test("An image put back is shown also if its folder is renamed before the folder is reread")
+    func putBackFollowsFolderMove() async throws {
+        try trashShownImage()
+        let renamed = folder.url.deletingLastPathComponent()
+            .appendingPathComponent(folder.url.lastPathComponent + "-renamed", isDirectory: true)
+        undoManager.undo()
+        try FileManager.default.moveItem(at: folder.url, to: renamed)
+        defer { try? FileManager.default.moveItem(at: renamed, to: folder.url) }
+        model.relocateFolder(to: renamed)
+
+        try await waitUntil { model.currentURL?.deletingLastPathComponent().lastPathComponent == renamed.lastPathComponent
+            && currentName == "b.png" }
+        #expect(currentName == "b.png")
+        #expect(model.currentURL?.deletingLastPathComponent().lastPathComponent == renamed.lastPathComponent)
+        #expect(model.restoredImage == nil)
+    }
+
     @Test("If the image is no longer in the Trash, a warning is shown and nothing changes")
     func goneFromTrash() throws {
         try trashShownImage()
