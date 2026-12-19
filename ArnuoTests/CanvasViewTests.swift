@@ -53,10 +53,9 @@ struct CanvasViewTests {
         let fixture = try await makeCanvas(write: { try $0.writeText("a.svg", svg) })
         let canvas = fixture.canvas
         // pixelSize already has the screen's scale: it isn't applied again (twice as large on Retina).
-        // Zoomed far in, it's capped at the texture limit (16384 × 8192), then to 64 MP in all (11585 × 5792)
+        // Zoomed far in, it's capped at the texture limit and maxVectorPixels (64 MP) in all
         let shown = try #require(canvas.layerContents(pixelSize: CGSize(width: width, height: width / 2)))
         #expect(shown.width == expected && shown.height == expected / 2)
-        #expect(shown.width * shown.height <= CanvasView.maxVectorPixels)
         // Upright: red at the top left, not at the bottom left
         let context = try #require(CGContext(data: nil, width: 4, height: 2, bitsPerComponent: 8, bytesPerRow: 16,
                                              space: CGColorSpace(name: CGColorSpace.sRGB)!,

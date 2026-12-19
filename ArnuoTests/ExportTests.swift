@@ -182,9 +182,8 @@ struct ExportTests {
         #expect(image.width == 500 && image.height == 1000)
     }
 
-    @Test("A bitmap read with NSImage is taken at full size and then scaled down with high quality",
-          arguments: [48, 20, 10])
-    func scalesBitmapReadWithNSImageFromFullSize(maxPixel: Int) throws {
+    @Test("An icon is taken at its largest image and then scaled down with high quality", arguments: [48, 20, 10])
+    func scalesIconFromLargestImage(maxPixel: Int) throws {
         let folder = try TemporaryFolder()
         // The smaller image has another color: built from it, the result would be red rather than blue
         let small = try TestImage.make(width: 32, height: 32) { _, _ in (1, 0, 0) }

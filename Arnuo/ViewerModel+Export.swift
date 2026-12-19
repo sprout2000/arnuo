@@ -458,7 +458,7 @@ extension ViewerModel {
             return rotate(deep, quarterTurns: quarterTurns)
         }
         guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel) else { return nil }
-        // Formats read with NSImage (SVG, GIF and so on) aren't scaled down when loaded: processingImage(maxPixel:) does it
+        // Formats read with NSImage (SVG, ICO, ICNS, an animated GIF) aren't scaled down when loaded: processingImage(maxPixel:) does it
         let image = if let maxPixel { decoded.processingImage(maxPixel: maxPixel) } else { decoded.processingImage }
         guard let image else { return nil }
         return rotate(image, quarterTurns: quarterTurns)

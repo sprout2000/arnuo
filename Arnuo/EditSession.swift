@@ -210,7 +210,7 @@ final class EditSession: ObservableObject {
         Task { [weak self] in
             let loaded = await Task.detached(priority: .userInitiated) { () -> (image: SendableImage, size: CGSize)? in
                 guard let decoded = CanvasView.decodeImage(at: url, maxPixel: EditSession.previewPixelLength),
-                      // GIF, SVG and ICO aren't scaled down when decoded, so make them the preview size here
+                      // Formats read with NSImage (SVG, ICO, an animated GIF) aren't scaled down when decoded, so make them the preview size here
                       let cgImage = decoded.processingImage(maxPixel: EditSession.previewPixelLength) else { return nil }
                 return (SendableImage(cgImage: cgImage), decoded.size)
             }.value

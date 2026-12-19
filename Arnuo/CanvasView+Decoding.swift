@@ -37,8 +37,9 @@ extension CanvasView {
     /// and ICO/ICNS (NSImage picks the best of several sizes) are read with NSImage (not scaled down)
     nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
         let ext = url.pathExtension.lowercased()
-        if !ImageFormat.decodedWithNSImage.contains(ext),
-           let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        // Opened once: an animated GIF falls through to NSImage below and uses it again
+        let source = ImageFormat.decodedWithNSImage.contains(ext) ? nil : CGImageSourceCreateWithURL(url as CFURL, nil)
+        if let source,
            // An animated GIF without a .gif extension is read with NSImage too, so it plays the same way as other GIFs
            !isAnimatedGIF(source),
            let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
@@ -89,7 +90,7 @@ extension CanvasView {
                                    loadedPixelLength: max(size.width, size.height))
         // An animated GIF (whatever its extension) is played like APNG, its frames decoded in the background
         // (AnimationFrameDecoder). It repeats forever, as before, whatever the file says (loopCount stays nil)
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil), isAnimatedGIF(source) {
+        if let source = source ?? CGImageSourceCreateWithURL(url as CFURL, nil), isAnimatedGIF(source) {
             decoded.isAnimated = true
             decoded.frameCount = CGImageSourceGetCount(source)
             decoded.frameDurations = AnimationFrameDecoder.frameDurations(source)

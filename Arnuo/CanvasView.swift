@@ -973,19 +973,13 @@ final class CanvasView: NSView {
         if let animatedFrame { return animatedFrame }
         if let bitmapContents { return bitmapContents }
         if isVectorImage {
-            let longest = CGFloat(Self.maxTextureLength)
-            var size = CGSize(width: max(1, pixelSize.width.rounded()), height: max(1, pixelSize.height.rounded()))
-            if max(size.width, size.height) > longest {
-                let ratio = longest / max(size.width, size.height)
-                size = CGSize(width: (size.width * ratio).rounded(), height: (size.height * ratio).rounded())
-            }
-            // Also at most maxVectorPixels in all (the layer stretches it to the displayed size)
-            let area = size.width * size.height
-            if area > CGFloat(Self.maxVectorPixels) {
-                let ratio = (CGFloat(Self.maxVectorPixels) / area).squareRoot()
-                size = CGSize(width: max(1, (size.width * ratio).rounded(.down)),
-                              height: max(1, (size.height * ratio).rounded(.down)))
-            }
+            let w = max(1, pixelSize.width.rounded()), h = max(1, pixelSize.height.rounded())
+            // At most the texture limit on the long side and maxVectorPixels in all (the layer stretches it further).
+            // Rounded down, so it never goes over either limit (1e-6 corrects floating-point error)
+            let scale = min(1, CGFloat(Self.maxTextureLength) / max(w, h),
+                            (CGFloat(Self.maxVectorPixels) / (w * h)).squareRoot())
+            let size = scale == 1 ? CGSize(width: w, height: h)
+                : CGSize(width: max(1, (w * scale + 1e-6).rounded(.down)), height: max(1, (h * scale + 1e-6).rounded(.down)))
             if let cached = vectorContents {
                 if cached.pixelSize == size { return cached.image }
                 // While the size keeps changing (zooming, pinching, resizing the window), stretch the last drawing
