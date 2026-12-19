@@ -189,6 +189,33 @@ struct PutBackTests {
         #expect(names == ["a.png", "c.png"])
     }
 
+    @Test("Two Redos refused before either is put back both stay, in their order, and the undo stack is left as it was")
+    func twoRefusedRedosStay() async throws {
+        try trashShownImage()   // b.png
+        undoManager.beginUndoGrouping()
+        model.trash(folder.file("a.png"))
+        undoManager.endUndoGrouping()
+        undoManager.undo()   // a.png
+        undoManager.undo()   // b.png
+        try await waitUntil { names == ["a.png", "b.png", "c.png"] }
+        // The redo stack holds Redo for a.png, then for b.png on top
+
+        let c = try #require(model.files.first { $0.lastPathComponent == "c.png" })
+        model.toggleCompare(c)
+        #expect(model.isComparing)
+        undoManager.redo()   // Both refused before the main queue runs the blocks that put them back
+        undoManager.redo()
+        try await waitUntil { !undoManager.canUndo && undoManager.canRedo }
+        model.endComparison()
+
+        undoManager.redo()
+        #expect(!FileManager.default.fileExists(atPath: folder.file("b.png").path))
+        #expect(FileManager.default.fileExists(atPath: folder.file("a.png").path))
+        undoManager.redo()
+        #expect(!FileManager.default.fileExists(atPath: folder.file("a.png").path))
+        #expect(!undoManager.canRedo)
+    }
+
     @Test("A relative symbolic link moved to the Trash (where its target no longer resolves) is put back")
     func relativeLinkIsPutBack() throws {
         let other = try TemporaryFolder()
