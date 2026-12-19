@@ -1081,8 +1081,9 @@ final class ViewerModel: ObservableObject {
         undoManager.setActionName(String(localized: "Move to Trash"))
     }
 
-    /// Whether a Redo refused for now is being put back on the redo stack (see `keepRedo`)
-    private var isKeepingRedo = false
+    /// How many Redos refused for now are waiting to be put back on the redo stack (see `keepRedo`). A count, not a
+    /// flag: two Redos can be refused before the first is put back (⇧⌘Z pressed twice while the main thread was busy)
+    private var pendingKeptRedos = 0
 
     /// Puts a Redo refused for now back on the redo stack, so it can still be chosen once the slideshow, comparison,
     /// editing or sheet is over (UndoManager took it off the stack before calling it). An undo action registered here
@@ -1092,16 +1093,17 @@ final class ViewerModel: ObservableObject {
         guard let undoManager = trashUndoManager else { return }
         undoManager.registerUndo(withTarget: self) { model in
             MainActor.assumeIsolated {
-                model.isKeepingRedo = false
+                model.pendingKeptRedos = max(0, model.pendingKeptRedos - 1)
                 model.registerTrashAgain(item)
             }
         }
         undoManager.setActionName(String(localized: "Move to Trash"))
-        isKeepingRedo = true
+        pendingKeptRedos += 1
         DispatchQueue.main.async { [weak self, weak undoManager] in
             MainActor.assumeIsolated {
-                // Only the action registered above (nothing else is registered in between, on the main queue)
-                guard let self, self.isKeepingRedo, let undoManager, undoManager.canUndo else { return }
+                // Each block undoes one of the actions registered here, the latest first, so the refused Redos go
+                // back on the redo stack in their order (nothing else is registered in between, on the main queue)
+                guard let self, self.pendingKeptRedos > 0, let undoManager, undoManager.canUndo else { return }
                 undoManager.undo()
             }
         }
