@@ -106,8 +106,12 @@ extension ViewerModel {
             return
         }
         let maxPixel = max(width, height)
+        // The rotation written into the file is the one the image is still shown with, only if it still has it: once
+        // its rotation was forgotten (another folder opened meanwhile), saving over it shows the file as written,
+        // rather than turning it back by the turns it no longer has
+        let shownTurns: Int? = rotation(of: url) == quarterTurns ? quarterTurns : nil
         // Its save panel is modal too, so it's followed again once a destination is chosen
-        presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, listedThen: listedFiles,
+        presentSavePanel(for: url, size: (width, height), savedTurns: shownTurns, listedThen: listedFiles,
                          export: { source, destination, format in
             ViewerModel.exportImage(from: source, quarterTurns: quarterTurns, maxPixel: maxPixel,
                                     size: (width, height), to: destination, format: format)
