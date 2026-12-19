@@ -950,7 +950,9 @@ final class ViewerModel: ObservableObject {
     /// Moves an image to the Trash (internal so tests can use it)
     func trash(_ url: URL) {
         let location = locationAfterFolderMove(of: url)
-        let identifier = fileIdentifiers[url]
+        // The listed identifier, or the file's own if it isn't listed (e.g. Redo of an image put back into a folder
+        // that isn't open): Put Back checks it, so another file later at the Trash location isn't taken for it
+        let identifier = fileIdentifiers[url] ?? Self.fileIdentifier(of: location)
         let inTrash: URL?
         do {
             inTrash = try movesItemToTrash(location)
@@ -1069,10 +1071,17 @@ final class ViewerModel: ObservableObject {
     }
 
     /// Redo of Put Back: moves the image to the Trash again, as Move to Trash does (registering Undo again).
-    /// Not if it's gone from its place or another file has taken its name meanwhile
-    private func trashAgain(_ item: TrashedImage) {
+    /// Not when Move to Trash can't be used (a slideshow, comparing, editing or a sheet: the list would change under
+    /// them), and not if it's gone from its place or another file has taken its name meanwhile
+    /// (internal so tests can use it)
+    func trashAgain(_ item: TrashedImage) {
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else {
+            NSSound.beep()
+            return
+        }
         guard let found = Self.fileIdentifier(of: item.original),
               item.identifier == nil || found == item.identifier else { return }
+        callOffSlideshowStart()
         if restoredImage == item.original { restoredImage = nil }
         trash(item.original)
     }
