@@ -1071,6 +1071,18 @@ final class ViewerModel: ObservableObject {
     /// Redo moves it to the Trash again, without asking (as in Finder).
     /// Warns, and changes nothing, if it's no longer in the Trash or another file has taken its name
     func putBack(_ item: TrashedImage) {
+        // While editing, Undo is the markup's (SPEC §12). MarkupUndoResponder normally takes it first, but the
+        // responder chain can still send it here (e.g. the window became first responder after its focused control
+        // went away), so the markup is undone here too and Put Back is kept for afterwards
+        if let session = editSession {
+            if !session.isSaving, !session.settings.strokes.isEmpty || session.currentStroke != nil {
+                session.undoStroke()
+            } else {
+                NSSound.beep()
+            }
+            keepUndo(item)
+            return
+        }
         let (original, isInWatchedFolder) = putBackLocation(of: item)
         var item = item
         item.original = original
@@ -1158,14 +1170,26 @@ final class ViewerModel: ObservableObject {
     private func keepRedo(_ item: TrashedImage) {
         guard let undoManager = trashUndoManager,
               registerTrashUndo({ $0.registerTrashAgain(item) }) else { return }
+        whenFinished(.NSUndoManagerDidRedoChange, of: undoManager) { if $0.canUndo { $0.undo() } }
+    }
+
+    /// Puts an Undo refused for now (while editing) back on the undo stack, the mirror image of `keepRedo`: a redo
+    /// action registered here (during Undo, registrations go on the redo stack) registers Put Back again, and it's
+    /// redone as soon as this Undo has finished. The redo stack is left as it was, and the Undo is back
+    private func keepUndo(_ item: TrashedImage) {
+        guard let undoManager = trashUndoManager,
+              registerTrashUndo({ $0.registerPutBack(item) }) else { return }
+        whenFinished(.NSUndoManagerDidUndoChange, of: undoManager) { if $0.canRedo { $0.redo() } }
+    }
+
+    /// Runs the action once, when the undo manager posts the notification (that its Undo or Redo has finished)
+    private func whenFinished(_ name: Notification.Name, of undoManager: UndoManager,
+                              _ action: @escaping @MainActor (UndoManager) -> Void) {
         let observer = OneShotObserver()
-        observer.token = NotificationCenter.default.addObserver(
-            forName: .NSUndoManagerDidRedoChange, object: undoManager, queue: nil) { note in
+        observer.token = NotificationCenter.default.addObserver(forName: name, object: undoManager, queue: nil) { note in
             observer.remove()
             guard let undoManager = note.object as? UndoManager else { return }
-            MainActor.assumeIsolated {
-                if undoManager.canUndo { undoManager.undo() }
-            }
+            MainActor.assumeIsolated { action(undoManager) }
         }
     }
 
