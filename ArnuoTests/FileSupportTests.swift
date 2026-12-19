@@ -183,6 +183,26 @@ struct FileSupportTests {
         #expect(ViewerModel.decodedImage(at: url, quarterTurns: 0, maxPixel: nil)?.width == 40)
     }
 
+    @Test("An icon named .svg is read with ImageIO at its largest image (NSImage can't read it under that name)")
+    func iconNamedSVGIsReadAsIcon() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeIcon("favicon.svg", sizes: [16, 64, 32])
+        #expect(ViewerModel.isReadableImage(url))
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(decoded.cgImage?.width == 64 && decoded.size == CGSize(width: 64, height: 64))
+        #expect(ImageSize.pixelSize(of: url).map { $0.width } == 64)
+    }
+
+    @Test("A multi-page TIFF named .ico shows its primary page, and its size is that page's, not the largest")
+    func multiPageBitmapNamedICOUsesPrimaryPage() throws {
+        let folder = try TemporaryFolder()
+        let url = try folder.writeImages("scan.ico", [try TestImage.make(width: 20, height: 10),
+                                                      try TestImage.make(width: 80, height: 40)], type: .tiff)
+        let decoded = try #require(CanvasView.decodeImage(at: url))
+        #expect(decoded.cgImage?.width == 20)
+        #expect(ImageSize.pixelSize(of: url).map { $0.width } == 20)
+    }
+
     @Test("Real SVG and icon files are still read with NSImage")
     func realSVGAndIconAreReadWithNSImage() throws {
         let folder = try TemporaryFolder()

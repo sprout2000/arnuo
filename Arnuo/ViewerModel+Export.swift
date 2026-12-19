@@ -472,9 +472,11 @@ extension ViewerModel {
               !ImageFormat.isReadWithNSImage(url, source: source),
               let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
               !type.conforms(to: .rawImage),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
+              // The image shown (an icon named .svg is read with ImageIO, at its largest image)
+              case let index = Thumbnailer.largestImageIndex(of: source),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
               let depth = props[kCGImagePropertyDepth] as? Int, depth > 8,
-              let image = CGImageSourceCreateImageAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil), image.hasDeepColor else { return nil }
+              let image = CGImageSourceCreateImageAtIndex(source, index, nil), image.hasDeepColor else { return nil }
         let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
         guard (2...8).contains(orientation) else { return image }
         let oriented = CIImage(cgImage: image).oriented(forExifOrientation: Int32(orientation))

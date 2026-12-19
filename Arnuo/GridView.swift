@@ -366,10 +366,12 @@ final class ThinScroller: NSScroller {
 enum Thumbnailer {
     /// ICO and ICNS files contain images of several sizes, and the first may be a small one.
     /// Returns the index of the largest image (for other formats, the primary image: a HEIF file may store it
-    /// after other images, and ImageIO returns 0 for formats without one)
-    static func largestImageIndex(of source: CGImageSource, url: URL) -> Int {
+    /// after other images, and ImageIO returns 0 for formats without one). Judged by the contents, not the name, so
+    /// a multi-page TIFF named .ico gives the page the canvas shows, and an icon named .svg its largest image
+    nonisolated static func largestImageIndex(of source: CGImageSource) -> Int {
         let primary = CGImageSourceGetPrimaryImageIndex(source)
-        guard ImageFormat.multiSizeIcon.contains(url.pathExtension.lowercased()) else { return primary }
+        guard let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
+              ImageFormat.isMultiSizeIcon(type) else { return primary }
         var best = primary
         var bestArea = 0
         for i in 0..<CGImageSourceGetCount(source) {
@@ -491,7 +493,7 @@ enum Thumbnailer {
             // If cancelled while waiting its turn, finish without loading
             guard !Task.isCancelled else { return nil }
             if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-               let cg = Thumbnailer.makeThumbnail(from: source, index: Thumbnailer.largestImageIndex(of: source, url: url),
+               let cg = Thumbnailer.makeThumbnail(from: source, index: Thumbnailer.largestImageIndex(of: source),
                                                   maxPixel: maxPixel) {
                 // The size in memory (4 bytes per pixel), used for the cache limit
                 let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
