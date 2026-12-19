@@ -343,6 +343,8 @@ final class ViewerModel: ObservableObject {
         guard endEditingBeforeOpening() else { return false }
         // Opening an image while comparing ends the comparison, so the opened image is shown
         compareSelection = []
+        // The image opened now isn't replaced by one put back from the Trash when the next reread lists it
+        restoredImage = nil
         // Opening an image stops the slideshow (and leaves full screen), whether the folder is local or on the network.
         // A slideshow about to start (returning from zoom) is for the image that was shown, so it's cancelled too
         stopSlideshow()
@@ -728,22 +730,26 @@ final class ViewerModel: ObservableObject {
     /// Not while a sheet is shown either (its menu shortcuts would otherwise switch the image behind it)
     func next() {
         guard canChangeShownImage else { return }
+        restoredImage = nil   // As in select(_:)
         if step(1) { closeExif() }
     }
     func previous() {
         guard canChangeShownImage else { return }
+        restoredImage = nil
         if step(-1) { closeExif() }
     }
 
     /// Moves to the first image in the list (Home). The same conditions as Previous apply
     func first() {
         guard canChangeShownImage else { return }
+        restoredImage = nil
         if jump(to: 0) { closeExif() }
     }
 
     /// Moves to the last image in the list (End). The same conditions as Next apply
     func last() {
         guard canChangeShownImage else { return }
+        restoredImage = nil
         if jump(to: files.count - 1) { closeExif() }
     }
 
@@ -837,6 +843,8 @@ final class ViewerModel: ObservableObject {
     /// Shows the image chosen in the thumbnail strip (the strip stays open)
     func select(_ i: Int) {
         guard !isSlideshowRunning, files.indices.contains(i) else { return }
+        // An image chosen now isn't replaced by one put back from the Trash when the next reread lists it
+        restoredImage = nil
         // Slide in the Next direction for images later in the list, and the Previous direction for earlier ones
         if let current = index, current != i {
             canvas?.prepareSlide(direction: i > current ? 1 : -1)
@@ -985,7 +993,8 @@ final class ViewerModel: ObservableObject {
         // A reread already under way may have listed the folder before the move, and would put the image back
         discardPendingReread()
         if let inTrash {
-            registerPutBack(TrashedImage(original: location, inTrash: inTrash, identifier: identifier))
+            registerPutBack(TrashedImage(original: location, inTrash: inTrash, identifier: identifier,
+                                         folder: Self.itemIdentifier(of: location.deletingLastPathComponent())))
         }
     }
 
@@ -1007,6 +1016,9 @@ final class ViewerModel: ObservableObject {
         var inTrash: URL
         /// Its file identifier when it was moved (a file at the Trash location with another one isn't the image)
         var identifier: UInt64?
+        /// Its folder's identifier when it was moved: if that's the watched folder, the image goes back to wherever
+        /// the folder is now (renamed or moved meanwhile), not to the path it had
+        var folder: UInt64?
     }
 
     /// The undo manager that Move to Trash registers with: the image window's, so Edit > Undo (⌘Z) puts the image
@@ -1040,6 +1052,9 @@ final class ViewerModel: ObservableObject {
     /// Redo moves it to the Trash again, without asking (as in Finder).
     /// Warns, and changes nothing, if it's no longer in the Trash or another file has taken its name
     func putBack(_ item: TrashedImage) {
+        let (original, isInWatchedFolder) = putBackLocation(of: item)
+        var item = item
+        item.original = original
         let name = item.original.lastPathComponent
         func refuse(_ reason: String) {
             showWarning(String(localized: "“\(name)” couldn’t be put back."), informativeText: reason)
@@ -1065,14 +1080,28 @@ final class ViewerModel: ObservableObject {
         }
         // Redo moves it to the Trash again (registered while undoing, so it goes on the redo stack)
         registerTrashAgain(item)
-        showPutBackImage(item.original)
+        showPutBackImage(item.original, isInWatchedFolder: isInWatchedFolder)
+    }
+
+    /// Where an image goes back to: into the watched folder where it is now, if the image came from it (by the
+    /// folder's identifier: it may have been renamed or moved since, before or after Arnuo followed it); otherwise
+    /// the path it had. Also whether that's the watched folder
+    private func putBackLocation(of item: TrashedImage) -> (url: URL, isInWatchedFolder: Bool) {
+        if isWatchedFolder(item.original.deletingLastPathComponent()) { return (item.original, true) }
+        if let folder = item.folder, let watched = watchedFolder {
+            let now = movedFolderLocation() ?? watched
+            if Self.itemIdentifier(of: now) == folder {
+                return (now.appendingPathComponent(item.original.lastPathComponent, isDirectory: false), true)
+            }
+        }
+        return (item.original, isWatchedFolder(item.original.deletingLastPathComponent()))
     }
 
     /// Shows an image just put back from the Trash: in the open folder once the reread lists it; from another folder,
     /// by opening it. Not while the shown image can't change (a slideshow, comparing, editing or a sheet), and then
     /// the image is only listed
-    private func showPutBackImage(_ url: URL) {
-        if isWatchedFolder(url.deletingLastPathComponent()) {
+    private func showPutBackImage(_ url: URL, isInWatchedFolder: Bool) {
+        if isInWatchedFolder {
             restoredImage = url
             // A reread under way may have listed the folder before the image came back
             discardPendingReread()
@@ -1085,7 +1114,10 @@ final class ViewerModel: ObservableObject {
     func showRestoredImage() {
         guard let url = restoredImage else { return }
         restoredImage = nil
-        guard canChangeShownImage, let i = files.firstIndex(of: url) else { return }
+        // By path: an image put back into a folder renamed meanwhile is named by the folder's location, not as listed
+        let path = url.standardizedFileURL.path
+        guard canChangeShownImage,
+              let i = files.firstIndex(where: { $0.standardizedFileURL.path == path }) else { return }
         select(i)
     }
 
@@ -1094,27 +1126,32 @@ final class ViewerModel: ObservableObject {
         registerTrashUndo { $0.trashAgain(item) }
     }
 
-    /// How many Redos refused for now are waiting to be put back on the redo stack (see `keepRedo`). A count, not a
-    /// flag: two Redos can be refused before the first is put back (⇧⌘Z pressed twice while the main thread was busy)
-    private var pendingKeptRedos = 0
-
     /// Puts a Redo refused for now back on the redo stack, so it can still be chosen once the slideshow, comparison,
     /// editing or sheet is over (UndoManager took it off the stack before calling it). An undo action registered here
-    /// (during Redo, registrations go on the undo stack) registers the Redo again when it's undone, and it's undone
-    /// right after this Redo has finished: the undo stack is left as it was, and the Redo is back
+    /// (during Redo, registrations go on the undo stack) registers the Redo again when it's undone, and it's undone as
+    /// soon as this Redo has finished, from the undo manager's own notification: nothing else can be registered in
+    /// between (a later event, such as another Move to Trash, would be undone in its place). The undo stack is left as
+    /// it was, and the Redo is back
     private func keepRedo(_ item: TrashedImage) {
-        guard let undoManager = trashUndoManager, registerTrashUndo({ model in
-            model.pendingKeptRedos = max(0, model.pendingKeptRedos - 1)
-            model.registerTrashAgain(item)
-        }) else { return }
-        pendingKeptRedos += 1
-        DispatchQueue.main.async { [weak self, weak undoManager] in
+        guard let undoManager = trashUndoManager,
+              registerTrashUndo({ $0.registerTrashAgain(item) }) else { return }
+        let observer = OneShotObserver()
+        observer.token = NotificationCenter.default.addObserver(
+            forName: .NSUndoManagerDidRedoChange, object: undoManager, queue: nil) { note in
+            observer.remove()
+            guard let undoManager = note.object as? UndoManager else { return }
             MainActor.assumeIsolated {
-                // Each block undoes one of the actions registered here, the latest first, so the refused Redos go
-                // back on the redo stack in their order (nothing else is registered in between, on the main queue)
-                guard let self, self.pendingKeptRedos > 0, let undoManager, undoManager.canUndo else { return }
-                undoManager.undo()
+                if undoManager.canUndo { undoManager.undo() }
             }
+        }
+    }
+
+    /// A notification observer that removes itself the first time it's called
+    private final class OneShotObserver: @unchecked Sendable {
+        var token: NSObjectProtocol?
+        func remove() {
+            if let token { NotificationCenter.default.removeObserver(token) }
+            token = nil
         }
     }
 
@@ -1131,8 +1168,10 @@ final class ViewerModel: ObservableObject {
         guard let found = Self.itemIdentifier(of: item.original),
               item.identifier == nil || found == item.identifier else { return }
         callOffSlideshowStart()
-        if restoredImage == item.original { restoredImage = nil }
-        trash(item.original)
+        restoredImage = nil
+        // As listed, if it is (the location may name a folder renamed meanwhile in another spelling)
+        let path = item.original.standardizedFileURL.path
+        trash(files.first { $0.standardizedFileURL.path == path } ?? item.original)
     }
 
     /// Where a listed image of the watched folder is now, if the folder was renamed or moved and Arnuo hasn't followed
