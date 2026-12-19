@@ -757,7 +757,7 @@ private struct ZoomSlider: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Zoom")
         // Read the zoom level as the toolbar shows it (by default it's the slider's logarithmic position in its range)
-        .accessibilityValue(Text(verbatim: "\(Int((zoom.scale * 100).rounded()))%"))
+        .accessibilityValue(Text(verbatim: "\(zoom.percent)%"))
     }
 }
 
