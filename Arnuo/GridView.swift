@@ -75,6 +75,13 @@ struct ThumbnailStrip: View {
         }
     }
 
+    /// What a thumbnail drag carries: the image file's URL, so Finder copies the file under its own name
+    /// (handing over its contents instead would have Finder add the type's extension: "a.jpg.jpeg")
+    /// (internal so tests can read it)
+    static func dragItem(for url: URL) -> NSItemProvider {
+        NSItemProvider(object: url as NSURL)
+    }
+
     /// Shows the selected image as close to the center as possible
     private func scrollToSelection(_ proxy: ScrollViewProxy, animated: Bool) {
         scrollGeneration += 1
@@ -167,6 +174,9 @@ private struct ThumbnailCell: View {
             .contentShape(shape)
             .onHover { isHovering = $0 }
             .onTapGesture(perform: action)
+            // Dragging a thumbnail hands its image file to other apps, such as Finder, Mail or Messages.
+            // The image on the canvas can't be dragged out: a drag there pans
+            .onDrag { ThumbnailStrip.dragItem(for: url) }
             .help(url.lastPathComponent)
             .task(id: ThumbnailKey(url: url, modified: modified, identity: identity)) {
                 let image = await Thumbnailer.thumbnail(for: url, modified: modified, identity: identity)

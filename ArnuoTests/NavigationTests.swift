@@ -142,7 +142,34 @@ struct NavigationTests {
         #expect(model.exifCloseRequest == requests)
     }
 
-    @Test("During a slideshow, Next, Previous and choosing thumbnails don't work")
+    @Test("First and Last move to the ends of the list")
+    func firstAndLast() {
+        model.open(url: folder.file("b.png"))
+        model.last()
+        #expect(currentName == "c.png")
+        model.first()
+        #expect(currentName == "a.png")
+    }
+
+    @Test("A missing first image is skipped forward, and a missing last image backward")
+    func firstAndLastSkipMissingInward() throws {
+        try folder.writeImage("d.png")
+        model.open(url: folder.file("b.png"))
+
+        let firstURL = try #require(model.files.first)
+        model.first()
+        #expect(model.lastStepDirection == 1)
+        model.skipMissing(firstURL)   // As the canvas does when the image it was asked for is gone
+        #expect(currentName == "b.png")
+
+        let lastURL = try #require(model.files.last)
+        model.last()
+        #expect(model.lastStepDirection == -1)
+        model.skipMissing(lastURL)
+        #expect(currentName == "c.png")
+    }
+
+    @Test("During a slideshow, Next, Previous, First, Last and choosing thumbnails don't work")
     func navigationIsDisabledDuringSlideshow() {
         model.open(url: folder.file("b.png"))
         model.startSlideshow()
@@ -151,6 +178,8 @@ struct NavigationTests {
 
         model.next()
         model.previous()
+        model.first()
+        model.last()
         model.select(0)
         #expect(currentName == "b.png")
     }

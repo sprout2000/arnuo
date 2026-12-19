@@ -197,7 +197,7 @@ private struct PrintMenuItem: View {
     }
 }
 
-/// Next Image (⌃N), Previous Image (⌃P) and Toggle Thumbnails (⌃G) in the Image menu.
+/// Next Image (⌃N), Previous Image (⌃P), First and Last Image (Home, End) and Toggle Thumbnails (⌃G) in the Image menu.
 /// Disabled when they can't be used, and while a sheet is shown (so ⌃N / ⌃P move between lines in a sheet's text,
 /// rather than switching the image behind it)
 private struct NavigationMenuItems: View {
@@ -210,6 +210,12 @@ private struct NavigationMenuItems: View {
         Button("Previous Image") { model.previous() }
             .keyboardShortcut("p", modifiers: .control)
             .disabled(!model.canGoPrevious || model.isSlideshowRunning || model.isSheetShown)
+        // Home and End are handled by the key handling, not given to these items: a menu shortcut without a
+        // modifier would also take Home and End from text fields
+        Button("First Image (↖)") { model.first() }
+            .disabled(!model.canGoPrevious || model.isSlideshowRunning || model.isSheetShown)
+        Button("Last Image (↘)") { model.last() }
+            .disabled(!model.canGoNext || model.isSlideshowRunning || model.isSheetShown)
         Divider()
         Button("Toggle Thumbnails") { model.toggleThumbnails() }
             .keyboardShortcut("g", modifiers: .control)

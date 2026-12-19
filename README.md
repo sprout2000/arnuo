@@ -45,6 +45,8 @@ _Arnuo_ is signed and notarized by Apple. The first time you open it, macOS asks
 | :---------------------------------------------------------------------: | :------------------------------------------------- |
 | <kbd>J</kbd>, <kbd>Ctrl</kbd>+<kbd>N</kbd>, <kbd>Cmd</kbd>+<kbd>→</kbd> | Next Image                                         |
 | <kbd>K</kbd>, <kbd>Ctrl</kbd>+<kbd>P</kbd>, <kbd>Cmd</kbd>+<kbd>←</kbd> | Previous Image                                     |
+|               <kbd>Home</kbd> (<kbd>Fn</kbd>+<kbd>←</kbd>)              | First Image                                        |
+|               <kbd>End</kbd> (<kbd>Fn</kbd>+<kbd>→</kbd>)               | Last Image                                         |
 |                       <kbd>←</kbd>, <kbd>→</kbd>                        | Previous / Next Image, or Pan When Zoomed In       |
 |                       <kbd>↑</kbd>, <kbd>↓</kbd>                        | Pan When Zoomed In                                 |
 |                       <kbd>+</kbd>, <kbd>I</kbd>                        | Zoom In                                            |
@@ -59,6 +61,7 @@ _Arnuo_ is signed and notarized by Apple. The first time you open it, macOS asks
 |              <kbd>Shift</kbd>+<kbd>Cmd</kbd>+<kbd>T</kbd>               | Recognize Text                                     |
 |                       <kbd>Cmd</kbd>+<kbd>P</kbd>                       | Print                                              |
 |                    <kbd>Cmd</kbd>+<kbd>Delete</kbd>                     | Move to Trash                                      |
+|                       <kbd>Cmd</kbd>+<kbd>Z</kbd>                       | Undo Move to Trash                                 |
 |                       <kbd>Cmd</kbd>+<kbd>,</kbd>                       | Settings                                           |
 |                       <kbd>Cmd</kbd>+<kbd>W</kbd>                       | Close the Window (Quits Arnuo)                     |
 |               <kbd>Ctrl</kbd>+<kbd>Cmd</kbd>+<kbd>F</kbd>               | Enter / Exit Full Screen                           |
@@ -77,6 +80,7 @@ The arrow keys switch images when the image fits the window, and pan the image w
 | Two-Finger Swipe (Left / Right) | Previous / Next Image (Trackpad, when Slide is on) |
 |          Double Click           | Fit to Window                                      |
 |  Wheel on the Thumbnail Strip   | Scroll the Thumbnails Sideways                     |
+|       Drag a Thumbnail Out      | Hand the Image File to Another App (as a Copy)     |
 
 ### :desktop_computer: Toolbars
 

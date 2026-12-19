@@ -191,13 +191,14 @@ When the folder is reread (after a change, or when Arnuo becomes the active app)
 ### 5.5 Moving Between Images
 
 - **Moving:** Moves to the previous or next image. It doesn't wrap from the last image to the first (except in a slideshow).
+- **First and last image:** Home and End (fn-← and fn-→ on keyboards without them), or First Image and Last Image in the Image menu, move to the first or last image in the list. They work when zoomed in too, and aren't swapped in right-to-left languages. Not available during a slideshow, while comparing or while editing.
 - **Transition:** Chosen in Settings:
   - None
   - Slide: 0.25 seconds. A two-finger swipe on a trackpad also moves between images (not while the next image is still loading).
   - With Reduce Motion on in System Settings, Slide is shown as a crossfade. After a swipe, the slide continues from where the fingers lifted.
   - Crossfade: the default.
 - **Holding a key:** When a held key repeats, images are switched without the transition.
-- **Missing images:** If the image to move to is missing, it's removed from the list and the next image in the same direction (forward or backward) is shown.
+- **Missing images:** If the image to move to is missing, it's removed from the list and the next image in the same direction (forward or backward) is shown. A missing first image is skipped forward, and a missing last image backward.
 
 ## 6. Folder Watching
 
@@ -227,6 +228,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
   - While comparing, clicking a thumbnail adds it to or removes it from the comparison.
   - The checkbox at the top right of a thumbnail selects the image for comparison.
   - The scroll wheel scrolls the strip sideways.
+  - Dragging a thumbnail to another app, such as Finder, Mail or Messages, hands it the image file. Finder copies it under its own name, also within the same disk; the original isn't moved. The image on the canvas can't be dragged out (a drag there pans).
 
 ## 8. Comparing
 
@@ -365,6 +367,7 @@ Prints the image in the rotated orientation, with its long side limited to 8192 
 - **Folder just moved:** If the folder was renamed or moved and Arnuo hasn't followed it yet, the image is moved to the Trash from the folder's new location.
 - **Replaced while confirming:** If another file takes the image's name while the confirmation is shown (e.g. another app saves over it), that file isn't moved. It's shown, and Arnuo asks again for it. This is checked on the disk, also before the folder is reread.
 - **Not available:** During a slideshow, while comparing and while editing.
+- **Undo (⌘Z):** Edit > Undo puts the image back where it was, as Finder's Put Back does, and shows it (in another folder, by opening it). Images moved one after another come back in the reverse order. Redo (⇧⌘Z) moves it to the Trash again, without asking. While a slideshow, a comparison, editing or a sheet is under way, the image is put back and listed but not shown. Nothing is changed, and a warning is shown, if it's no longer in the Trash or another item has taken its name; Redo does nothing if the file at its name is no longer the same one.
 
 ## 13. Editing
 
@@ -479,6 +482,8 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | :-- | :-- |
 | J, ⌃N, ⌘→ | Next image |
 | K, ⌃P, ⌘← | Previous image |
+| Home (fn-←) | First image |
+| End (fn-→) | Last image |
 | ←, → | Previous or next image when fitted to the window (also while Fit to Window is animating back to it); pan when zoomed in |
 | ↑, ↓ | Pan when zoomed in (hold Shift to pan faster) |
 | +, I | Zoom in |
@@ -493,6 +498,7 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | ⇧⌘T | Recognize Text |
 | ⌘P | Print |
 | ⌘Delete | Move to Trash |
+| ⌘Z | Undo Move to Trash (put the image back) |
 | ⌘, | Settings |
 | ⌘W | Close the window (quits the app) |
 | ⌃⌘F | Enter or exit full screen |
@@ -514,6 +520,7 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | Two-finger swipe left or right | Previous or next image (when the transition is Slide) |
 | Double-click | Fit to window |
 | Scroll wheel over the thumbnails | Scroll the thumbnails sideways |
+| Drag a thumbnail to another app | Hand it the image file (Finder copies it) |
 
 ## 16. Supported Formats
 

@@ -298,6 +298,8 @@ extension ViewerModel {
                 return
             }
             self.applyFolderListing(listing)
+            // An image put back from the Trash is shown once it's listed
+            self.showRestoredImage()
             // Watch the folder there now, and reread it once more: what changed after it was listed and before the
             // watcher started wasn't seen. That reread doesn't start the watcher again even if it still doesn't
             // match (rereading wouldn't stop); later rereads (a change, or coming back to Arnuo) may

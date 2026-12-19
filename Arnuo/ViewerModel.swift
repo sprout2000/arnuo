@@ -718,6 +718,35 @@ final class ViewerModel: ObservableObject {
         if step(-1) { closeExif() }
     }
 
+    /// Moves to the first image in the list (Home). The same conditions as Previous apply
+    func first() {
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
+        if jump(to: 0) { closeExif() }
+    }
+
+    /// Moves to the last image in the list (End). The same conditions as Next apply
+    func last() {
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
+        if jump(to: files.count - 1) { closeExif() }
+    }
+
+    /// Moves to an end of the list. false if there's no image or it's already shown.
+    /// A missing image found there is skipped inward (toward the other end), as nothing lies beyond an end
+    private func jump(to target: Int) -> Bool {
+        guard let current = index, files.indices.contains(target), target != current else { return false }
+        let direction = target > current ? 1 : -1
+        // The first image is skipped forward if missing, and the last one backward
+        lastStepDirection = target == 0 ? 1 : -1
+        // Holding Home or End repeats the key: switch right away, as when stepping through with a held key
+        if isNavigationKeyRepeat {
+            canvas?.cancelTransition()
+        } else {
+            canvas?.prepareSlide(direction: direction)
+        }
+        index = target
+        return true
+    }
+
     /// Whether there's a next image (false at the last image; it doesn't loop within the folder)
     var canGoNext: Bool {
         guard !isComparing, !isEditing, let index else { return false }
@@ -920,8 +949,11 @@ final class ViewerModel: ObservableObject {
 
     /// Moves an image to the Trash (internal so tests can use it)
     func trash(_ url: URL) {
+        let location = locationAfterFolderMove(of: url)
+        let identifier = fileIdentifiers[url]
+        let inTrash: URL?
         do {
-            try movesItemToTrash(locationAfterFolderMove(of: url))
+            inTrash = try movesItemToTrash(location)
         } catch {
             // Even if it fails, remove the image from the list (the file remains, so remember it so it isn't listed again)
             showTrashFailedAlert(for: url, error: error)
@@ -932,11 +964,117 @@ final class ViewerModel: ObservableObject {
         removeFromList(url)
         // A reread already under way may have listed the folder before the move, and would put the image back
         discardPendingReread()
+        if let inTrash {
+            registerPutBack(TrashedImage(original: location, inTrash: inTrash, identifier: identifier))
+        }
     }
 
-    /// Moves a file to the Trash. Tests replace it, so they don't fill the real Trash
-    var movesItemToTrash: (URL) throws -> Void = {
-        try FileManager.default.trashItem(at: $0, resultingItemURL: nil)
+    /// Moves a file to the Trash, and returns where it is in the Trash (nil if that isn't known).
+    /// Tests replace it, so they don't fill the real Trash
+    var movesItemToTrash: (URL) throws -> URL? = {
+        var resulting: NSURL?
+        try FileManager.default.trashItem(at: $0, resultingItemURL: &resulting)
+        return resulting as URL?
+    }
+
+    // MARK: - Put back from the Trash
+
+    /// An image moved to the Trash, for Undo to put it back where it was
+    struct TrashedImage {
+        /// Where the file was
+        var original: URL
+        /// Where it is in the Trash
+        var inTrash: URL
+        /// Its file identifier when it was moved (a file at the Trash location with another one isn't the image)
+        var identifier: UInt64?
+    }
+
+    /// The undo manager that Move to Trash registers with: the image window's, so Edit > Undo (⌘Z) puts the image
+    /// back, while text fields in sheets keep their own. Tests set `testUndoManager`, as they have no window
+    var trashUndoManager: UndoManager? { testUndoManager ?? viewerWindow?.undoManager }
+    /// The undo manager tests use in place of the window's
+    var testUndoManager: UndoManager?
+
+    /// The image put back from the Trash, to show once the folder reread lists it
+    var restoredImage: URL?
+
+    /// Registers Undo for Move to Trash (Edit > Undo, ⌘Z). The action is named for apps that show it, although
+    /// the Edit menu of a SwiftUI app keeps the plain title
+    private func registerPutBack(_ item: TrashedImage) {
+        guard let undoManager = trashUndoManager else { return }
+        undoManager.registerUndo(withTarget: self) { model in
+            MainActor.assumeIsolated { model.putBack(item) }
+        }
+        undoManager.setActionName(String(localized: "Move to Trash"))
+    }
+
+    /// Puts an image back from the Trash where it was, like Finder's Put Back, and shows it once the folder lists it.
+    /// Redo moves it to the Trash again, without asking (as in Finder).
+    /// Warns, and changes nothing, if it's no longer in the Trash or another file has taken its name
+    func putBack(_ item: TrashedImage) {
+        let name = item.original.lastPathComponent
+        // Not if the Trash location now holds another file (e.g. the image was emptied from the Trash and another
+        // file with the same name moved there): the identifier tells
+        guard let found = Self.fileIdentifier(of: item.inTrash),
+              item.identifier == nil || found == item.identifier else {
+            showWarning(String(localized: "“\(name)” couldn’t be put back."),
+                        informativeText: String(localized: "It’s no longer in the Trash."))
+            return
+        }
+        // Another file has taken its name meanwhile: don't replace it
+        // (a link there that points nowhere counts too, so this asks for the item itself)
+        if (try? item.original.checkResourceIsReachable()) == true
+            || (try? FileManager.default.destinationOfSymbolicLink(atPath: item.original.path)) != nil {
+            showWarning(String(localized: "“\(name)” couldn’t be put back."),
+                        informativeText: String(localized: "Another item with the same name is already in its folder."))
+            return
+        }
+        do {
+            try FileManager.default.moveItem(at: item.inTrash, to: item.original)
+        } catch {
+            showWarning(String(localized: "“\(name)” couldn’t be put back."), informativeText: error.localizedDescription)
+            return
+        }
+        // Redo moves it to the Trash again
+        if let undoManager = trashUndoManager {
+            undoManager.registerUndo(withTarget: self) { model in
+                MainActor.assumeIsolated { model.trashAgain(item) }
+            }
+            undoManager.setActionName(String(localized: "Move to Trash"))
+        }
+        showPutBackImage(item.original)
+    }
+
+    /// Shows an image just put back from the Trash: in the open folder once the reread lists it; from another folder,
+    /// by opening it. Not while the shown image can't change (a slideshow, comparing, editing or a sheet), and then
+    /// the image is only listed
+    private func showPutBackImage(_ url: URL) {
+        let folder = url.deletingLastPathComponent().standardizedFileURL.path
+        if let watched = watchedFolder, watched.standardizedFileURL.path == folder {
+            restoredImage = url
+            // A reread under way may have listed the folder before the image came back
+            discardPendingReread()
+        } else if !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown {
+            open(url: url)
+        }
+    }
+
+    /// Shows the image put back from the Trash, if this reread listed it (once: a later reread doesn't jump to it)
+    func showRestoredImage() {
+        guard let url = restoredImage else { return }
+        restoredImage = nil
+        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown,
+              let i = files.firstIndex(of: url) else { return }
+        select(i)
+    }
+
+    /// Redo of Put Back: moves the image to the Trash again, as Move to Trash does (registering Undo again).
+    /// Not if it's gone from its place or another file has taken its name meanwhile
+    private func trashAgain(_ item: TrashedImage) {
+        guard let found = Self.fileIdentifier(of: item.original),
+              item.identifier == nil || found == item.identifier else { return }
+        if restoredImage == item.original { restoredImage = nil }
+        trash(item.original)
     }
 
     /// Where a listed image of the watched folder is now, if the folder was renamed or moved and Arnuo hasn't followed
