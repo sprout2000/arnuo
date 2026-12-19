@@ -42,16 +42,8 @@ struct OpenWithMenu: View {
                 Button {
                     model.openCurrentImage(withApplication: app)
                 } label: {
-                    Label {
-                        Text(ViewerModel.applicationName(app))
-                    } icon: {
-                        // Show app icons in color (menus otherwise make them monochrome or hide them)
-                        Image(nsImage: ViewerModel.applicationIcon(app))
-                            .renderingMode(.original)
-                    }
+                    appLabel(app)
                 }
-                // Show both the name and the icon in the menu item
-                .labelStyle(.titleAndIcon)
             }
             Divider()
             // Finder: open the folder in Finder with the image file selected
@@ -59,17 +51,24 @@ struct OpenWithMenu: View {
                 Button {
                     model.revealCurrentImageInFinder()
                 } label: {
-                    Label {
-                        Text(ViewerModel.applicationName(finder))
-                    } icon: {
-                        Image(nsImage: ViewerModel.applicationIcon(finder))
-                            .renderingMode(.original)
-                    }
+                    appLabel(finder)
                 }
-                .labelStyle(.titleAndIcon)
             }
             Button("Other…") { model.openCurrentImageWithOtherApplication() }
         }
+    }
+
+    /// An app's name and icon, both shown in the menu item
+    private func appLabel(_ app: URL) -> some View {
+        let label = model.openWithLabel(app)
+        return Label {
+            Text(label.name)
+        } icon: {
+            // Show app icons in color (menus otherwise make them monochrome or hide them)
+            Image(nsImage: label.icon)
+                .renderingMode(.original)
+        }
+        .labelStyle(.titleAndIcon)
     }
 }
 

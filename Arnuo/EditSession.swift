@@ -199,7 +199,7 @@ final class EditSession: ObservableObject {
         originalFormat = ExportFormat.matching(url)
         original = OriginalFile(url: url)
         var initial = EditSettings()
-        initial.quarterTurns = ((quarterTurns % 4) + 4) % 4
+        initial.quarterTurns = normalizedTurns(quarterTurns)
         initialSettings = initial
         settings = initial
         load()
@@ -317,7 +317,7 @@ final class EditSession: ObservableObject {
         // The rotation is applied before the flips. With exactly one flip, turning the unflipped image clockwise
         // turns the shown (flipped) image counterclockwise, so turn it the other way
         let turns = edited.flipHorizontal != edited.flipVertical ? -delta : delta
-        edited.quarterTurns = ((edited.quarterTurns + turns) % 4 + 4) % 4
+        edited.quarterTurns = normalizedTurns(edited.quarterTurns + turns)
         // Rotate the markup strokes with the image
         Self.transformStrokes(in: &edited) { EditRenderer.rotatedPoint($0, clockwiseTurns: delta) }
         resetCropToAspect(&edited)

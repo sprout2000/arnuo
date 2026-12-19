@@ -193,7 +193,7 @@ private struct ThumbnailChoice: View {
                     .overlay {
                         ZStack {
                             if let thumbnail {
-                                if showsTransparency { Checkerboard() }
+                                if showsTransparency { Checkerboard(light: 1, dark: 0.8) }
                                 Image(decorative: thumbnail, scale: 1)
                                     .resizable()
                                     .scaledToFill()
@@ -214,23 +214,6 @@ private struct ThumbnailChoice: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// A white and gray checkerboard that shows transparent areas
-private struct Checkerboard: View {
-    var body: some View {
-        Canvas { context, size in
-            let cell: CGFloat = 8
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
-            for row in 0..<Int((size.height / cell).rounded(.up)) {
-                for column in 0..<Int((size.width / cell).rounded(.up)) where (row + column) % 2 == 1 {
-                    context.fill(Path(CGRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell,
-                                             width: cell, height: cell)),
-                                 with: .color(Color(white: 0.8)))
-                }
-            }
-        }
     }
 }
 

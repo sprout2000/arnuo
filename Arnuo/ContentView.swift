@@ -211,7 +211,7 @@ struct ContentView: View {
                     Label("Rotate Right", systemImage: "rotate.right")
                 }
                 .help("Rotate Right 90° (view only)")
-                .disabled(model.currentURL == nil || model.isComparing || model.isEditing)
+                .disabled(!model.showsSingleImage)
 
                 // macOS's standard share menu (Mail, Messages, AirDrop and so on). Shares the current image.
                 // When rotated on screen, shares a rotated copy (disabled until it's ready).
@@ -226,7 +226,7 @@ struct ContentView: View {
                     Label("Print", systemImage: "printer")
                 }
                 .help("Print (⌘P)")
-                .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing)
+                .disabled(!model.canExport)
 
                 Button { model.startEditing() } label: {
                     Label("Edit", systemImage: "slider.horizontal.3")
@@ -251,12 +251,12 @@ struct ContentView: View {
                     Label("Move to Trash", systemImage: "trash")
                 }
                 .help("Move the Current File to the Trash")
-                .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing)
+                .disabled(!model.canExport)
             }
         }
         // While comparing, show how many images are compared
         .navigationTitle(model.isComparing
-                         ? String(localized: "\(model.compareURLs.count) Images Selected")
+                         ? String(localized: "\(model.compareSelection.count) Images Selected")
                          : model.currentURL?.lastPathComponent ?? "Arnuo")
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             guard let provider = providers.first else { return false }
@@ -495,8 +495,7 @@ private struct ScalePopup: View {
     }
 
     private func show() {
-        // Truncated like the zoom level field (1e-6 corrects floating-point error)
-        percent = Int(floor(zoom.scale * 100 + 1e-6))
+        percent = zoom.percent
         hideWork?.cancel()
         let work = DispatchWorkItem { percent = nil }
         hideWork = work
@@ -690,8 +689,7 @@ private struct ZoomLevelMenu: View {
     /// The width of the slot for the menu (wide enough for "888%" and the menu arrow)
     private static let slotWidth: CGFloat = 48
 
-    /// Truncated like the zoom pop-up (1e-6 corrects floating-point error)
-    private var percent: Int { Int(floor(zoom.scale * 100 + 1e-6)) }
+    private var percent: Int { zoom.percent }
 
     var body: some View {
         Menu {

@@ -136,6 +136,7 @@ private struct EditPreview: View {
                     let rect = EditLayout.fittedRect(imageSize, in: CGRect(origin: .zero, size: area).insetBy(dx: 24, dy: 24))
                     // Put a checkerboard behind the image so transparent areas (e.g. a removed background) are visible
                     Checkerboard()
+                        .allowsHitTesting(false)
                         .frame(width: rect.width, height: rect.height)
                         .position(x: rect.midX, y: rect.midY)
                     // The image and the markup strokes (including the one being drawn)
@@ -180,26 +181,28 @@ enum EditLayout {
     }
 }
 
-/// A checkerboard for transparent areas (alternating light and dark gray squares)
-private struct Checkerboard: View {
+/// A checkerboard that shows transparent areas (alternating light and dark squares)
+struct Checkerboard: View {
     /// The size of one square (points)
     var squareSize: CGFloat = 8
+    /// The light and dark squares' gray levels
+    var light: Double = 0.85
+    var dark: Double = 0.65
 
     var body: some View {
         Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.85)))
-            var dark = Path()
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: light)))
+            var darkSquares = Path()
             let columns = Int((size.width / squareSize).rounded(.up))
             let rows = Int((size.height / squareSize).rounded(.up))
             for row in 0..<max(rows, 0) {
                 for column in 0..<max(columns, 0) where (row + column) % 2 == 1 {
-                    dark.addRect(CGRect(x: CGFloat(column) * squareSize, y: CGFloat(row) * squareSize,
-                                        width: squareSize, height: squareSize))
+                    darkSquares.addRect(CGRect(x: CGFloat(column) * squareSize, y: CGFloat(row) * squareSize,
+                                               width: squareSize, height: squareSize))
                 }
             }
-            context.fill(dark, with: .color(Color(white: 0.65)))
+            context.fill(darkSquares, with: .color(Color(white: dark)))
         }
-        .allowsHitTesting(false)
     }
 }
 

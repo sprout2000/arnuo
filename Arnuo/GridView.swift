@@ -22,22 +22,26 @@ struct ThumbnailStrip: View {
                 LazyHStack(spacing: 10) {
                     let checked = Set(model.compareSelection)
                     let selectionFull = model.isCompareSelectionFull
-                    ForEach(Array(model.files.enumerated()), id: \.element) { item in
-                        let isChecked = checked.contains(item.element)
-                        ThumbnailCell(url: item.element, modified: model.modificationDates[item.element],
-                                      identity: model.fileIdentifiers[item.element],
+                    let current = model.currentURL
+                    // (The list itself, not a copy numbered by enumerated(): it's drawn again on every model change.
+                    // A thumbnail's position is looked up only when it's clicked)
+                    ForEach(model.files, id: \.self) { url in
+                        let isChecked = checked.contains(url)
+                        ThumbnailCell(url: url, modified: model.modificationDates[url],
+                                      identity: model.fileIdentifiers[url],
                                       // While comparing, don't mark the current image (orange border)
-                                      isSelected: !model.isComparing && item.offset == model.index,
+                                      isSelected: !model.isComparing && url == current,
                                       isChecked: isChecked,
                                       // Once images are being checked for comparison, show checkboxes on all thumbnails
                                       showsCheckbox: !checked.isEmpty,
                                       // When showing a single image, the current image's thumbnail has no checkbox
                                       // (checking another image checks the current image automatically)
-                                      hidesCheckbox: checked.isEmpty && item.offset == model.index,
+                                      hidesCheckbox: checked.isEmpty && url == current,
                                       checkboxDisabled: !isChecked && selectionFull,
-                                      onToggleCheck: { model.toggleCompare(item.element) }) {
+                                      onToggleCheck: { model.toggleCompare(url) }) {
+                            guard let i = model.files.firstIndex(of: url) else { return }
                             let selectsImage = model.compareSelection.isEmpty
-                            model.thumbnailTapped(item.offset)
+                            model.thumbnailTapped(i)
                             // Also center when the current image's thumbnail is clicked (the shown image doesn't change)
                             if selectsImage { scrollToSelection(proxy, animated: true) }
                         }
@@ -457,11 +461,7 @@ enum Thumbnailer {
 
     /// The image's size in pixels as shown (width and height swapped for orientations that turn it a quarter turn)
     static func orientedPixelSize(of source: CGImageSource, at index: Int) -> (width: Int, height: Int)? {
-        guard let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
-              let w = props[kCGImagePropertyPixelWidth] as? Int,
-              let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
-        let orientation = props[kCGImagePropertyOrientation] as? Int ?? 1
-        return (5...8).contains(orientation) ? (h, w) : (w, h)
+        ImageSize.orientedSize(of: source, at: index)
     }
 
     /// Whether a thumbnail (as shown) fits the image: the same shape (within 2%, or a pixel for very narrow images),
@@ -501,10 +501,9 @@ enum Thumbnailer {
             guard let image = NSImage(contentsOf: url) else { return nil }
             // A broken SVG can have an infinite or NaN size, which Int(_:) can't convert (it would crash)
             guard let pixels = image.size.integerPixelSize else { return (image, 1) }
-            let scale = min(1, maxPixel / CGFloat(max(pixels.width, pixels.height)))
-            let width = max(1, Int((CGFloat(pixels.width) * scale).rounded()))
-            let height = max(1, Int((CGFloat(pixels.height) * scale).rounded()))
-            return (image, width * height * 4)
+            let fitted = ViewerModel.fittedSize(width: Double(pixels.width), height: Double(pixels.height),
+                                                maxPixel: maxPixel)
+            return (image, fitted.width * fitted.height * 4)
         }
         // If the caller (the thumbnail view) is cancelled, cancel the background loading too
         let result = await withTaskCancellationHandler {

@@ -119,6 +119,9 @@ final class ViewerModel: ObservableObject {
     }
     /// The apps listed in Open With (per extension; remembered briefly so they aren't looked up every time the menu is drawn)
     var openWithApplicationsCache: [String: (apps: [URL], date: Date)] = [:]
+    /// The names and icons shown in Open With (the menu is redrawn on every change to the model, such as each image
+    /// moved to; looking them up each time would read the disk for every app). Renewed with the app list
+    var openWithLabels: [URL: (name: String, icon: NSImage)] = [:]
     /// Each image's on-screen rotation (in 90° steps). The files themselves aren't changed
     @Published var rotations: [URL: Int] = [:] {
         didSet { prepareShareFile() }
@@ -252,8 +255,7 @@ final class ViewerModel: ObservableObject {
     /// Moves the compared images' IDs to their new URLs (call before changing compareSelection for a rename or move).
     /// An ID whose new URL is nil is dropped
     func moveCompareIDs(_ newURL: (URL) -> URL?) {
-        compareIDs = Dictionary(compareIDs.compactMap { key, value in newURL(key).map { ($0, value) } },
-                                uniquingKeysWith: { first, _ in first })
+        compareIDs = compareIDs.compactMapKeys(newURL)
     }
 
     /// The window to show warnings on as sheets (the image window, not the Settings panel or the like)
@@ -831,7 +833,7 @@ final class ViewerModel: ObservableObject {
     func moveToTrash() {
         // Disabled during a slideshow (both the toolbar button and ⌘Delete in the menu)
         // Disabled while comparing too (it's unclear which image to move)
-        guard !isSlideshowRunning, !isComparing, !isEditing, let url = currentURL else { return }
+        guard canExport, let url = currentURL else { return }
         callOffSlideshowStart()
         // One image per press: ignore key repeats of ⌘Delete that reach the menu (e.g. from a sheet or a text field,
         // which the key handler doesn't see), and don't ask again while the confirmation is shown
@@ -955,15 +957,9 @@ final class ViewerModel: ObservableObject {
     /// The location of system sound files isn't a published contract.
     /// nil if it's not found (e.g. if a future macOS moves it), and then no sound is played
     private static let trashSound: NSSound? = {
-        let folder = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds"
-        for name in ["dock/drag to trash.aif"] {
-            let path = folder + "/" + name
-            if FileManager.default.isReadableFile(atPath: path),
-               let sound = NSSound(contentsOfFile: path, byReference: true) {
-                return sound
-            }
-        }
-        return nil
+        let path = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/dock/drag to trash.aif"
+        guard FileManager.default.isReadableFile(atPath: path) else { return nil }
+        return NSSound(contentsOfFile: path, byReference: true)
     }()
 
     /// Whether "Play user interface sound effects" is on in System Settings > Sound.
@@ -1251,7 +1247,7 @@ final class ViewerModel: ObservableObject {
     /// Other formats (PNG, GIF, WebP and so on, whose orientation many apps ignore) are written as a rotated PNG
     /// - Parameter quarterTurns: How many times it was rotated right in Arnuo (1 to 3)
     nonisolated static func makeRotatedCopy(of url: URL, quarterTurns: Int, in folder: URL) -> URL? {
-        let turns = ((quarterTurns % 4) + 4) % 4
+        let turns = normalizedTurns(quarterTurns)
         guard (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let type = CGImageSourceGetType(source) else { return nil }
@@ -1284,7 +1280,7 @@ final class ViewerModel: ObservableObject {
         // The orientation after one turn right (orientations that include a mirror stay mirrored as they rotate)
         let clockwise = [1: 6, 2: 7, 3: 8, 4: 5, 5: 2, 6: 3, 7: 4, 8: 1]
         var result = (1...8).contains(orientation) ? orientation : 1
-        for _ in 0..<(((quarterTurns % 4) + 4) % 4) {
+        for _ in 0..<normalizedTurns(quarterTurns) {
             result = clockwise[result] ?? 1
         }
         return result
@@ -1292,7 +1288,7 @@ final class ViewerModel: ObservableObject {
 
     /// Rotates an image right (clockwise) in 90° steps
     nonisolated static func rotate(_ image: CGImage, quarterTurns: Int) -> CGImage? {
-        let turns = ((quarterTurns % 4) + 4) % 4
+        let turns = normalizedTurns(quarterTurns)
         guard turns != 0 else { return image }
         let w = image.width, h = image.height
         let newWidth = turns % 2 == 0 ? w : h
@@ -1449,8 +1445,7 @@ final class ViewerModel: ObservableObject {
     func printCurrent() {
         // Don't print while comparing (it's unclear which image to print), nor during a slideshow (it would move on
         // while the image is prepared, and the print panel would never appear), also while one is about to start
-        guard !isSlideshowRunning, !isSlideshowStarting, !isComparing, !isEditing, !isPreparingPrint, !isSheetShown,
-              let url = currentURL else { return }
+        guard canExport, !isSlideshowStarting, !isPreparingPrint, !isSheetShown, let url = currentURL else { return }
         let modified = modificationDates[url]
         isPreparingPrint = true
         Task { [weak self] in
@@ -1463,8 +1458,8 @@ final class ViewerModel: ObservableObject {
             self.isPreparingPrint = false
             // If the image changed meanwhile (moved to another image, started editing, comparing or a slideshow),
             // don't print
-            guard let source = decoded?.image, !self.isSlideshowRunning, !self.isSlideshowStarting, !self.isComparing,
-                  !self.isEditing, self.currentURL == url, self.modificationDates[url] == modified else { return }
+            guard let source = decoded?.image, self.canExport, !self.isSlideshowStarting, self.currentURL == url,
+                  self.modificationDates[url] == modified else { return }
             self.runPrint(source, url: url)
         }
     }
@@ -1497,7 +1492,7 @@ final class ViewerModel: ObservableObject {
 
     /// Makes an image rotated in 90° steps (1 = 90° to the right)
     private static func rotated(_ image: NSImage, quarterTurns: Int) -> NSImage {
-        let turns = ((quarterTurns % 4) + 4) % 4
+        let turns = normalizedTurns(quarterTurns)
         guard turns != 0 else { return image }
         let size = image.size
         let newSize = turns % 2 == 0 ? size : NSSize(width: size.height, height: size.width)
@@ -1523,8 +1518,8 @@ final class ViewerModel: ObservableObject {
     func rotateRight() { rotate(by: 1) }
 
     private func rotate(by delta: Int) {
-        guard !isComparing, !isEditing, let url = currentURL else { return }
-        rotations[url] = (((rotations[url] ?? 0) + delta) % 4 + 4) % 4
+        guard showsSingleImage, let url = currentURL else { return }
+        rotations[url] = normalizedTurns((rotations[url] ?? 0) + delta)
     }
 
     // MARK: - Zoom (delegated to the canvas)

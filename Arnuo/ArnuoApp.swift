@@ -181,8 +181,7 @@ private struct TrashMenuItem: View {
     var body: some View {
         Button("Move to Trash") { model.moveToTrash() }
             .keyboardShortcut(.delete, modifiers: .command)
-            .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing
-                      || model.isSheetShown)
+            .disabled(!model.canExport || model.isSheetShown)
     }
 }
 
@@ -194,8 +193,7 @@ private struct PrintMenuItem: View {
     var body: some View {
         Button("Print…") { model.printCurrent() }
             .keyboardShortcut("p", modifiers: .command)
-            .disabled(model.currentURL == nil || model.isSlideshowRunning || model.isComparing || model.isEditing
-                      || model.isSheetShown)
+            .disabled(!model.canExport || model.isSheetShown)
     }
 }
 

@@ -16,7 +16,10 @@ extension ViewerModel {
 
     /// The images to show side by side, from left to right in the same order as the thumbnails, not the order they were checked
     var compareURLs: [URL] {
-        compareSelection.sorted { (files.firstIndex(of: $0) ?? .max) < (files.firstIndex(of: $1) ?? .max) }
+        // Each image's position is looked up once (not on every comparison of the sort)
+        compareSelection.map { (url: $0, index: files.firstIndex(of: $0) ?? .max) }
+            .sorted { $0.index < $1.index }
+            .map(\.url)
     }
 
     /// Whether no more images can be checked for comparison (the limit is reached)

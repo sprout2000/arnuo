@@ -345,8 +345,6 @@ final class OriginalFile: @unchecked Sendable {
 
     /// Whether the file at that path is the one that's open (not replaced by another file with the same name)
     private func isOpenFile(at path: String) -> Bool {
-        var opened = stat(), found = stat()
-        guard fstat(descriptor, &opened) == 0, stat(path, &found) == 0 else { return false }
-        return opened.st_dev == found.st_dev && opened.st_ino == found.st_ino
+        ViewerModel.isItem(atPath: path, openAs: descriptor)
     }
 }
