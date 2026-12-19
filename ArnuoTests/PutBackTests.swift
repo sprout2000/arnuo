@@ -154,6 +154,51 @@ struct PutBackTests {
         #expect(model.restoredImage == nil)
     }
 
+    @Test("Redo doesn't move the image to the Trash while comparing, or during a slideshow")
+    func redoWaitsLikeMoveToTrash() async throws {
+        try trashShownImage()
+        undoManager.undo()
+        try await waitUntil { currentName == "b.png" }
+
+        let a = try #require(model.files.first { $0.lastPathComponent == "a.png" })
+        model.toggleCompare(a)   // Compared with the shown b.png
+        #expect(model.isComparing)
+        undoManager.redo()
+        #expect(FileManager.default.fileExists(atPath: folder.file("b.png").path))
+        #expect(model.isComparing)
+        model.endComparison()
+
+        model.startSlideshow()
+        defer { model.stopSlideshow() }
+        #expect(model.isSlideshowRunning)
+        let item = ViewerModel.TrashedImage(original: folder.file("b.png"), inTrash: trash.url,
+                                            identifier: ViewerModel.fileIdentifier(of: folder.file("b.png")))
+        model.trashAgain(item)
+        #expect(FileManager.default.fileExists(atPath: folder.file("b.png").path))
+        #expect(names == ["a.png", "b.png", "c.png"])
+    }
+
+    @Test("An image that isn't listed is recorded by its own identifier, so another file later in its Trash place isn't put back")
+    func unlistedImageKeepsIdentifier() throws {
+        let other = try TemporaryFolder()
+        let x = try other.writeImage("x.png")
+        undoManager.beginUndoGrouping()
+        model.trash(x)   // Not in the listed folder (as for Redo of an image put back into a folder that isn't open)
+        undoManager.endUndoGrouping()
+        #expect(!FileManager.default.fileExists(atPath: x.path))
+
+        // The Trash is emptied, and another file with the same name ends up in the same place
+        let inTrash = try #require(try FileManager.default.subpathsOfDirectory(atPath: trash.url.path)
+            .first { $0.hasSuffix("/x.png") })
+        let place = trash.url.appendingPathComponent(inTrash)
+        try FileManager.default.removeItem(at: place)
+        try FileManager.default.copyItem(at: folder.file("a.png"), to: place)
+
+        undoManager.undo()
+        #expect(!FileManager.default.fileExists(atPath: x.path))
+        #expect(warnings.messages == [putBackFailed("x.png")])
+    }
+
     @Test("Moving to the Trash with no Trash location known registers no Undo")
     func noLocationNoUndo() throws {
         model.movesItemToTrash = { try FileManager.default.removeItem(at: $0); return nil }
