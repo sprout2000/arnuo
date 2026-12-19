@@ -963,12 +963,7 @@ final class CanvasView: NSView {
     }
 
     /// Whether it's a vector image (SVG, PDF; redrawn at the zoomed size so it stays sharp)
-    private var isVectorImage: Bool {
-        guard let image else { return false }
-        return image.representations.contains {
-            $0 is NSPDFImageRep || String(describing: type(of: $0)).contains("SVG")
-        }
-    }
+    private var isVectorImage: Bool { image?.isVector ?? false }
 
     /// The image to put on the layer (matching the displayed pixelSize; bitmaps are the same at any size).
     /// (internal so tests can use it)
