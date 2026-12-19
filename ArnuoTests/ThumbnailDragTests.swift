@@ -42,5 +42,7 @@ struct ThumbnailDragTests {
         #expect(!ThumbnailStrip.isOwnDrag(dropEvent: nil))
         // An earlier click in the window isn't this drop's
         #expect(!ThumbnailStrip.isOwnDrag(dropEvent: mouseUp(window: 42, at: now - 5)))
+        // Nor a click just before a file is dragged in from a background Finder window
+        #expect(!ThumbnailStrip.isOwnDrag(dropEvent: mouseUp(window: 42, at: now - 0.5)))
     }
 }

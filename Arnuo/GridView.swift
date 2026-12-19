@@ -90,7 +90,9 @@ struct ThumbnailStrip: View {
     /// - Parameter event: The event being handled when the drop arrives (`NSApp.currentEvent`)
     static func isOwnDrag(dropEvent event: NSEvent?) -> Bool {
         guard let event, event.type == .leftMouseUp, event.windowNumber > 0 else { return false }
-        return ProcessInfo.processInfo.systemUptime - event.timestamp < 1
+        // Right away: the drop comes a few milliseconds after the release. A click in the window just before a file
+        // is dragged from a background Finder window (without bringing Finder forward) is older than that
+        return ProcessInfo.processInfo.systemUptime - event.timestamp < 0.25
     }
 
     /// Shows the selected image as close to the center as possible
