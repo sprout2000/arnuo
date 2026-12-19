@@ -28,7 +28,7 @@ enum ImageSize {
     /// From the header of an already opened ImageIO source
     nonisolated static func propertiesSize(of source: CGImageSource, url: URL) -> (width: Int, height: Int)? {
         guard CGImageSourceGetCount(source) > 0 else { return nil }
-        return orientedSize(of: source, at: Thumbnailer.largestImageIndex(of: source, url: url))
+        return orientedSize(of: source, at: Thumbnailer.largestImageIndex(of: source))
     }
 
     /// The size of the image at index in the source's header, as displayed (with its EXIF orientation)
@@ -66,15 +66,21 @@ enum ImageFormat {
     /// Whether the file is read with NSImage: its extension is one of decodedWithNSImage and its contents agree.
     /// A file whose contents ImageIO knows as another format (a PNG named .svg, an animated GIF named .ico) is read
     /// with ImageIO like that format: NSImage goes by the extension and can't read it (or wouldn't play it)
+    /// Each extension needs its own contents: NSImage reads a .svg file only as SVG (an icon named .svg fails too)
     nonisolated static func isReadWithNSImage(_ url: URL, source: CGImageSource?) -> Bool {
-        guard decodedWithNSImage.contains(url.pathExtension.lowercased()) else { return false }
+        let type = source.flatMap { CGImageSourceGetType($0) }.flatMap { UTType($0 as String) }
+        switch url.pathExtension.lowercased() {
         // ImageIO doesn't know SVG
-        guard let identifier = source.flatMap({ CGImageSourceGetType($0) }) as String?,
-              let type = UTType(identifier) else { return true }
-        return type.conforms(to: .ico) || type.conforms(to: .icns)
+        case "svg": return type == nil
+        case "ico", "icns": return type.map(isMultiSizeIcon) ?? true
+        default: return false
+        }
     }
-    /// Formats with images of several sizes in one file (icons)
-    nonisolated static let multiSizeIcon: Set<String> = ["ico", "icns"]
+
+    /// Whether the contents are an icon with images of several sizes in one file (ICO, ICNS), whatever its name
+    nonisolated static func isMultiSizeIcon(_ type: UTType) -> Bool {
+        type.conforms(to: .ico) || type.conforms(to: .icns)
+    }
 }
 
 extension CanvasView.DecodedImage {

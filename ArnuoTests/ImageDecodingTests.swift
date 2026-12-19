@@ -72,7 +72,7 @@ struct ImageDecodingTests {
         let url = try folder.writeIcon("app.ico", sizes: [16, 64, 32])
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
 
-        let index = Thumbnailer.largestImageIndex(of: source, url: url)
+        let index = Thumbnailer.largestImageIndex(of: source)
         let props = try #require(CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any])
         #expect(props[kCGImagePropertyPixelWidth] as? Int == 64)
     }
@@ -82,7 +82,7 @@ struct ImageDecodingTests {
         let folder = try TemporaryFolder()
         let url = try folder.writeImage("a.png")
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
-        #expect(Thumbnailer.largestImageIndex(of: source, url: url) == 0)
+        #expect(Thumbnailer.largestImageIndex(of: source) == 0)
     }
 
     // MARK: - Thumbnails
@@ -143,7 +143,7 @@ struct ImageDecodingTests {
         let size = try #require(ImageSize.propertiesSize(of: url))
         #expect(size.width == 30 && size.height == 60)
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
-        #expect(Thumbnailer.largestImageIndex(of: source, url: url) == 1)
+        #expect(Thumbnailer.largestImageIndex(of: source) == 1)
     }
 
     @Test("A later primary image scaled down has opaque edges and whole pixels, in the canvas and in thumbnails")
@@ -163,7 +163,7 @@ struct ImageDecodingTests {
         // The thumbnail strip's thumbnail isn't capped at the first image's size (40 pixels)
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
         let thumbnail = try #require(Thumbnailer.makeThumbnail(
-            from: source, index: Thumbnailer.largestImageIndex(of: source, url: url), maxPixel: 100))
+            from: source, index: Thumbnailer.largestImageIndex(of: source), maxPixel: 100))
         #expect(thumbnail.height == 100)
         #expect(abs(thumbnail.width - 50) <= 1)
     }

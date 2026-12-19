@@ -40,7 +40,10 @@ extension CanvasView {
     nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
            !ImageFormat.isReadWithNSImage(url, source: source),
-           let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
+           // The image the info and thumbnails are sized from: the primary one, or an icon's largest (an icon
+           // named .svg is read here, as NSImage can't read it under that name)
+           case let primary = Thumbnailer.largestImageIndex(of: source),
+           let props = CGImageSourceCopyPropertiesAtIndex(source, primary, nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {
             // The width and height with the EXIF orientation applied (as displayed) are the actual size
@@ -55,7 +58,6 @@ extension CanvasView {
                 kCGImageSourceThumbnailMaxPixelSize: length,          // The original size, or one that fits the screen
                 kCGImageSourceShouldCacheImmediately: true            // Decode here (in the background), not when drawing
             ]
-            let primary = CGImageSourceGetPrimaryImageIndex(source)
             var thumbnail = CGImageSourceCreateThumbnailAtIndex(source, primary, options as CFDictionary)
             // ImageIO caps an oriented or size-limited thumbnail of an image other than the first at the first
             // image's size (a HEIF file whose primary image comes after a smaller one): read that one another way
