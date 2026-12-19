@@ -228,6 +228,7 @@ Arnuo watches the open folder and updates the list when it changes. While change
   - While comparing, clicking a thumbnail adds it to or removes it from the comparison.
   - The checkbox at the top right of a thumbnail selects the image for comparison.
   - The scroll wheel scrolls the strip sideways.
+  - Dragging a thumbnail to another app, such as Finder, Mail or Messages, hands it the image file. Finder copies it under its own name, also within the same disk; the original isn't moved. The image on the canvas can't be dragged out (a drag there pans).
 
 ## 8. Comparing
 
@@ -519,6 +520,7 @@ Shown as a sheet on the image window. Not available while another sheet is shown
 | Two-finger swipe left or right | Previous or next image (when the transition is Slide) |
 | Double-click | Fit to window |
 | Scroll wheel over the thumbnails | Scroll the thumbnails sideways |
+| Drag a thumbnail to another app | Hand it the image file (Finder copies it) |
 
 ## 16. Supported Formats
 

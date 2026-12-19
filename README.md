@@ -80,6 +80,7 @@ The arrow keys switch images when the image fits the window, and pan the image w
 | Two-Finger Swipe (Left / Right) | Previous / Next Image (Trackpad, when Slide is on) |
 |          Double Click           | Fit to Window                                      |
 |  Wheel on the Thumbnail Strip   | Scroll the Thumbnails Sideways                     |
+|       Drag a Thumbnail Out      | Hand the Image File to Another App (as a Copy)     |
 
 ### :desktop_computer: Toolbars
 
