@@ -634,6 +634,12 @@ final class ViewerModel: ObservableObject {
     /// link's own combined with its target's: see `linkIdentifier`). nil if there's none.
     /// Read afresh: a URL keeps the resource values it read before, which would
     /// still name the file that was there
+    /// The item's own file identifier, without following a symbolic link (fileIdentifier mixes in its target's).
+    /// Put Back compares it: a relative link moved to the Trash no longer reaches its target
+    nonisolated static func itemIdentifier(of url: URL) -> UInt64? {
+        (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
+    }
+
     nonisolated static func fileIdentifier(of url: URL) -> UInt64? {
         let fresh = URL(fileURLWithPath: url.path)
         guard let values = try? fresh.resourceValues(forKeys: [.fileIdentifierKey, .isSymbolicLinkKey]),
@@ -950,9 +956,10 @@ final class ViewerModel: ObservableObject {
     /// Moves an image to the Trash (internal so tests can use it)
     func trash(_ url: URL) {
         let location = locationAfterFolderMove(of: url)
-        // The listed identifier, or the file's own if it isn't listed (e.g. Redo of an image put back into a folder
-        // that isn't open): Put Back checks it, so another file later at the Trash location isn't taken for it
-        let identifier = fileIdentifiers[url] ?? Self.fileIdentifier(of: location)
+        // The item's own identifier, read from the disk also when the image isn't listed (e.g. Redo of an image put back
+        // into a folder that isn't open): Put Back checks it, so another file later at the Trash location isn't taken
+        // for it. For a symbolic link, the link's own: a relative link's target no longer resolves in the Trash
+        let identifier = Self.itemIdentifier(of: location)
         let inTrash: URL?
         do {
             inTrash = try movesItemToTrash(location)
@@ -1017,7 +1024,7 @@ final class ViewerModel: ObservableObject {
         let name = item.original.lastPathComponent
         // Not if the Trash location now holds another file (e.g. the image was emptied from the Trash and another
         // file with the same name moved there): the identifier tells
-        guard let found = Self.fileIdentifier(of: item.inTrash),
+        guard let found = Self.itemIdentifier(of: item.inTrash),
               item.identifier == nil || found == item.identifier else {
             showWarning(String(localized: "“\(name)” couldn’t be put back."),
                         informativeText: String(localized: "It’s no longer in the Trash."))
@@ -1037,13 +1044,8 @@ final class ViewerModel: ObservableObject {
             showWarning(String(localized: "“\(name)” couldn’t be put back."), informativeText: error.localizedDescription)
             return
         }
-        // Redo moves it to the Trash again
-        if let undoManager = trashUndoManager {
-            undoManager.registerUndo(withTarget: self) { model in
-                MainActor.assumeIsolated { model.trashAgain(item) }
-            }
-            undoManager.setActionName(String(localized: "Move to Trash"))
-        }
+        // Redo moves it to the Trash again (registered while undoing, so it goes on the redo stack)
+        registerTrashAgain(item)
         showPutBackImage(item.original)
     }
 
@@ -1070,6 +1072,41 @@ final class ViewerModel: ObservableObject {
         select(i)
     }
 
+    /// Registers the Redo of Put Back (called while undoing, when registrations go on the redo stack)
+    private func registerTrashAgain(_ item: TrashedImage) {
+        guard let undoManager = trashUndoManager else { return }
+        undoManager.registerUndo(withTarget: self) { model in
+            MainActor.assumeIsolated { model.trashAgain(item) }
+        }
+        undoManager.setActionName(String(localized: "Move to Trash"))
+    }
+
+    /// Whether a Redo refused for now is being put back on the redo stack (see `keepRedo`)
+    private var isKeepingRedo = false
+
+    /// Puts a Redo refused for now back on the redo stack, so it can still be chosen once the slideshow, comparison,
+    /// editing or sheet is over (UndoManager took it off the stack before calling it). An undo action registered here
+    /// (during Redo, registrations go on the undo stack) registers the Redo again when it's undone, and it's undone
+    /// right after this Redo has finished: the undo stack is left as it was, and the Redo is back
+    private func keepRedo(_ item: TrashedImage) {
+        guard let undoManager = trashUndoManager else { return }
+        undoManager.registerUndo(withTarget: self) { model in
+            MainActor.assumeIsolated {
+                model.isKeepingRedo = false
+                model.registerTrashAgain(item)
+            }
+        }
+        undoManager.setActionName(String(localized: "Move to Trash"))
+        isKeepingRedo = true
+        DispatchQueue.main.async { [weak self, weak undoManager] in
+            MainActor.assumeIsolated {
+                // Only the action registered above (nothing else is registered in between, on the main queue)
+                guard let self, self.isKeepingRedo, let undoManager, undoManager.canUndo else { return }
+                undoManager.undo()
+            }
+        }
+    }
+
     /// Redo of Put Back: moves the image to the Trash again, as Move to Trash does (registering Undo again).
     /// Not when Move to Trash can't be used (a slideshow, comparing, editing or a sheet: the list would change under
     /// them), and not if it's gone from its place or another file has taken its name meanwhile
@@ -1077,9 +1114,10 @@ final class ViewerModel: ObservableObject {
     func trashAgain(_ item: TrashedImage) {
         guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else {
             NSSound.beep()
+            keepRedo(item)
             return
         }
-        guard let found = Self.fileIdentifier(of: item.original),
+        guard let found = Self.itemIdentifier(of: item.original),
               item.identifier == nil || found == item.identifier else { return }
         callOffSlideshowStart()
         if restoredImage == item.original { restoredImage = nil }
