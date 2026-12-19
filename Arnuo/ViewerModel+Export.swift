@@ -92,8 +92,11 @@ extension ViewerModel {
     /// Saves an image scaled down to the given size (the original file isn't changed).
     /// The image is the one the Resize Image panel was opened for (even if the shown image changed meanwhile),
     /// followed to its new name if it was renamed while the panel was open
-    /// - Parameter listedThen: The listed images when the panel was opened
-    func saveResized(_ url: URL, listedThen: ListedFiles, width: Int, height: Int) {
+    /// - Parameters:
+    ///   - listedThen: The listed images when the panel was opened
+    ///   - quarterTurns: The on-screen rotation when the panel was opened, which the chosen size includes. Not looked
+    ///     up again here: opening an image from another folder meanwhile (the panel doesn't stop that) forgets rotations
+    func saveResized(_ url: URL, listedThen: ListedFiles, quarterTurns: Int, width: Int, height: Int) {
         guard !isComparing, !isSlideshowRunning, !isEditing else { return }
         // If it's gone meanwhile (e.g. deleted, its disk ejected, or another file saved under its name), say so
         // rather than doing nothing or resizing another file to the size chosen for this one
@@ -102,7 +105,6 @@ extension ViewerModel {
             showSaveFailedAlert(for: url)
             return
         }
-        let quarterTurns = rotation(of: url)
         let maxPixel = max(width, height)
         // Its save panel is modal too, so it's followed again once a destination is chosen
         presentSavePanel(for: url, size: (width, height), savedTurns: quarterTurns, listedThen: listedFiles,
