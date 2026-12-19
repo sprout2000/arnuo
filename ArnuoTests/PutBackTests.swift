@@ -154,28 +154,57 @@ struct PutBackTests {
         #expect(model.restoredImage == nil)
     }
 
-    @Test("Redo doesn't move the image to the Trash while comparing, or during a slideshow")
+    @Test("Redo waits while comparing or during a slideshow, and is still there afterwards")
     func redoWaitsLikeMoveToTrash() async throws {
         try trashShownImage()
         undoManager.undo()
         try await waitUntil { currentName == "b.png" }
 
+        // While comparing: nothing is moved, and Redo is put back on its stack
         let a = try #require(model.files.first { $0.lastPathComponent == "a.png" })
         model.toggleCompare(a)   // Compared with the shown b.png
         #expect(model.isComparing)
         undoManager.redo()
         #expect(FileManager.default.fileExists(atPath: folder.file("b.png").path))
         #expect(model.isComparing)
+        try await waitUntil { undoManager.canRedo }
+        #expect(undoManager.canRedo)
+        #expect(!undoManager.canUndo)   // The undo stack is left as it was
         model.endComparison()
 
+        // During a slideshow too
+        let b = try #require(model.files.first { $0.lastPathComponent == "b.png" })
+        model.select(model.files.firstIndex(of: b)!)
         model.startSlideshow()
-        defer { model.stopSlideshow() }
         #expect(model.isSlideshowRunning)
-        let item = ViewerModel.TrashedImage(original: folder.file("b.png"), inTrash: trash.url,
-                                            identifier: ViewerModel.fileIdentifier(of: folder.file("b.png")))
-        model.trashAgain(item)
+        undoManager.redo()
         #expect(FileManager.default.fileExists(atPath: folder.file("b.png").path))
-        #expect(names == ["a.png", "b.png", "c.png"])
+        try await waitUntil { undoManager.canRedo }
+        #expect(undoManager.canRedo)
+        model.stopSlideshow()
+
+        // Once it's over, Redo moves it to the Trash
+        undoManager.redo()
+        #expect(!FileManager.default.fileExists(atPath: folder.file("b.png").path))
+        #expect(names == ["a.png", "c.png"])
+    }
+
+    @Test("A relative symbolic link moved to the Trash (where its target no longer resolves) is put back")
+    func relativeLinkIsPutBack() throws {
+        let other = try TemporaryFolder()
+        try FileManager.default.createDirectory(at: other.file("shared"), withIntermediateDirectories: true)
+        try other.writeImage("shared/pic.png")
+        let link = other.file("pic.png")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "shared/pic.png")
+
+        undoManager.beginUndoGrouping()
+        model.trash(link)
+        undoManager.endUndoGrouping()
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == nil)
+
+        undoManager.undo()
+        #expect(warnings.messages.isEmpty)
+        #expect((try? FileManager.default.destinationOfSymbolicLink(atPath: link.path)) == "shared/pic.png")
     }
 
     @Test("An image that isn't listed is recorded by its own identifier, so another file later in its Trash place isn't put back")
