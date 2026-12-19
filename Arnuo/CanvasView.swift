@@ -970,8 +970,9 @@ final class CanvasView: NSView {
         }
     }
 
-    /// The image to put on the layer (matching the displayed pixelSize; bitmaps are the same at any size)
-    private func layerContents(pixelSize: CGSize) -> CGImage? {
+    /// The image to put on the layer (matching the displayed pixelSize; bitmaps are the same at any size).
+    /// (internal so tests can use it)
+    func layerContents(pixelSize: CGSize) -> CGImage? {
         guard let image else { return nil }
         // For an animated image, put the current frame from ImageIO
         if let animatedFrame { return animatedFrame }
@@ -993,8 +994,9 @@ final class CanvasView: NSView {
                 }
             }
             isVectorSizeSettled = false
-            var rect = CGRect(origin: .zero, size: size)
-            guard let rendered = image.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+            // Drawn at exactly these pixels (size already has the screen's scale; cgImage(forProposedRect:) would
+            // apply it again, drawing four times the pixels on Retina and past the texture limit)
+            guard let rendered = image.drawnBitmap(width: Int(size.width), height: Int(size.height)) else { return nil }
             vectorContents = (rendered, size)
             return rendered
         }

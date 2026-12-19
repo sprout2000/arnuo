@@ -126,7 +126,8 @@ struct NeighborTests {
         let thumbnail = try #require(await Thumbnailer.thumbnail(for: url))
         #expect(thumbnail.size.width == 8000)
         let bitmap = try #require(CanvasView.thumbnailBitmap(of: thumbnail))
-        #expect(max(bitmap.width, bitmap.height) <= Int(Thumbnailer.defaultMaxPixel) * 2)   // At most 2x for Retina
+        // Exactly the thumbnail size, whatever the screen's scale (not twice that on Retina)
+        #expect(max(bitmap.width, bitmap.height) == Int(Thumbnailer.defaultMaxPixel))
         #expect(bitmap.width > bitmap.height)
     }
 
