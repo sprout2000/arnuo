@@ -182,6 +182,51 @@ struct ExportTests {
         #expect(image.width == 500 && image.height == 1000)
     }
 
+    /// A sRGB image filled by fill(x, y) → (red, green, blue), with one value per pixel
+    private func patternImage(width: Int, height: Int, fill: (Int, Int) -> (CGFloat, CGFloat, CGFloat)) throws -> CGImage {
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        for y in 0..<height {
+            for x in 0..<width {
+                let (red, green, blue) = fill(x, y)
+                context.setFillColor(red: red, green: green, blue: blue, alpha: 1)
+                context.fill(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        return try #require(context.makeImage())
+    }
+
+    /// Writes images into one file of the given type (several for an icon)
+    private func write(_ images: [CGImage], as type: UTType, to url: URL) throws {
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString,
+                                                                       images.count, nil))
+        for image in images { CGImageDestinationAddImage(destination, image, nil) }
+        #expect(CGImageDestinationFinalize(destination))
+    }
+
+    @Test("A bitmap read with NSImage is drawn in full and then scaled down with high quality",
+          arguments: [("gif", 40), ("ico", 48), ("ico", 20)])
+    func scalesBitmapReadWithNSImageFromFullSize(ext: String, maxPixel: Int) throws {
+        let folder = try TemporaryFolder()
+        let source = folder.file("a.\(ext)")
+        if ext == "ico" {
+            // The smaller image has another color: built from it, the result would be red rather than blue
+            let small = try patternImage(width: 32, height: 32) { _, _ in (1, 0, 0) }
+            let large = try patternImage(width: 64, height: 64) { x, y in (x + y).isMultiple(of: 2) ? (0, 0, 1) : (0, 0.5, 1) }
+            try write([small, large], as: .ico, to: source)
+        } else {
+            // A one-pixel checkerboard, which shows how it was scaled down
+            let checker = try patternImage(width: 64, height: 48) { x, y in (x + y).isMultiple(of: 2) ? (0, 0, 0) : (1, 1, 1) }
+            try write([checker], as: .gif, to: source)
+        }
+        let full = try #require(CanvasView.decodeImage(at: source, maxPixel: nil)?.processingImage)
+        let expected = try #require(ViewerModel.scaled(full, maxPixel: maxPixel))
+        let image = try #require(ViewerModel.decodedImage(at: source, quarterTurns: 0, maxPixel: maxPixel))
+        #expect(image.width == expected.width && image.height == expected.height)
+        #expect(image.dataProvider?.data as Data? == expected.dataProvider?.data as Data?)
+    }
+
     @Test("ICO is saved at the size of its largest image (the same as the Resize Image panel)")
     func exportsLargestIconImage() throws {
         let folder = try TemporaryFolder()
