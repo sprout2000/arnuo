@@ -89,10 +89,8 @@ extension CanvasView.DecodedImage {
                      height: max(1, Int((size.height * ratio).rounded())))
     }
 
-    /// Whether NSImage holds only bitmaps (GIF, ICO, ICNS), as opposed to a vector image (SVG)
-    private var isBitmap: Bool {
-        image.representations.allSatisfy { $0 is NSBitmapImageRep }
-    }
+    /// Whether NSImage holds bitmaps (GIF, ICO, ICNS), as opposed to a vector image (SVG)
+    private var isBitmap: Bool { !image.isVector }
 
     /// The image drawn into a bitmap of exactly this many pixels
     private func drawn(width: Int, height: Int) -> CGImage? {
@@ -101,6 +99,12 @@ extension CanvasView.DecodedImage {
 }
 
 extension NSImage {
+    /// Whether it's a vector image (SVG, PDF), drawn at whatever size is asked. Checked by what it holds rather than
+    /// "not a bitmap": an image made from a CGImage holds an NSCGImageSnapshotRep, which isn't an NSBitmapImageRep
+    nonisolated var isVector: Bool {
+        representations.contains { $0 is NSPDFImageRep || String(describing: type(of: $0)).contains("SVG") }
+    }
+
     /// The image drawn into a bitmap of exactly this many pixels (in sRGB, with alpha). For vector images (SVG, PDF):
     /// NSImage's own cgImage(forProposedRect:) takes the rect as points and draws them at the screen's scale, twice
     /// as large on Retina

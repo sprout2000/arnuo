@@ -336,7 +336,7 @@ extension CanvasView {
         let width = max(1, (size.width * ratio).rounded()), height = max(1, (size.height * ratio).rounded())
         // A vector image is drawn at exactly that many pixels (cgImage(forProposedRect:) would draw it at the
         // screen's scale, twice as large on Retina)
-        if !image.representations.allSatisfy({ $0 is NSBitmapImageRep }) {
+        if image.isVector {
             return image.drawnBitmap(width: Int(width), height: Int(height))
         }
         // NSImage may still hand back a larger bitmap it already has; that one costs nothing to draw
