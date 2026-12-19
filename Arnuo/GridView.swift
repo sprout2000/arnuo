@@ -82,6 +82,17 @@ struct ThumbnailStrip: View {
         NSItemProvider(object: url as NSURL)
     }
 
+    /// Whether a drop on the window ends a drag that started in Arnuo (a thumbnail from the strip, the only thing
+    /// dragged from it), so it isn't opened as a file from Finder would be (ending a comparison or a slideshow).
+    /// Arnuo runs that drag itself: the drop comes with the mouse button's release in one of its windows. A drag from
+    /// another app doesn't (its events go to that app). Neither a type of Arnuo's own (SwiftUI puts only the file URL
+    /// on the drag pasteboard) nor the start of the drag (SwiftUI doesn't always ask for the item again) can tell
+    /// - Parameter event: The event being handled when the drop arrives (`NSApp.currentEvent`)
+    static func isOwnDrag(dropEvent event: NSEvent?) -> Bool {
+        guard let event, event.type == .leftMouseUp, event.windowNumber > 0 else { return false }
+        return ProcessInfo.processInfo.systemUptime - event.timestamp < 1
+    }
+
     /// Shows the selected image as close to the center as possible
     private func scrollToSelection(_ proxy: ScrollViewProxy, animated: Bool) {
         scrollGeneration += 1

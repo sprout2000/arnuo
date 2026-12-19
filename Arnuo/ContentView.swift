@@ -259,7 +259,8 @@ struct ContentView: View {
                          ? String(localized: "\(model.compareSelection.count) Images Selected")
                          : model.currentURL?.lastPathComponent ?? "Arnuo")
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            guard let provider = providers.first else { return false }
+            // A thumbnail dragged from the strip and let go over the window stays where it is
+            guard !ThumbnailStrip.isOwnDrag(dropEvent: NSApp.currentEvent), let provider = providers.first else { return false }
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
                 guard let url else { return }
                 DispatchQueue.main.async { model.open(url: url) }

@@ -145,6 +145,110 @@ struct PutBackTests {
         #expect(model.restoredImage == nil)
     }
 
+    /// Renames the folder to "<name>-renamed", and moves it back when the test ends
+    private func renameFolder() throws -> URL {
+        let renamed = folder.url.deletingLastPathComponent()
+            .appendingPathComponent(folder.url.lastPathComponent + "-renamed", isDirectory: true)
+        try FileManager.default.moveItem(at: folder.url, to: renamed)
+        return renamed
+    }
+
+    private func folderName() -> String? { model.currentURL?.deletingLastPathComponent().lastPathComponent }
+
+    @Test("An image moved to the Trash before its folder was renamed goes back into the folder where it is now")
+    func putBackAfterFolderRenamed() async throws {
+        try trashShownImage()
+        let renamed = try renameFolder()
+        defer { try? FileManager.default.moveItem(at: renamed, to: folder.url) }
+        model.relocateFolder(to: renamed)
+        try await waitUntil { folderName() == renamed.lastPathComponent }
+
+        undoManager.undo()
+        #expect(warnings.messages.isEmpty)
+        #expect(FileManager.default.fileExists(atPath: renamed.appendingPathComponent("b.png").path))
+        try await waitUntil { currentName == "b.png" }
+        #expect(currentName == "b.png")
+        #expect(folderName() == renamed.lastPathComponent)
+
+        // Redo moves it to the Trash again from there
+        undoManager.redo()
+        #expect(!FileManager.default.fileExists(atPath: renamed.appendingPathComponent("b.png").path))
+        #expect(names == ["a.png", "c.png"])
+    }
+
+    @Test("An image moved to the Trash just after its folder was renamed (before Arnuo followed) is put back in the same folder")
+    func putBackAfterTrashFromRenamedFolder() async throws {
+        let a = try #require(model.files.first { $0.lastPathComponent == "a.png" })
+        model.rotations[a] = 1   // A record that opening the folder anew would drop
+        let renamed = try renameFolder()
+        defer { try? FileManager.default.moveItem(at: renamed, to: folder.url) }
+        try trashShownImage()   // Moved from the renamed folder
+        #expect(!FileManager.default.fileExists(atPath: renamed.appendingPathComponent("b.png").path))
+
+        undoManager.undo()
+        #expect(FileManager.default.fileExists(atPath: renamed.appendingPathComponent("b.png").path))
+        try await waitUntil { currentName == "b.png" && folderName() == renamed.lastPathComponent }
+        #expect(currentName == "b.png")
+        #expect(folderName() == renamed.lastPathComponent)
+        // Followed as the same folder, not opened anew
+        #expect(model.rotations.contains { $0.key.lastPathComponent == "a.png" && $0.value == 1 })
+    }
+
+    @Test("An image chosen after Undo and before the reread isn't replaced by the one put back")
+    func chosenImageWinsOverPutBack() async throws {
+        try trashShownImage()
+        undoManager.undo()
+        let a = try #require(model.files.firstIndex { $0.lastPathComponent == "a.png" })
+        model.select(a)
+        try await waitUntil { names == ["a.png", "b.png", "c.png"] }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(currentName == "a.png")
+        #expect(model.restoredImage == nil)
+    }
+
+    final class Flag: @unchecked Sendable { var isSet = false }
+
+    @Test("If the reread after Undo can't list the folder, the image is shown by a later reread that can")
+    func putBackShownAfterFailedReread() async throws {
+        try trashShownImage()
+        let failing = Flag()
+        failing.isSet = true
+        model.listsFolderForReread = { url, links in
+            failing.isSet ? nil : ViewerModel.listFolder(url, includingLinks: links)
+        }
+        undoManager.undo()
+        try await Task.sleep(for: .milliseconds(600))   // The reread after Undo has run, and couldn't list it
+        #expect(model.restoredImage != nil)
+
+        failing.isSet = false
+        model.refreshFolder()
+        try await waitUntil { currentName == "b.png" }
+        #expect(currentName == "b.png")
+    }
+
+    @Test("A refused Redo is put back at once, so an action registered right after it isn't undone in its place")
+    func keptRedoDoesNotUndoLaterAction() async throws {
+        try trashShownImage()
+        undoManager.undo()
+        try await waitUntil { currentName == "b.png" }
+        let a = try #require(model.files.first { $0.lastPathComponent == "a.png" })
+        model.toggleCompare(a)
+        undoManager.redo()   // Refused while comparing
+        #expect(undoManager.canRedo)
+        #expect(!undoManager.canUndo)
+
+        // Another action registered before the main queue runs again
+        final class Marker { var undone = false }
+        let marker = Marker()
+        undoManager.beginUndoGrouping()
+        undoManager.registerUndo(withTarget: marker) { $0.undone = true }
+        undoManager.endUndoGrouping()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!marker.undone)
+        #expect(undoManager.canUndo)
+        model.endComparison()
+    }
+
     @Test("If the image is no longer in the Trash, a warning is shown and nothing changes")
     func goneFromTrash() throws {
         try trashShownImage()

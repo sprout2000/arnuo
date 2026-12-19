@@ -24,4 +24,23 @@ struct ThumbnailDragTests {
         }
         #expect(loaded?.standardizedFileURL == url.standardizedFileURL)
     }
+
+    @Test("A drop that comes with the mouse button's release in Arnuo's window is Arnuo's own drag; one from another app isn't")
+    func ownDragIsToldApart() throws {
+        let now = ProcessInfo.processInfo.systemUptime
+        func mouseUp(window: Int, at time: TimeInterval) -> NSEvent? {
+            NSEvent.mouseEvent(with: .leftMouseUp, location: .zero, modifierFlags: [], timestamp: time,
+                               windowNumber: window, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+        }
+        // A thumbnail dragged from the strip and let go over the window
+        #expect(ThumbnailStrip.isOwnDrag(dropEvent: mouseUp(window: 42, at: now)))
+        // From another app: Arnuo handles no mouse event of its own then
+        let other = try #require(NSEvent.otherEvent(with: .appKitDefined, location: .zero, modifierFlags: [],
+                                                    timestamp: now, windowNumber: 0, context: nil, subtype: 0,
+                                                    data1: 0, data2: 0))
+        #expect(!ThumbnailStrip.isOwnDrag(dropEvent: other))
+        #expect(!ThumbnailStrip.isOwnDrag(dropEvent: nil))
+        // An earlier click in the window isn't this drop's
+        #expect(!ThumbnailStrip.isOwnDrag(dropEvent: mouseUp(window: 42, at: now - 5)))
+    }
 }
