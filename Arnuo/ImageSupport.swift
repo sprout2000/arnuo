@@ -26,9 +26,13 @@ enum ImageSize {
 
     /// From the header of an already opened ImageIO source
     nonisolated static func propertiesSize(of source: CGImageSource, url: URL) -> (width: Int, height: Int)? {
-        guard CGImageSourceGetCount(source) > 0,
-              let props = CGImageSourceCopyPropertiesAtIndex(
-                  source, Thumbnailer.largestImageIndex(of: source, url: url), nil) as? [CFString: Any],
+        guard CGImageSourceGetCount(source) > 0 else { return nil }
+        return orientedSize(of: source, at: Thumbnailer.largestImageIndex(of: source, url: url))
+    }
+
+    /// The size of the image at index in the source's header, as displayed (with its EXIF orientation)
+    nonisolated static func orientedSize(of source: CGImageSource, at index: Int) -> (width: Int, height: Int)? {
+        guard let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int,
               let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
         return oriented(width: w, height: h, orientation: props[kCGImagePropertyOrientation] as? Int ?? 1)
@@ -173,4 +177,9 @@ extension CGImage {
         context.draw(self, in: rect)
         return context.makeImage()
     }
+}
+
+/// A number of quarter turns clockwise as 0 to 3 (-1, a turn to the left, is 3)
+nonisolated func normalizedTurns(_ turns: Int) -> Int {
+    ((turns % 4) + 4) % 4
 }

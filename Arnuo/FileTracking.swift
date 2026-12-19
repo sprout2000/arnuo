@@ -58,3 +58,16 @@ struct FileTracker {
         return arrivals[identifier]
     }
 }
+
+extension Dictionary {
+    /// The same values under the keys transform gives (moving what belongs to files to their new names); keys it
+    /// gives nil for are dropped. When two keys become the same one, the first one met keeps its value
+    func compactMapKeys(_ transform: (Key) -> Key?) -> [Key: Value] {
+        var result: [Key: Value] = [:]
+        result.reserveCapacity(count)
+        for (key, value) in self {
+            if let newKey = transform(key), result[newKey] == nil { result[newKey] = value }
+        }
+        return result
+    }
+}

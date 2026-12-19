@@ -64,10 +64,16 @@ enum ExportFormat: String, CaseIterable, Identifiable, Sendable {
 
 // Save As, Resize Image, Copy Image, Set as Desktop Picture and Open With
 extension ViewerModel {
-    /// Whether Save As, Resize Image and Open With can be used
-    /// (not while comparing or during a slideshow, since it's unclear which image they apply to)
+    /// Whether one image is shown to act on: not while comparing or editing, when it's unclear which image an
+    /// action applies to (rotating and sharing)
+    var showsSingleImage: Bool {
+        currentURL != nil && !isComparing && !isEditing
+    }
+
+    /// Whether Save As, Resize Image, Open With, Print and Move to Trash can be used: also not during a slideshow,
+    /// which moves on to another image meanwhile
     var canExport: Bool {
-        currentURL != nil && !isComparing && !isSlideshowRunning && !isEditing
+        showsSingleImage && !isSlideshowRunning
     }
 
     /// Saves the current image, choosing the name and format. If it's rotated on screen, it's saved in that orientation.
@@ -224,19 +230,20 @@ extension ViewerModel {
             // Read as the folder listing records them: for a symbolic link, the link's identifier combined with its
             // target's, and the date of the file it points to (otherwise the next reread would see another date and
             // load the image again)
-            let fresh = URL(fileURLWithPath: url.path)
-            if files.contains(url), let identifier = Self.fileIdentifier(of: fresh) { fileIdentifiers[url] = identifier }
-            let dated = Self.isSymbolicLink(fresh) ? fresh.resolvingSymlinksInPath() : fresh
-            if files.contains(url),
-               let date = (try? dated.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
-                // Just written by Arnuo: it's readable
-                validatedFiles[url] = FileStamp(date: date, identifier: fileIdentifiers[url])
-                modificationDates[url] = date
+            if files.contains(url) {
+                let stamp = Self.fileStamp(of: url)
+                if let identifier = stamp.identifier { fileIdentifiers[url] = identifier }
+                // (fileStamp gives distantPast when the date can't be read)
+                if stamp.date != .distantPast {
+                    // Just written by Arnuo: it's readable
+                    validatedFiles[url] = FileStamp(date: stamp.date, identifier: fileIdentifiers[url])
+                    modificationDates[url] = stamp.date
+                }
             }
             // Saved over itself: keep turns made while the file was being written. Another image saved over this one
             // holds that image now, so this one's rotation no longer applies
             if url == source, let savedTurns {
-                let left = (((rotations[url] ?? 0) - savedTurns) % 4 + 4) % 4
+                let left = normalizedTurns((rotations[url] ?? 0) - savedTurns)
                 rotations[url] = left == 0 ? nil : left
             } else {
                 rotations[url] = nil
@@ -266,14 +273,18 @@ extension ViewerModel {
 
     /// The height for a given width (keeping the aspect ratio, at least 1 pixel)
     nonisolated static func resizedHeight(forWidth width: Int, original: (width: Int, height: Int)) -> Int {
-        guard original.width > 0 else { return 1 }
-        return max(1, Int((Double(width) * Double(original.height) / Double(original.width)).rounded()))
+        scaledSide(original.height, as: original.width, becomes: width)
     }
 
     /// The width for a given height (keeping the aspect ratio, at least 1 pixel)
     nonisolated static func resizedWidth(forHeight height: Int, original: (width: Int, height: Int)) -> Int {
-        guard original.height > 0 else { return 1 }
-        return max(1, Int((Double(height) * Double(original.width) / Double(original.height)).rounded()))
+        scaledSide(original.width, as: original.height, becomes: height)
+    }
+
+    /// One side scaled by the factor that turns the other side from `side` into `newSide` (rounded, at least 1)
+    private nonisolated static func scaledSide(_ other: Int, as side: Int, becomes newSide: Int) -> Int {
+        guard side > 0 else { return 1 }
+        return max(1, Int((Double(newSide) * Double(other) / Double(side)).rounded()))
     }
 
     /// Writes an image. Applies the EXIF orientation and the on-screen rotation to the image itself, and scales the long side down to maxPixel if given.
@@ -605,7 +616,17 @@ extension ViewerModel {
             apps.append(app)
         }
         openWithApplicationsCache[key] = (apps, now)
+        // Looked up again with the list, so a renamed app or a new icon shows within the same few seconds
+        openWithLabels = [:]
         return apps
+    }
+
+    /// The name and icon an app is shown with in Open With
+    func openWithLabel(_ appURL: URL) -> (name: String, icon: NSImage) {
+        if let label = openWithLabels[appURL] { return label }
+        let label = (Self.applicationName(appURL), Self.applicationIcon(appURL))
+        openWithLabels[appURL] = label
+        return label
     }
 
     /// How long to remember the Open With apps (seconds)
@@ -623,10 +644,9 @@ extension ViewerModel {
                                 configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
     }
 
-    /// Finder's location (shown in Open With)
-    nonisolated static var finderURL: URL? {
+    /// Finder's location (shown in Open With; looked up once, as Finder doesn't move)
+    nonisolated static let finderURL: URL? =
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.finder")
-    }
 
     /// Shows the current image's file selected in Finder
     func revealCurrentImageInFinder() {

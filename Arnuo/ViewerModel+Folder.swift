@@ -117,9 +117,15 @@ extension ViewerModel {
     /// Whether the folder at this path is the one open as fd. Reads the file system only, so it can run off the main
     /// actor (on a network volume, it can wait on the server)
     nonisolated static func isFolder(_ folder: URL, openAs fd: Int32) -> Bool {
-        var watched = stat(), current = stat()
-        guard fstat(fd, &watched) == 0, stat(folder.path, &current) == 0 else { return false }
-        return watched.st_dev == current.st_dev && watched.st_ino == current.st_ino
+        isItem(atPath: folder.path, openAs: fd)
+    }
+
+    /// Whether the file or folder at this path is the one open as fd (the same device and inode), not another
+    /// that took its name
+    nonisolated static func isItem(atPath path: String, openAs fd: Int32) -> Bool {
+        var opened = stat(), current = stat()
+        guard fstat(fd, &opened) == 0, stat(path, &current) == 0 else { return false }
+        return opened.st_dev == current.st_dev && opened.st_ino == current.st_ino
     }
 
     /// The new location of the watched folder if it was renamed or moved. nil if it hasn't changed.
@@ -185,9 +191,7 @@ extension ViewerModel {
             // (isDirectory given, so the URL is made without asking the disk whether it's a folder)
             byName[url.lastPathComponent] ?? folder.appendingPathComponent(url.lastPathComponent, isDirectory: false)
         }
-        func movedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] {
-            Dictionary(dictionary.map { (moved($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
-        }
+        func movedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] { dictionary.compactMapKeys(moved) }
         watchedFolder = folder
         modificationDates = movedKeys(modificationDates)
         // Only this folder's images move with it (rotations of images in folders opened before are dropped,
@@ -374,10 +378,7 @@ extension ViewerModel {
             if let newURL = renamed[url] { return newURL }
             return renameTargets.contains(url) ? nil : url
         }
-        func renamedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] {
-            Dictionary(dictionary.compactMap { key, value in renamedOrDropped(key).map { ($0, value) } },
-                       uniquingKeysWith: { first, _ in first })
-        }
+        func renamedKeys<Value>(_ dictionary: [URL: Value]) -> [URL: Value] { dictionary.compactMapKeys(renamedOrDropped) }
         let oldIndex = index
         let wasComparing = isComparing
         if !renamed.isEmpty {

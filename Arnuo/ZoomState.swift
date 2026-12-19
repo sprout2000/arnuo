@@ -8,6 +8,10 @@ final class ZoomState: ObservableObject {
     @Published private(set) var minScale: CGFloat = 1
     @Published private(set) var maxScale: CGFloat = 4
 
+    /// The scale as a whole percentage, truncated like the zoom level field (1e-6 corrects floating-point error).
+    /// The full screen zoom display and the toolbar's zoom menu both show this
+    var percent: Int { Int(floor(scale * 100 + 1e-6)) }
+
     /// How many times the user has zoomed (triggers the full screen zoom level display)
     @Published private(set) var userZoomCount = 0
 

@@ -46,8 +46,8 @@ final class CanvasView: NSView {
                         key.url == new && key.identity == oldIdentity
                             ? DecodedKey(url: new, modified: key.modified, identity: source.identity, limit: key.limit) : key
                     }
-                    decodedCache = Dictionary(decodedCache.map { (updated($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
-                    prefetching = Dictionary(prefetching.map { (updated($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+                    decodedCache = decodedCache.compactMapKeys(updated)
+                    prefetching = prefetching.compactMapKeys(updated)
                 }
             } else {
                 loadImage()
@@ -532,8 +532,8 @@ final class CanvasView: NSView {
         decodedCache = decodedCache.filter { $0.key.url != new }
         prefetching.filter { $0.key.url == new }.forEach { $0.value.cancel() }
         prefetching = prefetching.filter { $0.key.url != new }
-        decodedCache = Dictionary(decodedCache.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
-        prefetching = Dictionary(prefetching.map { (renamed($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+        decodedCache = decodedCache.compactMapKeys(renamed)
+        prefetching = prefetching.compactMapKeys(renamed)
         // The neighbors may have new names too (e.g. the folder was renamed), so prefetch them under those
         prefetchNeighbors()
         // A playing animation's frames are read from the old name, which may no longer open: continue from the frame
@@ -1007,7 +1007,7 @@ final class CanvasView: NSView {
 
     /// Places the image in rect (the bounds after rotating) in view coordinates, rotated clockwise by quarterTurns
     func place(_ target: CALayer, contents: CGImage?, in rect: CGRect, quarterTurns turns: Int) {
-        let turns = ((turns % 4) + 4) % 4
+        let turns = normalizedTurns(turns)
         let unrotated = turns % 2 == 0 ? rect.size : CGSize(width: rect.height, height: rect.width)
         target.contents = contents
         target.bounds = CGRect(origin: .zero, size: unrotated)

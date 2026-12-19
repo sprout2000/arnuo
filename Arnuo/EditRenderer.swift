@@ -113,7 +113,7 @@ enum EditRenderer {
     /// Rotates a relative position with the image, 90° to the right per turn (to the left if negative)
     static func rotatedPoint(_ point: CGPoint, clockwiseTurns: Int) -> CGPoint {
         var p = point
-        for _ in 0..<(((clockwiseTurns % 4) + 4) % 4) {
+        for _ in 0..<normalizedTurns(clockwiseTurns) {
             p = CGPoint(x: 1 - p.y, y: p.x)
         }
         return p
@@ -122,7 +122,7 @@ enum EditRenderer {
     /// The rotated, flipped and straightened image (before cropping), moved so its origin is at the bottom left
     static func geometry(_ input: CIImage, _ settings: EditSettings) -> CIImage {
         let orientations: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
-        var image = normalized(input.oriented(orientations[((settings.quarterTurns % 4) + 4) % 4]))
+        var image = normalized(input.oriented(orientations[normalizedTurns(settings.quarterTurns)]))
         if settings.flipHorizontal { image = normalized(image.oriented(.upMirrored)) }
         if settings.flipVertical { image = normalized(image.oriented(.downMirrored)) }
         if settings.straighten != 0 {
@@ -388,9 +388,6 @@ struct SendableImage: @unchecked Sendable {
 struct AutoEnhancement: @unchecked Sendable {
     /// The name of a filter and its values other than the input image
     private let steps: [(name: String, parameters: [String: Any])]
-
-    /// The filter names (in the order applied)
-    var filterNames: [String] { steps.map(\.name) }
 
     /// Analyzes the image and decides the Auto Enhance adjustments (no red-eye correction)
     static func analyze(_ image: CIImage) -> AutoEnhancement {

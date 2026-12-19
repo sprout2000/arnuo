@@ -253,13 +253,13 @@ extension CanvasView {
             return
         }
         let area = imageArea
-        let turns = ((preview.quarterTurns % 4) + 4) % 4
+        let turns = normalizedTurns(preview.quarterTurns)
         // A rotated image is fitted with its width and height after rotating
         let size = turns % 2 == 0 ? preview.size : CGSize(width: preview.size.height, height: preview.size.width)
         // A broken SVG can report an infinite size: the layer's frame would be NaN, which Core Animation rejects
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return }
         // Fit to the window like the real image (no larger than the original size)
-        let scale = min(1, min(area.width / size.width, area.height / size.height))
+        let scale = Self.fitScale(imageSize: size, area: area.size)
         let w = size.width * scale, h = size.height * scale
         let shift = swipe.offset + CGFloat(side) * bounds.width
         let rect = CGRect(x: area.midX - w / 2 + shift, y: area.midY - h / 2, width: w, height: h)

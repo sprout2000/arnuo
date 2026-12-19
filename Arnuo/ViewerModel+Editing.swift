@@ -49,7 +49,7 @@ extension ViewerModel {
     /// it quits once all of them finish (if one fails, it doesn't quit, so the edits aren't lost and the failure is seen).
     /// Otherwise as endEditingBeforeClosing()
     func replyToTermination() -> NSApplication.TerminateReply {
-        if editSession?.isSaving == true || savesInProgress > 0 {
+        if isWritingFiles {
             quitsAfterSaving = true
             return .terminateLater
         }
@@ -61,7 +61,7 @@ extension ViewerModel {
     func answerPostponedQuit(saved: Bool) {
         guard quitsAfterSaving else { return }
         if saved {
-            guard savesInProgress == 0, editSession?.isSaving != true else { return }
+            guard !isWritingFiles else { return }
         }
         quitsAfterSaving = false
         // Editing still open (e.g. started while Save As was writing) asks about its edits as quitting does
@@ -75,16 +75,17 @@ extension ViewerModel {
     /// the app would be left running without one
     /// - Returns: whether it can close
     func endEditingBeforeClosing() -> Bool {
-        if savesInProgress > 0 {
-            NSSound.beep()
-            return false
-        }
-        guard let session = editSession else { return true }
-        if session.isSaving {
+        if isWritingFiles {
             NSSound.beep()
             return false
         }
         return endEditingBeforeOpening()
+    }
+
+    /// Whether a file is being written: the edited copy, or a file from Save As or Resize Image. Quitting waits for
+    /// them and the window stays open meanwhile
+    var isWritingFiles: Bool {
+        savesInProgress > 0 || editSession?.isSaving == true
     }
 
     /// Close (⌘W, and the window's close button): closes the active window. The image window asks first while editing

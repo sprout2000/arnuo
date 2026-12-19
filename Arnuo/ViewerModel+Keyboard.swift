@@ -46,20 +46,6 @@ extension ViewerModel {
         var modifierFlags: NSEvent.ModifierFlags = []
         var isARepeat = false
 
-        init(keyCode: UInt16, characters: String? = nil, modifierFlags: NSEvent.ModifierFlags = [],
-             isARepeat: Bool = false) {
-            self.keyCode = keyCode
-            self.characters = characters
-            self.modifierFlags = modifierFlags
-            self.isARepeat = isARepeat
-        }
-
-        @MainActor
-        init(_ event: NSEvent) {
-            self.init(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
-                      modifierFlags: event.modifierFlags, isARepeat: event.isARepeat)
-        }
-
         /// The key to use for shortcuts (lowercase). Uses the character if it's a letter, digit or symbol;
         /// with layouts that produce other characters, such as Arabic, Hindi or Russian, decides by the key's position.
         /// The 0 and 1 keys of the number row always go by position: some layouts type a symbol there
@@ -91,22 +77,21 @@ extension ViewerModel {
         // Ignore key repeats of Esc: each Esc ends one thing (the comparison, the Exif popover, the editor, then
         // full screen), so holding it a little too long doesn't also leave full screen
         if event.keyCode == 53, event.isARepeat { return true }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         // Ignore key repeats of ⌘Delete (Move to Trash) when held down,
         // so holding it doesn't move one image after another to the Trash; each press moves only one
         // (stopping it here also keeps it from reaching the menu's keyboard shortcut)
-        if event.keyCode == 51, event.isARepeat,
-           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+        if event.keyCode == 51, event.isARepeat, modifiers == .command {
             return true
         }
         // Stop key repeats of ⌃G (show or hide the thumbnail strip) the same way
         // (so the strip doesn't keep appearing and disappearing)
-        if event.isARepeat, event.shortcutKey == "g",
-           event.modifierFlags.intersection([.command, .control, .option, .shift]) == .control {
+        if event.isARepeat, event.shortcutKey == "g", modifiers == .control {
             return true
         }
         // ⌘← / ⌘→: previous or next image (same as J / K).
         // In right-to-left languages (such as Arabic), ← is next and → is previous, following the screen layout
-        if event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command {
+        if modifiers == .command {
             // ⌘C: copy the current image (with the C key, whatever the keyboard layout)
             if event.shortcutKey == "c" {
                 guard canExport else { return false }
@@ -119,7 +104,7 @@ extension ViewerModel {
             default: return false
             }
         }
-        guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return false }
+        guard modifiers.subtracting(.shift).isEmpty else { return false }
 
         // Esc: if images are checked for comparison, uncheck them (full screen ends with the next Esc)
         if event.keyCode == 53, !compareSelection.isEmpty {
@@ -174,5 +159,14 @@ extension ViewerModel {
         default: return false
         }
         return true
+    }
+}
+
+extension ViewerModel.KeyPress {
+    /// (In an extension, so the struct keeps its memberwise initializer, which tests use)
+    @MainActor
+    init(_ event: NSEvent) {
+        self.init(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers,
+                  modifierFlags: event.modifierFlags, isARepeat: event.isARepeat)
     }
 }
