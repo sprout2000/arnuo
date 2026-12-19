@@ -223,6 +223,11 @@ final class ViewerModel: ObservableObject {
     /// The names of symbolic links in the folder that images were opened through (listed, unlike other links)
     var listedLinkNames: Set<String> = []
 
+    /// Whether the folder is the one being watched (the folder of the listed images)
+    func isWatchedFolder(_ folder: URL) -> Bool {
+        watchedFolder?.standardizedFileURL.path == folder.standardizedFileURL.path
+    }
+
     /// Whether the file is a symbolic link (not following it)
     nonisolated static func isSymbolicLink(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == true
@@ -343,7 +348,7 @@ final class ViewerModel: ObservableObject {
         stopSlideshow()
         let name = url.lastPathComponent
         let folder = url.deletingLastPathComponent()
-        let isSameFolder = watchedFolder?.standardizedFileURL.path == folder.standardizedFileURL.path
+        let isSameFolder = isWatchedFolder(folder)
         // When reopening an image in the same folder, keep the records of removed images and checked images
         // (so removed images don't briefly reappear and content checks don't start over)
         if !isSameFolder {
@@ -630,16 +635,17 @@ final class ViewerModel: ObservableObject {
         return dates
     }
 
-    /// The identifier of the file now at that location, as the folder listing records it (for a symbolic link, the
-    /// link's own combined with its target's: see `linkIdentifier`). nil if there's none.
-    /// Read afresh: a URL keeps the resource values it read before, which would
-    /// still name the file that was there
-    /// The item's own file identifier, without following a symbolic link (fileIdentifier mixes in its target's).
+    /// The item's own file identifier, without following a symbolic link (fileIdentifier mixes in its target's),
+    /// read afresh; nil if nothing is there, while a link that points nowhere still has one.
     /// Put Back compares it: a relative link moved to the Trash no longer reaches its target
     nonisolated static func itemIdentifier(of url: URL) -> UInt64? {
         (try? URL(fileURLWithPath: url.path).resourceValues(forKeys: [.fileIdentifierKey]))?.fileIdentifier
     }
 
+    /// The identifier of the file now at that location, as the folder listing records it (for a symbolic link, the
+    /// link's own combined with its target's: see `linkIdentifier`). nil if there's none.
+    /// Read afresh: a URL keeps the resource values it read before, which would
+    /// still name the file that was there
     nonisolated static func fileIdentifier(of url: URL) -> UInt64? {
         let fresh = URL(fileURLWithPath: url.path)
         guard let values = try? fresh.resourceValues(forKeys: [.fileIdentifierKey, .isSymbolicLinkKey]),
@@ -711,28 +717,33 @@ final class ViewerModel: ObservableObject {
 
     // MARK: - Navigation and selection
 
+    /// Whether the shown image may change: not during a slideshow, while comparing (so the compared images don't
+    /// change), while editing, or while a sheet is shown (its menu shortcuts would otherwise switch the image behind
+    /// it). Moving between images, and showing or trashing again an image put back from the Trash, all follow it
+    var canChangeShownImage: Bool { !isSlideshowRunning && !isComparing && !isEditing && !isSheetShown }
+
     /// During a slideshow, moving to the previous or next image isn't possible from keys, buttons or menus.
     /// Not while comparing either (so the compared images don't change)
     /// Moving from keys, menus, swipes or the thumbnail strip closes the Exif popover
     /// Not while a sheet is shown either (its menu shortcuts would otherwise switch the image behind it)
     func next() {
-        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
+        guard canChangeShownImage else { return }
         if step(1) { closeExif() }
     }
     func previous() {
-        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
+        guard canChangeShownImage else { return }
         if step(-1) { closeExif() }
     }
 
     /// Moves to the first image in the list (Home). The same conditions as Previous apply
     func first() {
-        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
+        guard canChangeShownImage else { return }
         if jump(to: 0) { closeExif() }
     }
 
     /// Moves to the last image in the list (End). The same conditions as Next apply
     func last() {
-        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else { return }
+        guard canChangeShownImage else { return }
         if jump(to: files.count - 1) { closeExif() }
     }
 
@@ -1010,11 +1021,19 @@ final class ViewerModel: ObservableObject {
     /// Registers Undo for Move to Trash (Edit > Undo, ⌘Z). The action is named for apps that show it, although
     /// the Edit menu of a SwiftUI app keeps the plain title
     private func registerPutBack(_ item: TrashedImage) {
-        guard let undoManager = trashUndoManager else { return }
+        registerTrashUndo { $0.putBack(item) }
+    }
+
+    /// Registers an action of Move to Trash's Undo and Redo (on the undo stack, or on the redo stack while undoing),
+    /// named for it. The action gets the model as its target, so it doesn't keep the model alive
+    @discardableResult
+    private func registerTrashUndo(_ action: @escaping @MainActor (ViewerModel) -> Void) -> Bool {
+        guard let undoManager = trashUndoManager else { return false }
         undoManager.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated { model.putBack(item) }
+            MainActor.assumeIsolated { action(model) }
         }
         undoManager.setActionName(String(localized: "Move to Trash"))
+        return true
     }
 
     /// Puts an image back from the Trash where it was, like Finder's Put Back, and shows it once the folder lists it.
@@ -1022,26 +1041,26 @@ final class ViewerModel: ObservableObject {
     /// Warns, and changes nothing, if it's no longer in the Trash or another file has taken its name
     func putBack(_ item: TrashedImage) {
         let name = item.original.lastPathComponent
+        func refuse(_ reason: String) {
+            showWarning(String(localized: "“\(name)” couldn’t be put back."), informativeText: reason)
+        }
         // Not if the Trash location now holds another file (e.g. the image was emptied from the Trash and another
         // file with the same name moved there): the identifier tells
         guard let found = Self.itemIdentifier(of: item.inTrash),
               item.identifier == nil || found == item.identifier else {
-            showWarning(String(localized: "“\(name)” couldn’t be put back."),
-                        informativeText: String(localized: "It’s no longer in the Trash."))
+            refuse(String(localized: "It’s no longer in the Trash."))
             return
         }
         // Another file has taken its name meanwhile: don't replace it
         // (a link there that points nowhere counts too, so this asks for the item itself)
-        if (try? item.original.checkResourceIsReachable()) == true
-            || (try? FileManager.default.destinationOfSymbolicLink(atPath: item.original.path)) != nil {
-            showWarning(String(localized: "“\(name)” couldn’t be put back."),
-                        informativeText: String(localized: "Another item with the same name is already in its folder."))
+        if Self.itemIdentifier(of: item.original) != nil {
+            refuse(String(localized: "Another item with the same name is already in its folder."))
             return
         }
         do {
             try FileManager.default.moveItem(at: item.inTrash, to: item.original)
         } catch {
-            showWarning(String(localized: "“\(name)” couldn’t be put back."), informativeText: error.localizedDescription)
+            refuse(error.localizedDescription)
             return
         }
         // Redo moves it to the Trash again (registered while undoing, so it goes on the redo stack)
@@ -1053,12 +1072,11 @@ final class ViewerModel: ObservableObject {
     /// by opening it. Not while the shown image can't change (a slideshow, comparing, editing or a sheet), and then
     /// the image is only listed
     private func showPutBackImage(_ url: URL) {
-        let folder = url.deletingLastPathComponent().standardizedFileURL.path
-        if let watched = watchedFolder, watched.standardizedFileURL.path == folder {
+        if isWatchedFolder(url.deletingLastPathComponent()) {
             restoredImage = url
             // A reread under way may have listed the folder before the image came back
             discardPendingReread()
-        } else if !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown {
+        } else if canChangeShownImage {
             open(url: url)
         }
     }
@@ -1067,18 +1085,13 @@ final class ViewerModel: ObservableObject {
     func showRestoredImage() {
         guard let url = restoredImage else { return }
         restoredImage = nil
-        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown,
-              let i = files.firstIndex(of: url) else { return }
+        guard canChangeShownImage, let i = files.firstIndex(of: url) else { return }
         select(i)
     }
 
     /// Registers the Redo of Put Back (called while undoing, when registrations go on the redo stack)
     private func registerTrashAgain(_ item: TrashedImage) {
-        guard let undoManager = trashUndoManager else { return }
-        undoManager.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated { model.trashAgain(item) }
-        }
-        undoManager.setActionName(String(localized: "Move to Trash"))
+        registerTrashUndo { $0.trashAgain(item) }
     }
 
     /// How many Redos refused for now are waiting to be put back on the redo stack (see `keepRedo`). A count, not a
@@ -1090,14 +1103,10 @@ final class ViewerModel: ObservableObject {
     /// (during Redo, registrations go on the undo stack) registers the Redo again when it's undone, and it's undone
     /// right after this Redo has finished: the undo stack is left as it was, and the Redo is back
     private func keepRedo(_ item: TrashedImage) {
-        guard let undoManager = trashUndoManager else { return }
-        undoManager.registerUndo(withTarget: self) { model in
-            MainActor.assumeIsolated {
-                model.pendingKeptRedos = max(0, model.pendingKeptRedos - 1)
-                model.registerTrashAgain(item)
-            }
-        }
-        undoManager.setActionName(String(localized: "Move to Trash"))
+        guard let undoManager = trashUndoManager, registerTrashUndo({ model in
+            model.pendingKeptRedos = max(0, model.pendingKeptRedos - 1)
+            model.registerTrashAgain(item)
+        }) else { return }
         pendingKeptRedos += 1
         DispatchQueue.main.async { [weak self, weak undoManager] in
             MainActor.assumeIsolated {
@@ -1114,7 +1123,7 @@ final class ViewerModel: ObservableObject {
     /// them), and not if it's gone from its place or another file has taken its name meanwhile
     /// (internal so tests can use it)
     func trashAgain(_ item: TrashedImage) {
-        guard !isSlideshowRunning, !isComparing, !isEditing, !isSheetShown else {
+        guard canChangeShownImage else {
             NSSound.beep()
             keepRedo(item)
             return
