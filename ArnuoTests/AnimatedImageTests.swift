@@ -69,7 +69,7 @@ struct AnimatedImageTests {
         #expect(scaled.width == 16384)
     }
 
-    @Test("An animated GIF is read with NSImage and played with ImageIO, repeating forever (also without a .gif extension)",
+    @Test("An animated GIF is read and played with ImageIO, repeating forever (also without a .gif extension)",
           arguments: ["anim.gif", "anim.png"])
     func animatedGIFIsPlayedWithImageIO(name: String) throws {
         let folder = try TemporaryFolder()
@@ -80,9 +80,26 @@ struct AnimatedImageTests {
         #expect(decoded.frameCount == 2)
         #expect(decoded.loopCount == nil)   // Repeats forever, whatever the file says
         #expect(decoded.size == CGSize(width: 40, height: 20))
-        // The first frame is shown from NSImage, as before
-        let rep = try #require(decoded.image.representations.first as? NSBitmapImageRep)
-        #expect(rep.value(forProperty: .frameCount) as? Int == 2)
+        // The first frame is read with ImageIO (decoded in the background, not drawn from an NSImage on the main thread)
+        let first = try #require(decoded.cgImage)
+        #expect(first.width == 40 && first.height == 20)
+    }
+
+    @Test("A large animated GIF's first frame is read scaled down, like a photo")
+    func largeAnimatedGIFIsScaledDown() throws {
+        let folder = try TemporaryFolder()
+        let url = folder.file("big.gif")
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.gif.identifier as CFString, 2, nil))
+        for _ in 0..<2 {
+            CGImageDestinationAddImage(destination, try TestImage.make(width: 3000, height: 1000), nil)
+        }
+        #expect(CGImageDestinationFinalize(destination))
+
+        let decoded = try #require(CanvasView.decodeImage(at: url, maxPixel: 1500))
+        #expect(decoded.isAnimated && decoded.frameCount == 2)
+        let first = try #require(decoded.cgImage)
+        #expect(first.width == 1500)
+        #expect(decoded.isReduced && decoded.size == CGSize(width: 3000, height: 1000))
     }
 
     @Test("A single-frame GIF isn't animated")
