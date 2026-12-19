@@ -438,14 +438,19 @@ extension ViewerModel {
     /// If maxPixel is given, scales the long side down to it. Used for saving, copying, text recognition and sharing copies
     nonisolated static func decodedImage(at url: URL, quarterTurns: Int, maxPixel: Int?) -> CGImage? {
         // At full size, keep more than 8 bits per channel (16-bit PNG and TIFF) when the file has them
-        let deep = maxPixel == nil ? deepColorImage(at: url) : nil
-        guard let cgImage = deep ?? CanvasView.decodeImage(at: url, maxPixel: maxPixel)?.processingImage else { return nil }
-        // Formats ImageIO can't read (SVG, GIF and so on) aren't scaled down when loaded, so scale them here
-        var image = cgImage
-        if let maxPixel, max(image.width, image.height) > maxPixel {
-            guard let scaled = scaled(image, maxPixel: maxPixel) else { return nil }
-            image = scaled
+        if let deep = maxPixel == nil ? deepColorImage(at: url) : nil {
+            return rotate(deep, quarterTurns: quarterTurns)
         }
+        guard let decoded = CanvasView.decodeImage(at: url, maxPixel: maxPixel) else { return nil }
+        // Formats ImageIO can't read (SVG, GIF and so on) aren't scaled down when loaded. With a size limit they're
+        // drawn at that size directly: drawing an SVG at its declared size first could need gigabytes, or fail
+        let image: CGImage?
+        if let maxPixel {
+            image = decoded.processingImage(maxPixel: maxPixel)
+        } else {
+            image = decoded.processingImage
+        }
+        guard let image else { return nil }
         return rotate(image, quarterTurns: quarterTurns)
     }
 

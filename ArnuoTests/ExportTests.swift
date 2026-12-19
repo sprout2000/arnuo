@@ -172,6 +172,16 @@ struct ExportTests {
         #expect(result.width == 40 && result.height == 60)
     }
 
+    @Test("An SVG with a huge declared size is drawn at the size limit directly, not in full first")
+    func decodesHugeSVGAtLimit() throws {
+        let folder = try TemporaryFolder()
+        // Drawing this in full would need a 100000×100000 bitmap, which can't be made
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="50000"><rect width="10" height="10"/></svg>"#
+        let source = try folder.writeText("huge.svg", svg)
+        let image = try #require(ViewerModel.decodedImage(at: source, quarterTurns: 1, maxPixel: 1000))
+        #expect(image.width == 500 && image.height == 1000)
+    }
+
     @Test("ICO is saved at the size of its largest image (the same as the Resize Image panel)")
     func exportsLargestIconImage() throws {
         let folder = try TemporaryFolder()
