@@ -139,6 +139,7 @@ When the folder is reread (after a change, or when Arnuo becomes the active app)
   - A removed file isn't listed again when the folder is reread. It's listed again when it's overwritten and its modification date changes, when another file replaces it with the same date (e.g. the original restored from a backup; its contents are checked again), or when it's opened again.
 - **The image to show:** Before an image is shown, Arnuo checks that it can be read. If it can't, a warning is shown and it's removed from the list. Opening the shown image again (e.g. from the Finder) after it became unreadable does the same.
 - **SVG:** An SVG file is identified by `<svg` near the beginning of the file, in UTF-8 or UTF-16.
+- **Mislabeled files:** A file whose contents are in another supported format than its extension says (e.g. a PNG named `.svg` or `.jpg`, an animated GIF named `.ico`) is read and shown as the format it holds.
 
 ## 5. Display
 

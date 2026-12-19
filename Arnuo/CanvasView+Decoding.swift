@@ -35,12 +35,11 @@ extension CanvasView {
     /// With maxPixel, an image larger than that is read scaled down so its long side is that size.
     /// GIF (still or animated) is read like other formats: an animated one's first frame scaled like a photo, and its
     /// frames played with ImageIO like APNG. SVG (ImageIO can't handle it) and ICO/ICNS (NSImage picks the best of
-    /// several sizes) are read with NSImage (not scaled down). An animation is judged by the content, whatever the
-    /// extension: an animated GIF named .ico is still played
+    /// several sizes) are read with NSImage (not scaled down). Which is judged by the contents, whatever the
+    /// extension (ImageFormat.isReadWithNSImage): an animated GIF named .ico is still played, a PNG named .svg shown
     nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
-        let ext = url.pathExtension.lowercased()
         if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           !ImageFormat.decodedWithNSImage.contains(ext) || hasAnimationFrames(source),
+           !ImageFormat.isReadWithNSImage(url, source: source),
            let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],
            let w = props[kCGImagePropertyPixelWidth] as? Int,
            let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 {

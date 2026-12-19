@@ -468,8 +468,8 @@ extension ViewerModel {
     /// nil for images with 8 bits or fewer, RAW and formats read with NSImage (they're read the usual way).
     /// The usual loading (ImageIO's thumbnail functions) gives 8 bits per channel, which would cause banding when saving
     nonisolated static func deepColorImage(at url: URL) -> CGImage? {
-        guard !ImageFormat.decodedWithNSImage.contains(url.pathExtension.lowercased()),
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              !ImageFormat.isReadWithNSImage(url, source: source),
               let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
               !type.conforms(to: .rawImage),
               let props = CGImageSourceCopyPropertiesAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), nil) as? [CFString: Any],

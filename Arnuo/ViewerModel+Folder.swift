@@ -751,8 +751,10 @@ extension ViewerModel {
             .ubiquitousItemDownloadingStatus, status == .notDownloaded {
             return true
         }
-        // ImageIO can't handle SVG, so identify it by <svg near the beginning
-        if url.pathExtension.lowercased() == "svg" {
+        // ImageIO can't handle SVG, so identify it by <svg near the beginning. A file named .svg whose contents
+        // ImageIO knows as another format (e.g. a PNG) is checked as that format below, as it's shown that way
+        if url.pathExtension.lowercased() == "svg",
+           ImageFormat.isReadWithNSImage(url, source: CGImageSourceCreateWithURL(url as CFURL, nil)) {
             // An SVG whose size can't be read (broken, or infinitely large) can't be shown
             guard isSVG(url) else { return false }
             // One NSImage can't read (e.g. malformed XML) can't be shown either: the canvas would stay blank
