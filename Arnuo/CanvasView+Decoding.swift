@@ -33,7 +33,7 @@ extension CanvasView {
     /// Photos are read with ImageIO with the EXIF orientation applied (so portrait photos aren't stretched).
     /// ImageIO's primary image is read, not the first one: a HEIF file may store other images before it.
     /// With maxPixel, an image larger than that is read scaled down so its long side is that size.
-    /// GIF (its first frame; an animated one is played with ImageIO, like APNG), SVG (ImageIO can't handle it)
+    /// An animated GIF (its first frame; it's played with ImageIO, like APNG), SVG (ImageIO can't handle it)
     /// and ICO/ICNS (NSImage picks the best of several sizes) are read with NSImage (not scaled down)
     nonisolated static func decodeImage(at url: URL, maxPixel: Int? = nil) -> DecodedImage? {
         let ext = url.pathExtension.lowercased()
@@ -185,6 +185,10 @@ extension CanvasView {
 
     /// The largest image the GPU can handle at once (long side in pixels)
     nonisolated static let maxTextureLength = 16384
+
+    /// The most pixels an SVG is drawn at for the layer (64 MP, 256 MB). Zoomed further in, the drawing is stretched:
+    /// drawing it at the full displayed size could take a gigabyte and hold up the window for seconds
+    nonisolated static let maxVectorPixels = 64 * 1024 * 1024
 
     /// Loads an image in the background (so the main thread isn't blocked).
     /// ImageIO may wait on its internal .default work while decoding, so the priority is .medium (equivalent to .default) or lower

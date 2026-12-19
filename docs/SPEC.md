@@ -156,11 +156,11 @@ When the folder is reread (after a change, or when Arnuo becomes the active app)
 
 ### 5.2 Loading
 
-- **Loaded size:** Images are loaded scaled down to the screen size. The full resolution is loaded only when zooming in, or when the window moves to a sharper screen (e.g. from an external display to a Retina one) where the scaled-down image would lack detail. The longest side is limited to 16384 pixels. GIF, SVG, ICO and ICNS are read with NSImage at their own size.
+- **Loaded size:** Images are loaded scaled down to the screen size. The full resolution is loaded only when zooming in, or when the window moves to a sharper screen (e.g. from an external display to a Retina one) where the scaled-down image would lack detail. The longest side is limited to 16384 pixels. Animated GIF, SVG, ICO and ICNS are read with NSImage at their own size (a still GIF is loaded like a photo).
 - **Prefetching:** The images before and after the current one are loaded in the background. Only the current image and its two neighbors (three images) are kept in memory.
 - **Camera RAW:** The preview embedded by the camera (if its long side is 1024 pixels or more) is shown first and replaced when the RAW development finishes. The zoom level and position are kept.
 - **SVG, ICO and ICNS:**
-  - SVG images are redrawn for the current zoom level. While zooming or resizing, the last drawing is stretched, and it's redrawn once the size stops changing.
+  - SVG images are redrawn for the current zoom level. While zooming or resizing, the last drawing is stretched, and it's redrawn once the size stops changing. The drawing is at most 64 megapixels (and 16384 pixels on the longest side); zoomed further in, it's stretched.
   - An SVG that can't be read (e.g. broken XML) or whose size can't be read can't be opened: opening it warns, and one in the folder is removed from the list.
   - ICO and ICNS files use the largest image they contain.
 - **Exif orientation:** Photos are shown in the orientation recorded in them.

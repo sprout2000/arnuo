@@ -59,9 +59,10 @@ enum ImageSize {
 /// Image formats grouped by extension
 enum ImageFormat {
     /// Formats read with NSImage instead of ImageIO.
-    /// GIF is shown at its own size (an animated one is played with ImageIO), SVG can't be handled by ImageIO,
-    /// and for ICO and ICNS NSImage picks the right one of the sizes inside
-    nonisolated static let decodedWithNSImage: Set<String> = ["gif", "svg", "ico", "icns"]
+    /// SVG can't be handled by ImageIO, and for ICO and ICNS NSImage picks the right one of the sizes inside.
+    /// A still GIF is read with ImageIO like a photo (scaled down to the screen and decoded in the background, at most
+    /// the texture limit); an animated GIF is still read with NSImage for its first frame and played with ImageIO
+    nonisolated static let decodedWithNSImage: Set<String> = ["svg", "ico", "icns"]
     /// Formats with images of several sizes in one file (icons)
     nonisolated static let multiSizeIcon: Set<String> = ["ico", "icns"]
 }

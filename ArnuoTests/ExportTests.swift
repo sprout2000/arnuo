@@ -183,20 +183,13 @@ struct ExportTests {
     }
 
     @Test("A bitmap read with NSImage is taken at full size and then scaled down with high quality",
-          arguments: [("gif", 40), ("ico", 48), ("ico", 20), ("ico", 10)])
-    func scalesBitmapReadWithNSImageFromFullSize(ext: String, maxPixel: Int) throws {
+          arguments: [48, 20, 10])
+    func scalesBitmapReadWithNSImageFromFullSize(maxPixel: Int) throws {
         let folder = try TemporaryFolder()
-        let source: URL
-        if ext == "ico" {
-            // The smaller image has another color: built from it, the result would be red rather than blue
-            let small = try TestImage.make(width: 32, height: 32) { _, _ in (1, 0, 0) }
-            let large = try TestImage.make(width: 64, height: 64) { x, y in (x + y).isMultiple(of: 2) ? (0, 0, 1) : (0, 0.5, 1) }
-            source = try folder.writeImages("a.ico", [small, large], type: .ico)
-        } else {
-            // A one-pixel checkerboard, which shows how it was scaled down
-            let checker = try TestImage.make(width: 64, height: 48) { x, y in (x + y).isMultiple(of: 2) ? (0, 0, 0) : (1, 1, 1) }
-            source = try folder.writeImages("a.gif", [checker], type: .gif)
-        }
+        // The smaller image has another color: built from it, the result would be red rather than blue
+        let small = try TestImage.make(width: 32, height: 32) { _, _ in (1, 0, 0) }
+        let large = try TestImage.make(width: 64, height: 64) { x, y in (x + y).isMultiple(of: 2) ? (0, 0, 1) : (0, 0.5, 1) }
+        let source = try folder.writeImages("a.ico", [small, large], type: .ico)
         let full = try #require(CanvasView.decodeImage(at: source, maxPixel: nil)?.processingImage)
         // An icon's largest image, whatever the screen's scale (asked for a small size, NSImage hands back the smaller one)
         #expect(full.width == 64)

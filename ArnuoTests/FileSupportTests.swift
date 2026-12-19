@@ -156,7 +156,7 @@ struct FileSupportTests {
         #expect(warnings.first?.contains(name) == true)
     }
 
-    @Test("Images read with NSImage (GIF, ICO) are still readable", arguments: ["a.gif", "b.ico"])
+    @Test("Still GIF and ICO images are readable", arguments: ["a.gif", "b.ico"])
     func nsImageFormatsAreReadable(name: String) throws {
         let folder = try TemporaryFolder()
         let url = name.hasSuffix("gif") ? try folder.writeImage(name, type: .gif)

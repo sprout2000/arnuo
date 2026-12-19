@@ -979,6 +979,13 @@ final class CanvasView: NSView {
                 let ratio = longest / max(size.width, size.height)
                 size = CGSize(width: (size.width * ratio).rounded(), height: (size.height * ratio).rounded())
             }
+            // Also at most maxVectorPixels in all (the layer stretches it to the displayed size)
+            let area = size.width * size.height
+            if area > CGFloat(Self.maxVectorPixels) {
+                let ratio = (CGFloat(Self.maxVectorPixels) / area).squareRoot()
+                size = CGSize(width: max(1, (size.width * ratio).rounded(.down)),
+                              height: max(1, (size.height * ratio).rounded(.down)))
+            }
             if let cached = vectorContents {
                 if cached.pixelSize == size { return cached.image }
                 // While the size keeps changing (zooming, pinching, resizing the window), stretch the last drawing
