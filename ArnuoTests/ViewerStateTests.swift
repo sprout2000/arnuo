@@ -310,6 +310,14 @@ struct ViewerStateTests {
         #expect(zoom.maxScale == 4)
     }
 
+    @Test("The zoom percentage is truncated, as the toolbar, the full screen display and VoiceOver all give it",
+          arguments: [(0.666, 66), (0.999, 99), (0.29, 29), (1, 100), (4, 400)])
+    func zoomPercentIsTruncated(scale: Double, expected: Int) {
+        let zoom = ZoomState()
+        zoom.update(scale: scale, minScale: 0.1, maxScale: 4)
+        #expect(zoom.percent == expected)
+    }
+
     @Test("Each zoom action increases the count, even if the scale doesn't change")
     func userZoomCountIncrements() {
         let zoom = ZoomState()
